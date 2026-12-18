@@ -1,0 +1,20 @@
+@echo off
+cd /d "%~dp0"
+title Mascote
+where node >nul 2>nul || goto :nonode
+node -e "const [a,b]=process.versions.node.split('.').map(Number);process.exit(a>22||(a===22&&b>=18)?0:1)" || goto :oldnode
+if not exist "node_modules\" (echo Instalando dependencias, aguarde... & call npm.cmd install || goto :fail)
+call npm.cmd run build:overlay || goto :fail
+node src\index.ts --open
+goto :end
+:nonode
+echo Node.js nao encontrado. Instale a versao LTS (22.18 ou mais nova) em https://nodejs.org e rode este arquivo de novo.
+start "" https://nodejs.org
+goto :end
+:oldnode
+echo Sua versao do Node.js e antiga. Instale a versao LTS (22.18 ou mais nova) em https://nodejs.org.
+goto :end
+:fail
+echo Algo deu errado na instalacao. Veja as mensagens acima.
+:end
+pause
