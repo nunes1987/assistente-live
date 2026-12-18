@@ -227,7 +227,7 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
     sendText(res, 404, "Não encontrado");
   }
 
-  const httpServer = createServer((req, res) => {
+  const httpServer = createServer({ requireHostHeader: false }, (req, res) => {
     handleRequest(req, res).catch(() => {
       if (!res.headersSent) sendText(res, 500, "Erro interno");
       else res.end();
