@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { normalize } from "./streamerbot.ts";
+import { normalize, nextStatus } from "./streamerbot.ts";
 
 // Shapes follow the payload types documented for the Streamer.bot WebSocket events.
 // Twitch matches TwitchChatMessage in @streamerbot/client index.d.ts;
@@ -145,4 +145,14 @@ test("normalize returns null for unknown source or empty payload", () => {
   assert.equal(normalize("Trovo", twitchPayload), null);
   assert.equal(normalize("Twitch", null), null);
   assert.equal(normalize("Twitch", {}), null);
+});
+
+test("nextStatus follows connecting/connected/disconnected transitions", () => {
+  assert.equal(nextStatus("connecting", "connect"), "connected");
+  assert.equal(nextStatus("connecting", "error"), "connecting");
+  assert.equal(nextStatus("connected", "disconnect"), "disconnected");
+  assert.equal(nextStatus("disconnected", "disconnect"), "disconnected");
+  assert.equal(nextStatus("disconnected", "error"), "disconnected");
+  assert.equal(nextStatus("disconnected", "connect"), "connected");
+  assert.equal(nextStatus("connected", "error"), "connected");
 });

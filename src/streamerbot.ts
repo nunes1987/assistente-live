@@ -85,9 +85,19 @@ export function normalize(source: string, payload: unknown): ChatMessage | null 
 
 export type StreamerbotLog = (line: string) => void;
 
+export type StreamerbotStatus = "connecting" | "connected" | "disconnected";
+export type StreamerbotStatusEvent = "connect" | "disconnect" | "error";
+
+export function nextStatus(current: StreamerbotStatus, event: StreamerbotStatusEvent): StreamerbotStatus {
+  if (event === "connect") return "connected";
+  if (event === "disconnect") return "disconnected";
+  return current;
+}
+
 export interface StreamerbotConnection {
   reply(platform: "twitch" | "youtube" | "kick", text: string, user: string): Promise<void>;
   disconnect(): Promise<void>;
+  status(): StreamerbotStatus;
 }
 
 const CHAT_EVENTS = ["Twitch.ChatMessage", "YouTube.Message", "Kick.ChatMessage"] as const;
@@ -98,6 +108,7 @@ export function connectStreamerbot(
   log: StreamerbotLog = (line) => console.error(line),
 ): StreamerbotConnection {
   let client: StreamerbotClient | null = null;
+  let currentStatus: StreamerbotStatus = "connecting";
   try {
     client = new StreamerbotClient({
       host: config.host,
@@ -108,9 +119,18 @@ export function connectStreamerbot(
       immediate: true,
       subscribe: {},
       logLevel: "none",
-      onConnect: (info) => log(`Streamer.bot conectado (${info.name} ${info.version})`),
-      onDisconnect: () => log("Streamer.bot desconectado"),
-      onError: (error) => log(`Erro na conexão com o Streamer.bot: ${error.message}`),
+      onConnect: (info) => {
+        currentStatus = nextStatus(currentStatus, "connect");
+        log(`Streamer.bot conectado (${info.name} ${info.version})`);
+      },
+      onDisconnect: () => {
+        currentStatus = nextStatus(currentStatus, "disconnect");
+        log("Streamer.bot desconectado");
+      },
+      onError: (error) => {
+        currentStatus = nextStatus(currentStatus, "error");
+        log(`Erro na conexão com o Streamer.bot: ${error.message}`);
+      },
     });
 
     for (const eventName of CHAT_EVENTS) {
@@ -120,6 +140,7 @@ export function connectStreamerbot(
       });
     }
   } catch (err) {
+    currentStatus = nextStatus(currentStatus, "disconnect");
     log(`Não foi possível iniciar o cliente do Streamer.bot: ${err instanceof Error ? err.message : String(err)}`);
   }
 
@@ -139,5 +160,5 @@ export function connectStreamerbot(
     }
   }
 
-  return { reply, disconnect };
+  return { reply, disconnect, status: () => currentStatus };
 }
