@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 
 export interface ReplyActions {
   twitch: string;
@@ -173,30 +173,7 @@ function validate(raw: Config): void {
   requireStringArray(raw.moderation.blocklist, "moderation.blocklist");
 }
 
-export function loadConfig(path = "config.json"): Config {
-  let text: string;
-  try {
-    text = readFileSync(path, "utf8");
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code === "ENOENT") {
-      throw new Error(
-        `Arquivo de configuração não encontrado: ${path}. Copie config.example.json para config.json e ajuste os valores.`,
-      );
-    }
-    throw new Error(`Não foi possível ler o arquivo de configuração ${path}: ${(err as Error).message}`);
-  }
-
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch (err) {
-    throw new Error(`Configuração inválida: JSON malformado em ${path}: ${(err as Error).message}`);
-  }
-  if (!isObject(raw)) {
-    throw new Error("Configuração inválida: o arquivo deve conter um objeto JSON");
-  }
-
+function mergeRaw(raw: Record<string, unknown>): Config {
   const merged: Config = {
     server: mergeSection(DEFAULT_CONFIG.server, raw.server, "server"),
     streamerbot: mergeSection(DEFAULT_CONFIG.streamerbot, raw.streamerbot, "streamerbot"),
@@ -211,12 +188,97 @@ export function loadConfig(path = "config.json"): Config {
       "streamerbot.replyActions",
     );
   }
+  return merged;
+}
 
+function applyEnvKey(config: Config): void {
   const envKey = process.env.LLM_API_KEY;
   if (envKey !== undefined && envKey !== "") {
-    merged.llm.apiKey = envKey;
+    config.llm.apiKey = envKey;
   }
+}
 
+export function parseConfig(raw: unknown): Config {
+  if (!isObject(raw)) {
+    fail("o arquivo deve conter um objeto JSON");
+  }
+  const merged = mergeRaw(raw);
   validate(merged);
   return merged;
+}
+
+function readConfigText(path: string): string | null {
+  try {
+    return readFileSync(path, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw new Error(`Não foi possível ler o arquivo de configuração ${path}: ${(err as Error).message}`);
+  }
+}
+
+function parseConfigText(text: string, path: string): Config {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (err) {
+    throw new Error(`Configuração inválida: JSON malformado em ${path}: ${(err as Error).message}`);
+  }
+  if (!isObject(raw)) {
+    throw new Error("Configuração inválida: o arquivo deve conter um objeto JSON");
+  }
+  // Env is applied before validate, as it always has been.
+  const merged = mergeRaw(raw);
+  applyEnvKey(merged);
+  validate(merged);
+  return merged;
+}
+
+export function loadConfig(path = "config.json"): Config {
+  const text = readConfigText(path);
+  if (text === null) {
+    throw new Error(
+      `Arquivo de configuração não encontrado: ${path}. Copie config.example.json para config.json e ajuste os valores.`,
+    );
+  }
+  return parseConfigText(text, path);
+}
+
+export function loadConfigOrDefault(path = "config.json"): { config: Config; configured: boolean } {
+  const text = readConfigText(path);
+  if (text === null) {
+    const config = structuredClone(DEFAULT_CONFIG);
+    applyEnvKey(config);
+    return { config, configured: false };
+  }
+  return { config: parseConfigText(text, path), configured: true };
+}
+
+function currentFileKey(path: string): string {
+  try {
+    const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
+    if (isObject(raw) && isObject(raw.llm) && typeof raw.llm.apiKey === "string") return raw.llm.apiKey;
+  } catch {
+    // missing or malformed current file: no key to preserve
+  }
+  return "";
+}
+
+export function saveConfig(path: string, input: unknown, clearApiKey: boolean): Config {
+  const fileKey = currentFileKey(path);
+  let blob: unknown = input;
+  if (isObject(blob)) {
+    const withLlm: Record<string, unknown> = blob.llm === undefined ? { ...blob, llm: {} } : blob;
+    if (isObject(withLlm.llm)) {
+      const incoming = withLlm.llm.apiKey;
+      const key = clearApiKey ? "" : incoming === undefined || incoming === "" ? fileKey : incoming;
+      blob = { ...withLlm, llm: { ...withLlm.llm, apiKey: key } };
+    } else {
+      blob = withLlm;
+    }
+  }
+  const cfg = parseConfig(blob);
+  const tmp = `${path}.tmp`;
+  writeFileSync(tmp, JSON.stringify(cfg, null, 2) + "\n", "utf8");
+  renameSync(tmp, path);
+  return cfg;
 }
