@@ -1,0 +1,222 @@
+import { readFileSync } from "node:fs";
+
+export interface ReplyActions {
+  twitch: string;
+  youtube: string;
+  kick: string;
+}
+
+export interface Config {
+  server: { port: number };
+  streamerbot: {
+    enabled: boolean;
+    host: string;
+    port: number;
+    endpoint: string;
+    replyActions: ReplyActions;
+  };
+  llm: {
+    baseUrl: string;
+    model: string;
+    apiKey: string;
+    timeoutMs: number;
+    maxTokens: number;
+    temperature: number;
+  };
+  bot: {
+    name: string;
+    triggers: string[];
+    personality: string;
+    ignoreUsers: string[];
+  };
+  moderation: {
+    maxInputChars: number;
+    userCooldownSec: number;
+    globalCooldownSec: number;
+    maxQueue: number;
+    blocklist: string[];
+  };
+}
+
+export const DEFAULT_CONFIG: Config = {
+  server: { port: 3737 },
+  streamerbot: {
+    enabled: true,
+    host: "127.0.0.1",
+    port: 8080,
+    endpoint: "/",
+    replyActions: {
+      twitch: "Mascote: Responder Twitch",
+      youtube: "Mascote: Responder YouTube",
+      kick: "Mascote: Responder Kick",
+    },
+  },
+  llm: {
+    baseUrl: "http://127.0.0.1:11434/v1",
+    model: "qwen3:4b",
+    apiKey: "",
+    timeoutMs: 20000,
+    maxTokens: 200,
+    temperature: 0.8,
+  },
+  bot: {
+    name: "Mascote",
+    triggers: ["!mascote", "@mascote"],
+    personality: "Você é o Mascote, o assistente simpático e brincalhão da live.",
+    ignoreUsers: [],
+  },
+  moderation: {
+    maxInputChars: 300,
+    userCooldownSec: 30,
+    globalCooldownSec: 5,
+    maxQueue: 3,
+    blocklist: [],
+  },
+};
+
+function fail(message: string): never {
+  throw new Error(`Configuração inválida: ${message}`);
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function mergeSection<T extends object>(defaults: T, raw: unknown, name: string): T {
+  if (raw === undefined) return { ...defaults };
+  if (!isObject(raw)) fail(`${name} deve ser um objeto`);
+  const base = defaults as Record<string, unknown>;
+  const merged: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(raw)) {
+    if (isObject(value) && isObject(base[key])) {
+      merged[key] = mergeSection(base[key] as Record<string, unknown>, value, `${name}.${key}`);
+    } else {
+      merged[key] = value;
+    }
+  }
+  return merged as T;
+}
+
+function requireInt(value: unknown, field: string, min: number, max?: number): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < min || (max !== undefined && value > max)) {
+    fail(
+      max !== undefined
+        ? `${field} deve ser um inteiro entre ${min} e ${max}`
+        : `${field} deve ser um inteiro maior ou igual a ${min}`,
+    );
+  }
+  return value;
+}
+
+function requireNumber(value: unknown, field: string, min: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < min) {
+    fail(`${field} deve ser um número maior ou igual a ${min}`);
+  }
+  return value;
+}
+
+function requireString(value: unknown, field: string, optional = false): string {
+  if (typeof value !== "string" || (!optional && value.trim() === "")) {
+    fail(`${field} deve ser um texto${optional ? "" : " não vazio"}`);
+  }
+  return value;
+}
+
+function requireStringArray(value: unknown, field: string): string[] {
+  if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
+    fail(`${field} deve ser uma lista de textos`);
+  }
+  return value as string[];
+}
+
+function validate(raw: Config): void {
+  requireInt(raw.server.port, "server.port", 1, 65535);
+
+  if (typeof raw.streamerbot.enabled !== "boolean") {
+    fail("streamerbot.enabled deve ser true ou false");
+  }
+  requireString(raw.streamerbot.host, "streamerbot.host");
+  requireInt(raw.streamerbot.port, "streamerbot.port", 1, 65535);
+  requireString(raw.streamerbot.endpoint, "streamerbot.endpoint");
+  requireString(raw.streamerbot.replyActions.twitch, "streamerbot.replyActions.twitch");
+  requireString(raw.streamerbot.replyActions.youtube, "streamerbot.replyActions.youtube");
+  requireString(raw.streamerbot.replyActions.kick, "streamerbot.replyActions.kick");
+
+  requireString(raw.llm.baseUrl, "llm.baseUrl");
+  let parsed: URL;
+  try {
+    parsed = new URL(raw.llm.baseUrl);
+  } catch {
+    fail("llm.baseUrl deve ser uma URL http(s) válida");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    fail("llm.baseUrl deve ser uma URL http(s) válida");
+  }
+  requireString(raw.llm.model, "llm.model");
+  requireString(raw.llm.apiKey, "llm.apiKey", true);
+  requireInt(raw.llm.timeoutMs, "llm.timeoutMs", 1);
+  requireInt(raw.llm.maxTokens, "llm.maxTokens", 1);
+  requireNumber(raw.llm.temperature, "llm.temperature", 0);
+
+  requireString(raw.bot.name, "bot.name");
+  const triggers = requireStringArray(raw.bot.triggers, "bot.triggers");
+  if (triggers.length === 0 || triggers.some((t) => t.trim() === "")) {
+    fail("bot.triggers deve ser uma lista não vazia de textos não vazios");
+  }
+  requireString(raw.bot.personality, "bot.personality");
+  requireStringArray(raw.bot.ignoreUsers, "bot.ignoreUsers");
+
+  requireInt(raw.moderation.maxInputChars, "moderation.maxInputChars", 1);
+  requireNumber(raw.moderation.userCooldownSec, "moderation.userCooldownSec", 0);
+  requireNumber(raw.moderation.globalCooldownSec, "moderation.globalCooldownSec", 0);
+  requireInt(raw.moderation.maxQueue, "moderation.maxQueue", 1);
+  requireStringArray(raw.moderation.blocklist, "moderation.blocklist");
+}
+
+export function loadConfig(path = "config.json"): Config {
+  let text: string;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") {
+      throw new Error(
+        `Arquivo de configuração não encontrado: ${path}. Copie config.example.json para config.json e ajuste os valores.`,
+      );
+    }
+    throw new Error(`Não foi possível ler o arquivo de configuração ${path}: ${(err as Error).message}`);
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (err) {
+    throw new Error(`Configuração inválida: JSON malformado em ${path}: ${(err as Error).message}`);
+  }
+  if (!isObject(raw)) {
+    throw new Error("Configuração inválida: o arquivo deve conter um objeto JSON");
+  }
+
+  const merged: Config = {
+    server: mergeSection(DEFAULT_CONFIG.server, raw.server, "server"),
+    streamerbot: mergeSection(DEFAULT_CONFIG.streamerbot, raw.streamerbot, "streamerbot"),
+    llm: mergeSection(DEFAULT_CONFIG.llm, raw.llm, "llm"),
+    bot: mergeSection(DEFAULT_CONFIG.bot, raw.bot, "bot"),
+    moderation: mergeSection(DEFAULT_CONFIG.moderation, raw.moderation, "moderation"),
+  };
+  if (isObject(raw.streamerbot)) {
+    merged.streamerbot.replyActions = mergeSection(
+      DEFAULT_CONFIG.streamerbot.replyActions,
+      raw.streamerbot.replyActions,
+      "streamerbot.replyActions",
+    );
+  }
+
+  const envKey = process.env.LLM_API_KEY;
+  if (envKey !== undefined && envKey !== "") {
+    merged.llm.apiKey = envKey;
+  }
+
+  validate(merged);
+  return merged;
+}

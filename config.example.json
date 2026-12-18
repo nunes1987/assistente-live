@@ -1,0 +1,35 @@
+{
+  "server": { "port": 3737 },
+  "streamerbot": {
+    "enabled": true,
+    "host": "127.0.0.1",
+    "port": 8080,
+    "endpoint": "/",
+    "replyActions": {
+      "twitch": "Mascote: Responder Twitch",
+      "youtube": "Mascote: Responder YouTube",
+      "kick": "Mascote: Responder Kick"
+    }
+  },
+  "llm": {
+    "baseUrl": "http://127.0.0.1:11434/v1",
+    "model": "qwen3:4b",
+    "apiKey": "",
+    "timeoutMs": 20000,
+    "maxTokens": 200,
+    "temperature": 0.8
+  },
+  "bot": {
+    "name": "Mascote",
+    "triggers": ["!mascote", "@mascote"],
+    "personality": "Você é o Mascote, o assistente simpático e brincalhão da live.",
+    "ignoreUsers": []
+  },
+  "moderation": {
+    "maxInputChars": 300,
+    "userCooldownSec": 30,
+    "globalCooldownSec": 5,
+    "maxQueue": 3,
+    "blocklist": []
+  }
+}
