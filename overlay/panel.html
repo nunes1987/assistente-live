@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mascote — Painel</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body class="panel-body">
+    <main class="panel">
+      <header class="panel-header">
+        <h1>Painel do Mascote</h1>
+        <p class="hint">Controle local do mascote. A página atualiza o registro a cada 2 segundos.</p>
+      </header>
+
+      <section class="card">
+        <h2>Controle</h2>
+        <label class="toggle">
+          <input id="mute" type="checkbox" />
+          <span>Silenciar o mascote</span>
+        </label>
+        <p id="mute-state" class="status" role="status">Carregando…</p>
+      </section>
+
+      <section class="card">
+        <h2>Mensagem de teste</h2>
+        <form id="test-form" class="form">
+          <label class="field">
+            <span>Usuário</span>
+            <input id="test-user" name="user" type="text" value="Painel" required maxlength="60" />
+          </label>
+          <label class="field">
+            <span>Mensagem</span>
+            <textarea
+              id="test-text"
+              name="text"
+              rows="2"
+              required
+              maxlength="300"
+              placeholder="Ex.: !mascote oi, tudo bem?"
+            ></textarea>
+          </label>
+          <p class="hint">A mensagem passa pelo mesmo pipeline do chat (gatilho, moderação, LLM) e aparece só no overlay.</p>
+          <button type="submit">Enviar teste</button>
+          <p id="test-status" class="status" role="status"></p>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Registro</h2>
+        <ul id="log" class="log"></ul>
+      </section>
+    </main>
+    <script type="module" src="/dist/panel.js"></script>
+  </body>
+</html>
