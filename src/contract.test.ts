@@ -199,9 +199,11 @@ test("GET /api/state devolve a forma exata { muted, log }", async () => {
     const response = await fetch(`http://127.0.0.1:${server.port}/api/state`);
     assert.equal(response.status, 200);
     const body = (await response.json()) as Record<string, unknown>;
-    assert.deepEqual(Object.keys(body).sort(), ["log", "muted"]);
+    assert.deepEqual(Object.keys(body).sort(), ["configured", "log", "muted", "streamerbot"]);
     assert.equal(body.muted, false);
     assert.deepEqual(body.log, [entry]);
+    assert.equal(body.configured, true);
+    assert.equal(body.streamerbot, "disabled");
     assertNoCors(response.headers);
   } finally {
     await server.close();
@@ -281,7 +283,7 @@ test("POST /api/mute valida booleano e reflete em GET /api/state", async () => {
     assert.deepEqual(await mute.json(), { muted: true });
 
     const state = await fetch(`${base}/api/state`);
-    assert.deepEqual(await state.json(), { muted: true, log: [] });
+    assert.deepEqual(await state.json(), { muted: true, log: [], configured: true, streamerbot: "disabled" });
 
     const unmute = await fetch(`${base}/api/mute`, {
       method: "POST",

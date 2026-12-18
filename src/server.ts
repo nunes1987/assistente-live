@@ -4,6 +4,8 @@ import { readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
+import type { Config } from "./config.ts";
+import type { Expression } from "./llm.ts";
 import type { ChatMessage, LogEntry, OverlayMessage } from "./pipeline.ts";
 
 const DEFAULT_OVERLAY_ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..", "overlay");
@@ -24,10 +26,22 @@ export interface ServerPipeline {
   state(): { muted: boolean; log: LogEntry[] };
 }
 
+export type AdminStreamerbotStatus = "disabled" | "connecting" | "connected" | "disconnected";
+
+export interface ServerAdmin {
+  configured(): boolean;
+  streamerbotStatus(): AdminStreamerbotStatus;
+  getConfig(): { config: Config; hasApiKey: boolean; apiKeyFromEnv: boolean; configured: boolean };
+  saveConfig(input: unknown, clearApiKey: boolean): { panelUrl: string };
+  testLlm(): Promise<{ ok: true; text: string; expression: Expression } | { ok: false; error: string }>;
+  onSaved(): void;
+}
+
 export interface ServerOptions {
   port: number;
   pipeline: ServerPipeline;
   overlayRoot?: string;
+  admin?: ServerAdmin;
 }
 
 export interface StartedServer {
@@ -113,10 +127,11 @@ function readJsonBody(req: IncomingMessage): Promise<BodyResult> {
 }
 
 export async function startServer(options: ServerOptions): Promise<StartedServer> {
-  const { pipeline } = options;
+  const { pipeline, admin } = options;
   const overlayRoot = resolve(options.overlayRoot ?? DEFAULT_OVERLAY_ROOT);
   const wss = new WebSocketServer({ noServer: true });
   let actualPort = options.port;
+  let llmTestRunning = false;
 
   function hostAllowed(req: IncomingMessage): boolean {
     const host = (req.headers.host ?? "").toLowerCase();
@@ -173,7 +188,71 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
 
     if (method === "GET" && pathname === "/api/state") {
       const state = pipeline.state();
-      sendJson(res, 200, { muted: state.muted, log: state.log.slice(-50) });
+      sendJson(res, 200, {
+        muted: state.muted,
+        log: state.log.slice(-50),
+        configured: admin ? admin.configured() : true,
+        streamerbot: admin ? admin.streamerbotStatus() : "disabled",
+      });
+      return;
+    }
+
+    if (admin && method === "GET" && pathname === "/api/config") {
+      const stored = admin.getConfig();
+      const config = structuredClone(stored.config);
+      config.llm.apiKey = "";
+      sendJson(res, 200, {
+        config,
+        hasApiKey: stored.hasApiKey,
+        apiKeyFromEnv: stored.apiKeyFromEnv,
+        configured: stored.configured,
+      });
+      return;
+    }
+
+    if (admin && method === "POST" && pathname === "/api/config") {
+      const body = await readJsonBody(req);
+      if (!body.ok) {
+        sendText(res, body.status, body.message);
+        return;
+      }
+      const fields = body.value as Record<string, unknown>;
+      const clearApiKey = fields.clearApiKey;
+      if (clearApiKey !== undefined && typeof clearApiKey !== "boolean") {
+        sendJson(res, 400, { error: "Campo clearApiKey deve ser booleano" });
+        return;
+      }
+      let result: { panelUrl: string };
+      try {
+        result = admin.saveConfig(fields.config, clearApiKey === true);
+      } catch (err) {
+        sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+        return;
+      }
+      res.on("finish", () => admin.onSaved());
+      sendJson(res, 200, { restarting: true, panelUrl: result.panelUrl });
+      return;
+    }
+
+    if (admin && method === "POST" && pathname === "/api/llm-test") {
+      const body = await readJsonBody(req);
+      if (!body.ok) {
+        sendText(res, body.status, body.message);
+        return;
+      }
+      if (llmTestRunning) {
+        sendJson(res, 409, { error: "teste em andamento" });
+        return;
+      }
+      llmTestRunning = true;
+      try {
+        const result = await admin.testLlm();
+        sendJson(res, 200, result);
+      } catch (err) {
+        sendJson(res, 200, { ok: false, error: err instanceof Error ? err.message : String(err) });
+      } finally {
+        llmTestRunning = false;
+      }
       return;
     }
 

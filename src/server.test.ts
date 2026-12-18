@@ -7,10 +7,47 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import WebSocket from "ws";
 import { DEFAULT_CONFIG } from "./config.ts";
+import type { Config } from "./config.ts";
 import { createModeration } from "./moderation.ts";
 import { createPipeline } from "./pipeline.ts";
 import { startServer } from "./server.ts";
-import type { StartedServer } from "./server.ts";
+import type { ServerAdmin, StartedServer } from "./server.ts";
+
+interface FakeAdmin {
+  admin: ServerAdmin;
+  state: { savedInput: unknown; savedClear: boolean | null; savedCalls: number; onSavedCalls: number };
+  config: Config;
+}
+
+function makeAdmin(overrides: Partial<ServerAdmin> = {}): FakeAdmin {
+  const config = structuredClone(DEFAULT_CONFIG);
+  config.llm.apiKey = "file-secret-key";
+  const state = { savedInput: null as unknown, savedClear: null as boolean | null, savedCalls: 0, onSavedCalls: 0 };
+  const admin: ServerAdmin = {
+    configured: () => true,
+    streamerbotStatus: () => "connected",
+    getConfig: () => ({
+      config: structuredClone(config),
+      hasApiKey: config.llm.apiKey !== "",
+      apiKeyFromEnv: false,
+      configured: true,
+    }),
+    saveConfig: (input, clearApiKey) => {
+      const port = (input as { server?: { port?: unknown } } | null)?.server?.port;
+      if (port === 70000) throw new Error("Configuração inválida: server.port deve ser um inteiro entre 1 e 65535");
+      state.savedInput = input;
+      state.savedClear = clearApiKey;
+      state.savedCalls++;
+      return { panelUrl: `http://127.0.0.1:${typeof port === "number" ? port : 3737}/panel` };
+    },
+    testLlm: async () => ({ ok: true, text: "Oi!", expression: "feliz" }),
+    onSaved: () => {
+      state.onSavedCalls++;
+    },
+    ...overrides,
+  };
+  return { admin, state, config };
+}
 
 interface HttpResult {
   status: number;
@@ -63,7 +100,9 @@ function makeOverlayRoot(): string {
   return root;
 }
 
-async function setup(): Promise<{ server: StartedServer; port: number; cleanup: () => Promise<void> }> {
+async function setup(
+  admin?: ServerAdmin,
+): Promise<{ server: StartedServer; port: number; cleanup: () => Promise<void> }> {
   const overlayRoot = makeOverlayRoot();
   const config = structuredClone(DEFAULT_CONFIG);
   config.moderation.userCooldownSec = 0;
@@ -77,7 +116,7 @@ async function setup(): Promise<{ server: StartedServer; port: number; cleanup: 
     reply: async () => {},
     now: () => 0,
   });
-  server = await startServer({ port: 0, pipeline, overlayRoot });
+  server = await startServer({ port: 0, pipeline, overlayRoot, admin });
   const port = server.port;
   return {
     server,
@@ -87,6 +126,10 @@ async function setup(): Promise<{ server: StartedServer; port: number; cleanup: 
       rmSync(dirname(overlayRoot), { recursive: true, force: true });
     },
   };
+}
+
+function settle(ms = 30): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 test("GET /overlay, /panel and static files are served", async () => {
@@ -214,7 +257,12 @@ test("/api/mute then /api/state reflects it", async () => {
   const { port, cleanup } = await setup();
   try {
     const before = await httpRequest(port, "/api/state");
-    assert.deepEqual(JSON.parse(before.body), { muted: false, log: [] });
+    assert.deepEqual(JSON.parse(before.body), {
+      muted: false,
+      log: [],
+      configured: true,
+      streamerbot: "disabled",
+    });
 
     const mute = await httpRequest(port, "/api/mute", {
       method: "POST",
@@ -276,6 +324,258 @@ test("WS upgrade with wrong Host is refused with 403", async () => {
     assert.equal(status, 403);
   } finally {
     ws.terminate();
+    await cleanup();
+  }
+});
+
+test("without admin, new routes return 404 and /api/state gets configured and streamerbot", async () => {
+  const { port, cleanup } = await setup();
+  try {
+    const state = await httpRequest(port, "/api/state");
+    const stateBody = JSON.parse(state.body);
+    assert.equal(stateBody.configured, true);
+    assert.equal(stateBody.streamerbot, "disabled");
+
+    assert.equal((await httpRequest(port, "/api/config")).status, 404);
+    const post = await httpRequest(port, "/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ config: {} }),
+    });
+    assert.equal(post.status, 404);
+    const llmTest = await httpRequest(port, "/api/llm-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(llmTest.status, 404);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("with admin, /api/state reflects configured and streamerbot status", async () => {
+  const fake = makeAdmin({ configured: () => false, streamerbotStatus: () => "connecting" });
+  const { port, cleanup } = await setup(fake.admin);
+  try {
+    const state = await httpRequest(port, "/api/state");
+    const body = JSON.parse(state.body);
+    assert.equal(body.configured, false);
+    assert.equal(body.streamerbot, "connecting");
+    assert.equal(body.muted, false);
+    assert.deepEqual(body.log, []);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("GET /api/config never contains the API key and reports key flags", async () => {
+  const fake = makeAdmin({
+    getConfig: () => ({
+      config: (() => {
+        const c = structuredClone(DEFAULT_CONFIG);
+        c.llm.apiKey = "file-secret-key";
+        c.server.port = 4111;
+        return c;
+      })(),
+      hasApiKey: true,
+      apiKeyFromEnv: true,
+      configured: true,
+    }),
+  });
+  const { port, cleanup } = await setup(fake.admin);
+  try {
+    const res = await httpRequest(port, "/api/config");
+    assert.equal(res.status, 200);
+    assert.ok(res.headers["content-type"]?.includes("application/json"));
+    assert.ok(!res.body.includes("file-secret-key"), "corpo não pode conter a chave");
+    const body = JSON.parse(res.body);
+    assert.equal(body.config.llm.apiKey, "");
+    assert.equal(body.config.server.port, 4111);
+    assert.equal(body.hasApiKey, true);
+    assert.equal(body.apiKeyFromEnv, true);
+    assert.equal(body.configured, true);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("POST /api/config invalid config returns 400 with error and does not save", async () => {
+  const fake = makeAdmin();
+  const { port, cleanup } = await setup(fake.admin);
+  try {
+    const res = await httpRequest(port, "/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ config: { server: { port: 70000 } } }),
+    });
+    assert.equal(res.status, 400);
+    assert.ok(res.headers["content-type"]?.includes("application/json"));
+    const body = JSON.parse(res.body);
+    assert.ok(typeof body.error === "string" && body.error.includes("server.port"));
+    assert.equal(fake.state.savedCalls, 0);
+    assert.equal(fake.state.onSavedCalls, 0);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("POST /api/config valid returns panelUrl and calls onSaved once after response", async () => {
+  const fake = makeAdmin();
+  const { port, cleanup } = await setup(fake.admin);
+  try {
+    const body = { config: { server: { port: 4222 } } };
+    const res = await httpRequest(port, "/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    assert.equal(res.status, 200);
+    assert.deepEqual(JSON.parse(res.body), {
+      restarting: true,
+      panelUrl: "http://127.0.0.1:4222/panel",
+    });
+    assert.equal(fake.state.savedCalls, 1);
+    assert.equal(fake.state.savedClear, false);
+    await settle(60);
+    assert.equal(fake.state.onSavedCalls, 1);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("POST /api/config passes clearApiKey through and rejects non-boolean", async () => {
+  const fake = makeAdmin();
+  const { port, cleanup } = await setup(fake.admin);
+  try {
+    const res = await httpRequest(port, "/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ config: {}, clearApiKey: true }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(fake.state.savedClear, true);
+
+    const bad = await httpRequest(port, "/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ config: {}, clearApiKey: "sim" }),
+    });
+    assert.equal(bad.status, 400);
+    assert.equal(fake.state.savedCalls, 1);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("POST /api/config enforces JSON content type, body limit and Host", async () => {
+  const fake = makeAdmin();
+  const { port, cleanup } = await setup(fake.admin);
+  try {
+    const textPlain = await httpRequest(port, "/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify({ config: {} }),
+    });
+    assert.equal(textPlain.status, 415);
+
+    const big = await httpRequest(port, "/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ config: {}, pad: "x".repeat(17 * 1024) }),
+    });
+    assert.equal(big.status, 413);
+
+    const badHost = await httpRequest(port, "/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Host: "evil.example" },
+      body: JSON.stringify({ config: {} }),
+    });
+    assert.equal(badHost.status, 403);
+    assert.equal(fake.state.savedCalls, 0);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("POST /api/llm-test returns ok result, ok false error and rejects non-JSON", async () => {
+  const fake = makeAdmin();
+  const { port, cleanup } = await setup(fake.admin);
+  try {
+    const ok = await httpRequest(port, "/api/llm-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(ok.status, 200);
+    assert.deepEqual(JSON.parse(ok.body), { ok: true, text: "Oi!", expression: "feliz" });
+
+    const textPlain = await httpRequest(port, "/api/llm-test", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: "{}",
+    });
+    assert.equal(textPlain.status, 415);
+  } finally {
+    await cleanup();
+  }
+
+  const errorFake = makeAdmin({ testLlm: async () => ({ ok: false, error: "LLM HTTP 401" }) });
+  const second = await setup(errorFake.admin);
+  try {
+    const res = await httpRequest(second.port, "/api/llm-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(res.status, 200);
+    assert.deepEqual(JSON.parse(res.body), { ok: false, error: "LLM HTTP 401" });
+  } finally {
+    await second.cleanup();
+  }
+});
+
+test("POST /api/llm-test while one is running gets 409 and frees the slot afterwards", async () => {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let calls = 0;
+  const fake = makeAdmin({
+    testLlm: async () => {
+      calls++;
+      await gate;
+      return { ok: true, text: "Oi!", expression: "neutro" };
+    },
+  });
+  const { port, cleanup } = await setup(fake.admin);
+  try {
+    const first = httpRequest(port, "/api/llm-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    await settle(40);
+    const second = await httpRequest(port, "/api/llm-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(second.status, 409);
+    assert.deepEqual(JSON.parse(second.body), { error: "teste em andamento" });
+    release();
+    const firstRes = await first;
+    assert.equal(firstRes.status, 200);
+
+    const third = await httpRequest(port, "/api/llm-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(third.status, 200);
+    assert.equal(calls, 2);
+  } finally {
+    release();
     await cleanup();
   }
 });
