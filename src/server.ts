@@ -1,0 +1,288 @@
+import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { WebSocketServer } from "ws";
+import type { ChatMessage, LogEntry, OverlayMessage } from "./pipeline.ts";
+
+const DEFAULT_OVERLAY_ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..", "overlay");
+const MAX_BODY_BYTES = 16 * 1024;
+
+const CONTENT_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".json": "application/json; charset=utf-8",
+};
+
+export interface ServerPipeline {
+  handle(msg: ChatMessage): void;
+  setMuted(muted: boolean): void;
+  state(): { muted: boolean; log: LogEntry[] };
+}
+
+export interface ServerOptions {
+  port: number;
+  pipeline: ServerPipeline;
+  overlayRoot?: string;
+}
+
+export interface StartedServer {
+  broadcast(msg: OverlayMessage): void;
+  close(): Promise<void>;
+  port: number;
+}
+
+type BodyResult =
+  | { ok: true; value: unknown }
+  | { ok: false; status: 400 | 413 | 415; message: string };
+
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Content-Length": Buffer.byteLength(payload),
+  });
+  res.end(payload);
+}
+
+function sendText(res: ServerResponse, status: number, text: string): void {
+  res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
+  res.end(text);
+}
+
+function isJsonContentType(req: IncomingMessage): boolean {
+  const header = req.headers["content-type"];
+  if (typeof header !== "string") return false;
+  return header.split(";")[0].trim().toLowerCase() === "application/json";
+}
+
+function readJsonBody(req: IncomingMessage): Promise<BodyResult> {
+  if (!isJsonContentType(req)) {
+    req.resume();
+    return Promise.resolve({ ok: false, status: 415, message: "Content-Type deve ser application/json" });
+  }
+  const declared = Number(req.headers["content-length"] ?? "0");
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+    req.resume();
+    return Promise.resolve({ ok: false, status: 413, message: "Corpo maior que 16 KB" });
+  }
+
+  return new Promise((resolvePromise) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let done = false;
+
+    const finish = (result: BodyResult) => {
+      if (done) return;
+      done = true;
+      resolvePromise(result);
+    };
+
+    req.on("data", (chunk: Buffer) => {
+      if (done) return;
+      total += chunk.length;
+      if (total > MAX_BODY_BYTES) {
+        finish({ ok: false, status: 413, message: "Corpo maior que 16 KB" });
+        req.resume();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      if (done) return;
+      const text = Buffer.concat(chunks).toString("utf8");
+      let value: unknown;
+      try {
+        value = JSON.parse(text);
+      } catch {
+        finish({ ok: false, status: 400, message: "JSON inválido" });
+        return;
+      }
+      if (typeof value !== "object" || value === null || Array.isArray(value)) {
+        finish({ ok: false, status: 400, message: "Corpo deve ser um objeto JSON" });
+        return;
+      }
+      finish({ ok: true, value });
+    });
+    req.on("error", () => finish({ ok: false, status: 400, message: "Falha ao ler o corpo" }));
+  });
+}
+
+export async function startServer(options: ServerOptions): Promise<StartedServer> {
+  const { pipeline } = options;
+  const overlayRoot = resolve(options.overlayRoot ?? DEFAULT_OVERLAY_ROOT);
+  const wss = new WebSocketServer({ noServer: true });
+  let actualPort = options.port;
+
+  function hostAllowed(req: IncomingMessage): boolean {
+    const host = (req.headers.host ?? "").toLowerCase();
+    return host === `127.0.0.1:${actualPort}` || host === `localhost:${actualPort}`;
+  }
+
+  async function serveStatic(res: ServerResponse, pathname: string): Promise<void> {
+    let relative: string;
+    try {
+      relative = decodeURIComponent(pathname.slice(1));
+    } catch {
+      sendText(res, 400, "URL inválida");
+      return;
+    }
+    if (relative.includes("\0")) {
+      sendText(res, 404, "Não encontrado");
+      return;
+    }
+    const target = resolve(overlayRoot, relative);
+    if (target !== overlayRoot && !target.startsWith(overlayRoot + sep)) {
+      sendText(res, 404, "Não encontrado");
+      return;
+    }
+    const contentType = CONTENT_TYPES[extname(target).toLowerCase()];
+    if (!contentType) {
+      sendText(res, 404, "Não encontrado");
+      return;
+    }
+    let data: Buffer;
+    try {
+      data = await readFile(target);
+    } catch {
+      sendText(res, 404, "Não encontrado");
+      return;
+    }
+    res.writeHead(200, { "Content-Type": contentType, "Content-Length": data.length });
+    res.end(data);
+  }
+
+  async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (!hostAllowed(req)) {
+      sendText(res, 403, "Host não permitido");
+      return;
+    }
+
+    const method = req.method ?? "GET";
+    let pathname: string;
+    try {
+      pathname = new URL(req.url ?? "/", "http://localhost").pathname;
+    } catch {
+      sendText(res, 400, "URL inválida");
+      return;
+    }
+
+    if (method === "GET" && pathname === "/api/state") {
+      const state = pipeline.state();
+      sendJson(res, 200, { muted: state.muted, log: state.log.slice(-50) });
+      return;
+    }
+
+    if (method === "POST" && (pathname === "/api/mute" || pathname === "/api/test")) {
+      const body = await readJsonBody(req);
+      if (!body.ok) {
+        sendText(res, body.status, body.message);
+        return;
+      }
+      const fields = body.value as Record<string, unknown>;
+
+      if (pathname === "/api/mute") {
+        if (typeof fields.muted !== "boolean") {
+          sendText(res, 400, "Campo muted deve ser booleano");
+          return;
+        }
+        pipeline.setMuted(fields.muted);
+        sendJson(res, 200, { muted: fields.muted });
+        return;
+      }
+
+      if (typeof fields.user !== "string" || typeof fields.text !== "string") {
+        sendText(res, 400, "Campos user e text devem ser textos");
+        return;
+      }
+      pipeline.handle({
+        platform: "teste",
+        userId: "painel",
+        user: fields.user,
+        text: fields.text,
+        isMod: true,
+        isBroadcaster: true,
+      });
+      sendJson(res, 202, {});
+      return;
+    }
+
+    if (method === "GET") {
+      if (pathname === "/overlay") {
+        await serveStatic(res, "/index.html");
+        return;
+      }
+      if (pathname === "/panel") {
+        await serveStatic(res, "/panel.html");
+        return;
+      }
+      await serveStatic(res, pathname);
+      return;
+    }
+
+    sendText(res, 404, "Não encontrado");
+  }
+
+  const httpServer = createServer((req, res) => {
+    handleRequest(req, res).catch(() => {
+      if (!res.headersSent) sendText(res, 500, "Erro interno");
+      else res.end();
+    });
+  });
+
+  httpServer.on("upgrade", (req, socket, head) => {
+    if (!hostAllowed(req)) {
+      socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+    let pathname: string;
+    try {
+      pathname = new URL(req.url ?? "/", "http://localhost").pathname;
+    } catch {
+      socket.destroy();
+      return;
+    }
+    if (pathname !== "/ws") {
+      socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      wss.emit("connection", ws, req);
+    });
+  });
+
+  await new Promise<void>((resolvePromise, rejectPromise) => {
+    const onError = (err: Error) => rejectPromise(err);
+    httpServer.once("error", onError);
+    httpServer.listen(options.port, "127.0.0.1", () => {
+      httpServer.off("error", onError);
+      const address = httpServer.address();
+      if (address && typeof address === "object") actualPort = address.port;
+      resolvePromise();
+    });
+  });
+
+  function broadcast(msg: OverlayMessage): void {
+    const data = JSON.stringify(msg);
+    for (const client of wss.clients) {
+      if (client.readyState === client.OPEN) client.send(data);
+    }
+  }
+
+  async function close(): Promise<void> {
+    for (const client of wss.clients) client.terminate();
+    await new Promise<void>((resolvePromise) => wss.close(() => resolvePromise()));
+    await new Promise<void>((resolvePromise) => {
+      httpServer.close(() => resolvePromise());
+      httpServer.closeAllConnections();
+    });
+  }
+
+  return { broadcast, close, port: actualPort };
+}

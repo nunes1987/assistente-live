@@ -35,7 +35,7 @@ export interface PipelineDeps {
   llm: Llm;
   moderation: Moderation;
   overlay: { broadcast(msg: OverlayMessage): void };
-  reply(platform: string, text: string, user: string): Promise<void>;
+  reply(platform: Exclude<Platform, "teste">, text: string, user: string): Promise<void>;
   now?: () => number;
 }
 
