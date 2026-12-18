@@ -241,3 +241,132 @@ button:hover {
 .log .empty {
   color: #9aa6bd;
 }
+
+[hidden] {
+  display: none !important;
+}
+
+.status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 12px;
+  font-size: 14px;
+  color: #c5cde0;
+}
+
+.status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  background: #6b768c;
+}
+
+.dot.dot-on {
+  background: #4fc98a;
+}
+
+.dot.dot-warn {
+  background: #d9a441;
+}
+
+.dot.dot-error {
+  background: #e8635f;
+}
+
+.dot.dot-off {
+  background: #6b768c;
+}
+
+.welcome {
+  border-color: #4f7cff;
+}
+
+.welcome-steps {
+  margin: 0 0 10px;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.welcome-steps code {
+  background: #10141d;
+  border: 1px solid #2a3243;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.welcome-steps button {
+  margin-left: 8px;
+  padding: 4px 10px;
+  font-size: 13px;
+  vertical-align: middle;
+}
+
+fieldset {
+  border: 1px solid #2a3243;
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+legend {
+  padding: 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #c5cde0;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.field-row .field {
+  min-width: 0;
+}
+
+.field select {
+  background: #10141d;
+  border: 1px solid #2a3243;
+  border-radius: 8px;
+  color: #e8ecf4;
+  padding: 9px 11px;
+  font: inherit;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+button.secondary {
+  background: #2a3243;
+}
+
+button.secondary:hover {
+  background: #36435a;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

@@ -11,11 +11,41 @@
       <header class="panel-header">
         <h1>Painel do Mascote</h1>
         <p class="hint">Controle local do mascote. A página atualiza o registro a cada 2 segundos.</p>
+        <div class="status-bar" aria-live="polite">
+          <span class="status-item">
+            <span id="sb-dot" class="dot dot-off" aria-hidden="true"></span>
+            <span id="sb-status">Streamer.bot: …</span>
+          </span>
+          <span class="status-item">
+            <span id="ai-status">IA: …</span>
+          </span>
+        </div>
       </header>
+
+      <section id="welcome-card" class="card welcome" hidden>
+        <h2>Primeira vez aqui? Configure em 3 passos</h2>
+        <ol class="welcome-steps">
+          <li>
+            <strong>Streamer.bot:</strong> abra <em>Servers/Clients → WebSocket Server</em> (confirme no seu
+            Streamer.bot), habilite o servidor e deixe a porta <code>8080</code>.
+          </li>
+          <li>
+            <strong>Ações de resposta:</strong> crie as 3 ações com os mesmos nomes do formulário abaixo, cada uma
+            com uma sub-ação "Send Message" usando <code>%message%</code> (confirme no seu Streamer.bot).
+          </li>
+          <li>
+            <strong>OBS:</strong> adicione uma Browser Source com a URL
+            <code id="overlay-url"></code>
+            <button type="button" id="copy-overlay-url" class="secondary">Copiar</button>
+            <span id="copy-status" class="hint" role="status"></span>
+          </li>
+        </ol>
+        <p class="hint">Preencha a configuração abaixo e clique em "Salvar e reiniciar".</p>
+      </section>
 
       <section class="card">
         <h2>Controle</h2>
-        <label class="toggle">
+        <label class="toggle" for="mute">
           <input id="mute" type="checkbox" />
           <span>Silenciar o mascote</span>
         </label>
@@ -25,11 +55,11 @@
       <section class="card">
         <h2>Mensagem de teste</h2>
         <form id="test-form" class="form">
-          <label class="field">
+          <label class="field" for="test-user">
             <span>Usuário</span>
             <input id="test-user" name="user" type="text" value="Painel" required maxlength="60" />
           </label>
-          <label class="field">
+          <label class="field" for="test-text">
             <span>Mensagem</span>
             <textarea
               id="test-text"
@@ -43,6 +73,154 @@
           <p class="hint">A mensagem passa pelo mesmo pipeline do chat (gatilho, moderação, LLM) e aparece só no overlay.</p>
           <button type="submit">Enviar teste</button>
           <p id="test-status" class="status" role="status"></p>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Configuração</h2>
+        <form id="config-form" class="form" novalidate>
+          <fieldset>
+            <legend>Streamer.bot</legend>
+            <label class="toggle" for="sb-enabled">
+              <input id="sb-enabled" type="checkbox" />
+              <span>Habilitar integração com o Streamer.bot</span>
+            </label>
+            <div class="field-row">
+              <label class="field" for="sb-host">
+                <span>Host</span>
+                <input id="sb-host" type="text" />
+              </label>
+              <label class="field" for="sb-port">
+                <span>Porta</span>
+                <input id="sb-port" type="number" min="1" max="65535" step="1" />
+              </label>
+              <label class="field" for="sb-endpoint">
+                <span>Endpoint</span>
+                <input id="sb-endpoint" type="text" />
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field" for="sb-action-twitch">
+                <span>Ação Twitch</span>
+                <input id="sb-action-twitch" type="text" />
+              </label>
+              <label class="field" for="sb-action-youtube">
+                <span>Ação YouTube</span>
+                <input id="sb-action-youtube" type="text" />
+              </label>
+              <label class="field" for="sb-action-kick">
+                <span>Ação Kick</span>
+                <input id="sb-action-kick" type="text" />
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>IA</legend>
+            <label class="field" for="llm-preset">
+              <span>Provedor</span>
+              <select id="llm-preset">
+                <option value="ollama">Ollama local</option>
+                <option value="openrouter">OpenRouter</option>
+                <option value="groq">Groq</option>
+                <option value="openai">OpenAI</option>
+                <option value="custom">Personalizado</option>
+              </select>
+            </label>
+            <label class="field" for="llm-base-url">
+              <span>URL base (compatível com OpenAI)</span>
+              <input id="llm-base-url" type="url" />
+            </label>
+            <label class="field" for="llm-model">
+              <span>Modelo</span>
+              <input id="llm-model" type="text" />
+            </label>
+            <label class="field" for="llm-api-key">
+              <span>Chave de API</span>
+              <input id="llm-api-key" type="password" autocomplete="off" placeholder="deixe em branco para manter" />
+            </label>
+            <label class="toggle" for="llm-clear-key">
+              <input id="llm-clear-key" type="checkbox" />
+              <span>Remover chave salva</span>
+            </label>
+            <p id="llm-key-note" class="hint" hidden></p>
+            <div class="field-row">
+              <label class="field" for="llm-timeout">
+                <span>Tempo limite (ms)</span>
+                <input id="llm-timeout" type="number" min="1" step="1" />
+              </label>
+              <label class="field" for="llm-max-tokens">
+                <span>Máximo de tokens</span>
+                <input id="llm-max-tokens" type="number" min="1" step="1" />
+              </label>
+              <label class="field" for="llm-temperature">
+                <span>Temperatura</span>
+                <input id="llm-temperature" type="number" min="0" step="any" />
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Mascote</legend>
+            <label class="field" for="bot-name">
+              <span>Nome</span>
+              <input id="bot-name" type="text" />
+            </label>
+            <label class="field" for="bot-triggers">
+              <span>Gatilhos (separados por vírgula)</span>
+              <input id="bot-triggers" type="text" />
+            </label>
+            <label class="field" for="bot-personality">
+              <span>Personalidade</span>
+              <textarea id="bot-personality" rows="3"></textarea>
+            </label>
+            <label class="field" for="bot-ignore">
+              <span>Usuários ignorados (separados por vírgula)</span>
+              <input id="bot-ignore" type="text" />
+            </label>
+          </fieldset>
+
+          <fieldset>
+            <legend>Moderação</legend>
+            <div class="field-row">
+              <label class="field" for="mod-max-chars">
+                <span>Tamanho máximo da mensagem</span>
+                <input id="mod-max-chars" type="number" min="1" step="1" />
+              </label>
+              <label class="field" for="mod-user-cooldown">
+                <span>Cooldown por usuário (s)</span>
+                <input id="mod-user-cooldown" type="number" min="0" step="any" />
+              </label>
+              <label class="field" for="mod-global-cooldown">
+                <span>Cooldown global (s)</span>
+                <input id="mod-global-cooldown" type="number" min="0" step="any" />
+              </label>
+              <label class="field" for="mod-max-queue">
+                <span>Fila máxima</span>
+                <input id="mod-max-queue" type="number" min="1" step="1" />
+              </label>
+            </div>
+            <label class="field" for="mod-blocklist">
+              <span>Lista de bloqueio (um termo por linha)</span>
+              <textarea id="mod-blocklist" rows="3"></textarea>
+            </label>
+          </fieldset>
+
+          <fieldset>
+            <legend>Servidor</legend>
+            <label class="field" for="server-port">
+              <span>Porta do painel e do overlay</span>
+              <input id="server-port" type="number" min="1" max="65535" step="1" />
+            </label>
+          </fieldset>
+
+          <div class="actions">
+            <button type="button" id="test-llm" class="secondary">Testar IA</button>
+            <button type="submit" id="save-config">Salvar e reiniciar</button>
+          </div>
+          <p class="hint">"Testar IA" usa a configuração já salva; salve antes se mudou o modelo ou a chave.</p>
+          <p id="llm-test-result" class="status" role="status"></p>
+          <p id="config-status" class="status" role="status"></p>
         </form>
       </section>
 

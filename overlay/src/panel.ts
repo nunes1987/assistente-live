@@ -6,10 +6,65 @@ interface LogEntry {
   text: string;
 }
 
+type SbStatus = "disabled" | "connecting" | "connected" | "disconnected";
+
 interface StateResponse {
   muted: boolean;
   log: LogEntry[];
+  configured?: boolean;
+  streamerbot?: SbStatus;
 }
+
+interface ConfigData {
+  server: { port: number };
+  streamerbot: {
+    enabled: boolean;
+    host: string;
+    port: number;
+    endpoint: string;
+    replyActions: { twitch: string; youtube: string; kick: string };
+  };
+  llm: {
+    baseUrl: string;
+    model: string;
+    apiKey: string;
+    timeoutMs: number;
+    maxTokens: number;
+    temperature: number;
+  };
+  bot: {
+    name: string;
+    triggers: string[];
+    personality: string;
+    ignoreUsers: string[];
+  };
+  moderation: {
+    maxInputChars: number;
+    userCooldownSec: number;
+    globalCooldownSec: number;
+    maxQueue: number;
+    blocklist: string[];
+  };
+}
+
+interface ConfigResponse {
+  config: ConfigData;
+  hasApiKey: boolean;
+  apiKeyFromEnv: boolean;
+  configured: boolean;
+}
+
+interface Preset {
+  baseUrl: string;
+  model?: string;
+}
+
+const PRESETS: Record<string, Preset> = {
+  ollama: { baseUrl: "http://127.0.0.1:11434/v1", model: "qwen3:4b" },
+  openrouter: { baseUrl: "https://openrouter.ai/api/v1" },
+  groq: { baseUrl: "https://api.groq.com/openai/v1" },
+  openai: { baseUrl: "https://api.openai.com/v1" },
+};
 
 const KIND_LABELS: Record<LogEntry["kind"], string> = {
   in: "recebido",
@@ -18,31 +73,83 @@ const KIND_LABELS: Record<LogEntry["kind"], string> = {
   error: "erro",
 };
 
+const SB_LABELS: Record<SbStatus, string> = {
+  disabled: "Streamer.bot: desligado",
+  connecting: "Streamer.bot: conectando…",
+  connected: "Streamer.bot: conectado",
+  disconnected: "Streamer.bot: desconectado",
+};
+
+const SB_DOT_CLASS: Record<SbStatus, string> = {
+  disabled: "dot-off",
+  connecting: "dot-warn",
+  connected: "dot-on",
+  disconnected: "dot-error",
+};
+
 const REFRESH_MS = 2000;
+const RESTART_POLL_MS = 1000;
+const RESTART_POLL_ATTEMPTS = 30;
 
-const muteEl = document.getElementById("mute") as HTMLInputElement | null;
-const muteStateEl = document.getElementById("mute-state") as HTMLParagraphElement | null;
-const testFormEl = document.getElementById("test-form") as HTMLFormElement | null;
-const userEl = document.getElementById("test-user") as HTMLInputElement | null;
-const textEl = document.getElementById("test-text") as HTMLTextAreaElement | null;
-const testStatusEl = document.getElementById("test-status") as HTMLParagraphElement | null;
-const logEl = document.getElementById("log") as HTMLUListElement | null;
-
-if (!muteEl || !muteStateEl || !testFormEl || !userEl || !textEl || !testStatusEl || !logEl) {
-  throw new Error("Elementos do painel não encontrados");
+function byId<T extends HTMLElement>(id: string): T {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`Elemento do painel não encontrado: ${id}`);
+  return el as T;
 }
 
-const muteInput: HTMLInputElement = muteEl;
-const muteStatus: HTMLParagraphElement = muteStateEl;
-const testForm: HTMLFormElement = testFormEl;
-const userInput: HTMLInputElement = userEl;
-const textInput: HTMLTextAreaElement = textEl;
-const testStatus: HTMLParagraphElement = testStatusEl;
-const logList: HTMLUListElement = logEl;
+const muteInput = byId<HTMLInputElement>("mute");
+const muteStatus = byId<HTMLParagraphElement>("mute-state");
+const testForm = byId<HTMLFormElement>("test-form");
+const userInput = byId<HTMLInputElement>("test-user");
+const textInput = byId<HTMLTextAreaElement>("test-text");
+const testStatus = byId<HTMLParagraphElement>("test-status");
+const logList = byId<HTMLUListElement>("log");
+
+const sbDot = byId<HTMLSpanElement>("sb-dot");
+const sbStatusText = byId<HTMLSpanElement>("sb-status");
+const aiStatusText = byId<HTMLSpanElement>("ai-status");
+const welcomeCard = byId<HTMLElement>("welcome-card");
+const overlayUrlEl = byId<HTMLElement>("overlay-url");
+const copyButton = byId<HTMLButtonElement>("copy-overlay-url");
+const copyStatus = byId<HTMLSpanElement>("copy-status");
+
+const configForm = byId<HTMLFormElement>("config-form");
+const sbEnabled = byId<HTMLInputElement>("sb-enabled");
+const sbHost = byId<HTMLInputElement>("sb-host");
+const sbPort = byId<HTMLInputElement>("sb-port");
+const sbEndpoint = byId<HTMLInputElement>("sb-endpoint");
+const actionTwitch = byId<HTMLInputElement>("sb-action-twitch");
+const actionYoutube = byId<HTMLInputElement>("sb-action-youtube");
+const actionKick = byId<HTMLInputElement>("sb-action-kick");
+const presetSelect = byId<HTMLSelectElement>("llm-preset");
+const llmBaseUrl = byId<HTMLInputElement>("llm-base-url");
+const llmModel = byId<HTMLInputElement>("llm-model");
+const apiKeyInput = byId<HTMLInputElement>("llm-api-key");
+const clearKeyInput = byId<HTMLInputElement>("llm-clear-key");
+const keyNote = byId<HTMLParagraphElement>("llm-key-note");
+const llmTimeout = byId<HTMLInputElement>("llm-timeout");
+const llmMaxTokens = byId<HTMLInputElement>("llm-max-tokens");
+const llmTemperature = byId<HTMLInputElement>("llm-temperature");
+const botName = byId<HTMLInputElement>("bot-name");
+const botTriggers = byId<HTMLInputElement>("bot-triggers");
+const botPersonality = byId<HTMLTextAreaElement>("bot-personality");
+const botIgnore = byId<HTMLInputElement>("bot-ignore");
+const modMaxChars = byId<HTMLInputElement>("mod-max-chars");
+const modUserCooldown = byId<HTMLInputElement>("mod-user-cooldown");
+const modGlobalCooldown = byId<HTMLInputElement>("mod-global-cooldown");
+const modMaxQueue = byId<HTMLInputElement>("mod-max-queue");
+const modBlocklist = byId<HTMLTextAreaElement>("mod-blocklist");
+const serverPort = byId<HTMLInputElement>("server-port");
+const testLlmButton = byId<HTMLButtonElement>("test-llm");
+const saveButton = byId<HTMLButtonElement>("save-config");
+const llmTestResult = byId<HTMLParagraphElement>("llm-test-result");
+const configStatus = byId<HTMLParagraphElement>("config-status");
 
 let lastLogKey = "";
+let modelName = "";
+let configuredFlag = true;
 
-function setStatus(el: HTMLParagraphElement, text: string, kind: "ok" | "error" | "" = ""): void {
+function setStatus(el: HTMLElement, text: string, kind: "ok" | "error" | "" = ""): void {
   el.textContent = text;
   el.classList.remove("ok", "error");
   if (kind) el.classList.add(kind);
@@ -90,6 +197,144 @@ function renderLog(entries: LogEntry[]): void {
   logList.scrollTop = logList.scrollHeight;
 }
 
+function renderSbStatus(status: SbStatus): void {
+  sbStatusText.textContent = SB_LABELS[status] ?? `Streamer.bot: ${status}`;
+  sbDot.className = `dot ${SB_DOT_CLASS[status] ?? "dot-off"}`;
+}
+
+function renderAiStatus(): void {
+  if (modelName === "") {
+    aiStatusText.textContent = "IA: …";
+    return;
+  }
+  aiStatusText.textContent = configuredFlag ? `IA: ${modelName}` : `IA: não configurada (padrão: ${modelName})`;
+}
+
+function normalizeUrl(url: string): string {
+  return url.trim().replace(/\/+$/, "").toLowerCase();
+}
+
+function fillForm(data: ConfigResponse): void {
+  const c = data.config;
+  sbEnabled.checked = c.streamerbot.enabled;
+  sbHost.value = c.streamerbot.host;
+  sbPort.value = String(c.streamerbot.port);
+  sbEndpoint.value = c.streamerbot.endpoint;
+  actionTwitch.value = c.streamerbot.replyActions.twitch;
+  actionYoutube.value = c.streamerbot.replyActions.youtube;
+  actionKick.value = c.streamerbot.replyActions.kick;
+
+  const url = normalizeUrl(c.llm.baseUrl);
+  const presetKey = Object.keys(PRESETS).find((key) => normalizeUrl(PRESETS[key].baseUrl) === url) ?? "custom";
+  presetSelect.value = presetKey;
+  llmBaseUrl.value = c.llm.baseUrl;
+  llmModel.value = c.llm.model;
+  apiKeyInput.value = "";
+  clearKeyInput.checked = false;
+  if (data.apiKeyFromEnv) {
+    keyNote.textContent = "A variável de ambiente LLM_API_KEY está definida e tem prioridade sobre a chave do arquivo.";
+    keyNote.hidden = false;
+  } else if (data.hasApiKey) {
+    keyNote.textContent = "Há uma chave salva no arquivo; deixe o campo em branco para mantê-la.";
+    keyNote.hidden = false;
+  } else {
+    keyNote.textContent = "";
+    keyNote.hidden = true;
+  }
+  llmTimeout.value = String(c.llm.timeoutMs);
+  llmMaxTokens.value = String(c.llm.maxTokens);
+  llmTemperature.value = String(c.llm.temperature);
+
+  botName.value = c.bot.name;
+  botTriggers.value = c.bot.triggers.join(", ");
+  botPersonality.value = c.bot.personality;
+  botIgnore.value = c.bot.ignoreUsers.join(", ");
+
+  modMaxChars.value = String(c.moderation.maxInputChars);
+  modUserCooldown.value = String(c.moderation.userCooldownSec);
+  modGlobalCooldown.value = String(c.moderation.globalCooldownSec);
+  modMaxQueue.value = String(c.moderation.maxQueue);
+  modBlocklist.value = c.moderation.blocklist.join("\n");
+
+  serverPort.value = String(c.server.port);
+
+  modelName = c.llm.model;
+  configuredFlag = data.configured;
+  welcomeCard.hidden = configuredFlag;
+  renderAiStatus();
+}
+
+function num(input: HTMLInputElement): number {
+  const raw = input.value.trim();
+  return raw === "" ? Number.NaN : Number(raw);
+}
+
+function csv(input: HTMLInputElement): string[] {
+  return input.value
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item) => item !== "");
+}
+
+function lines(input: HTMLTextAreaElement): string[] {
+  return input.value
+    .split(/\r?\n/)
+    .map((item) => item.trim())
+    .filter((item) => item !== "");
+}
+
+function buildConfig(): ConfigData {
+  return {
+    server: { port: num(serverPort) },
+    streamerbot: {
+      enabled: sbEnabled.checked,
+      host: sbHost.value.trim(),
+      port: num(sbPort),
+      endpoint: sbEndpoint.value.trim(),
+      replyActions: {
+        twitch: actionTwitch.value.trim(),
+        youtube: actionYoutube.value.trim(),
+        kick: actionKick.value.trim(),
+      },
+    },
+    llm: {
+      baseUrl: llmBaseUrl.value.trim(),
+      model: llmModel.value.trim(),
+      apiKey: apiKeyInput.value.trim(),
+      timeoutMs: num(llmTimeout),
+      maxTokens: num(llmMaxTokens),
+      temperature: num(llmTemperature),
+    },
+    bot: {
+      name: botName.value.trim(),
+      triggers: csv(botTriggers),
+      personality: botPersonality.value.trim(),
+      ignoreUsers: csv(botIgnore),
+    },
+    moderation: {
+      maxInputChars: num(modMaxChars),
+      userCooldownSec: num(modUserCooldown),
+      globalCooldownSec: num(modGlobalCooldown),
+      maxQueue: num(modMaxQueue),
+      blocklist: lines(modBlocklist),
+    },
+  };
+}
+
+async function waitForServer(panelUrl: string): Promise<void> {
+  const stateUrl = new URL("/api/state", panelUrl).toString();
+  for (let attempt = 0; attempt < RESTART_POLL_ATTEMPTS; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, RESTART_POLL_MS));
+    try {
+      // no-cors works across ports without CORS headers; resolving means the new server answered.
+      await fetch(stateUrl, { mode: "no-cors", cache: "no-store" });
+      return;
+    } catch {
+      // still restarting
+    }
+  }
+}
+
 async function refresh(): Promise<void> {
   try {
     const response = await fetch("/api/state");
@@ -97,10 +342,50 @@ async function refresh(): Promise<void> {
     const state = (await response.json()) as StateResponse;
     renderMute(Boolean(state.muted));
     renderLog(state.log ?? []);
+    if (state.streamerbot) renderSbStatus(state.streamerbot);
+    if (typeof state.configured === "boolean") {
+      configuredFlag = state.configured;
+      welcomeCard.hidden = configuredFlag;
+      renderAiStatus();
+    }
   } catch {
     // server offline or restarting; next tick tries again
   }
 }
+
+function showConfigError(message: string): void {
+  setStatus(configStatus, message, "error");
+}
+
+async function loadConfig(): Promise<void> {
+  try {
+    const response = await fetch("/api/config");
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = (await response.json()) as ConfigResponse;
+    fillForm(data);
+  } catch {
+    showConfigError("Não foi possível carregar a configuração.");
+  }
+}
+
+overlayUrlEl.textContent = `${location.origin}/overlay`;
+
+copyButton.addEventListener("click", async () => {
+  const url = `${location.origin}/overlay`;
+  try {
+    await navigator.clipboard.writeText(url);
+    copyStatus.textContent = "Copiado!";
+  } catch {
+    copyStatus.textContent = "Não foi possível copiar; selecione a URL manualmente.";
+  }
+});
+
+presetSelect.addEventListener("change", () => {
+  const preset = PRESETS[presetSelect.value];
+  if (!preset) return;
+  llmBaseUrl.value = preset.baseUrl;
+  if (preset.model) llmModel.value = preset.model;
+});
 
 muteInput.addEventListener("change", async () => {
   const muted = muteInput.checked;
@@ -138,5 +423,60 @@ testForm.addEventListener("submit", async (event) => {
   }
 });
 
+testLlmButton.addEventListener("click", async () => {
+  setStatus(llmTestResult, "Testando…");
+  testLlmButton.disabled = true;
+  try {
+    const response = await fetch("/api/llm-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    if (response.status === 409) {
+      setStatus(llmTestResult, "Teste em andamento; aguarde.", "error");
+      return;
+    }
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = (await response.json()) as { ok: boolean; text?: string; error?: string };
+    if (data.ok) setStatus(llmTestResult, `Resposta: ${data.text ?? ""}`, "ok");
+    else setStatus(llmTestResult, `Erro: ${data.error ?? "desconhecido"}`, "error");
+  } catch {
+    setStatus(llmTestResult, "Não foi possível testar a IA.", "error");
+  } finally {
+    testLlmButton.disabled = false;
+  }
+});
+
+configForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  setStatus(configStatus, "Salvando…");
+  saveButton.disabled = true;
+  let panelUrl: string;
+  try {
+    const response = await fetch("/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ config: buildConfig(), clearApiKey: clearKeyInput.checked }),
+    });
+    if (response.status === 400) {
+      const data = (await response.json()) as { error?: string };
+      showConfigError(data.error ?? "Configuração inválida.");
+      saveButton.disabled = false;
+      return;
+    }
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = (await response.json()) as { restarting: boolean; panelUrl: string };
+    panelUrl = data.panelUrl;
+    setStatus(configStatus, "Reiniciando…", "ok");
+  } catch {
+    showConfigError("Não foi possível salvar a configuração.");
+    saveButton.disabled = false;
+    return;
+  }
+  await waitForServer(panelUrl);
+  location.href = panelUrl;
+});
+
 void refresh();
+void loadConfig();
 setInterval(() => void refresh(), REFRESH_MS);
