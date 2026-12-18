@@ -1,56 +1,79 @@
-import { loadConfig } from "./config.ts";
-import { createLlm } from "./llm.ts";
-import { createModeration } from "./moderation.ts";
-import { createPipeline } from "./pipeline.ts";
-import { connectStreamerbot } from "./streamerbot.ts";
-import type { StreamerbotConnection } from "./streamerbot.ts";
-import { startServer } from "./server.ts";
-import type { StartedServer } from "./server.ts";
+import { spawn } from "node:child_process";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-async function main(): Promise<void> {
-  const config = loadConfig();
-  const llm = createLlm(config.llm);
-  const moderation = createModeration(config.moderation);
-
-  let server: StartedServer | null = null;
-  let streamerbot: StreamerbotConnection | null = null;
-
-  const pipeline = createPipeline({
-    config,
-    llm,
-    moderation,
-    overlay: { broadcast: (msg) => server?.broadcast(msg) },
-    reply: async (platform, text, user) => {
-      if (!streamerbot) throw new Error("Streamer.bot desabilitado na configuração");
-      await streamerbot.reply(platform, text, user);
-    },
-  });
-
-  server = await startServer({ port: config.server.port, pipeline });
-
-  if (config.streamerbot.enabled) {
-    streamerbot = connectStreamerbot(config.streamerbot, (msg) => pipeline.handle(msg));
-  } else {
-    console.log("Streamer.bot desabilitado (streamerbot.enabled = false); use o painel para testar.");
-  }
-
-  const base = `http://127.0.0.1:${server.port}`;
-  console.log(`Overlay (OBS): ${base}/overlay`);
-  console.log(`Painel:        ${base}/panel`);
-
-  let closing = false;
-  const shutdown = async () => {
-    if (closing) return;
-    closing = true;
-    await streamerbot?.disconnect();
-    await server?.close();
-    process.exit(0);
-  };
-  process.on("SIGINT", () => void shutdown());
-  process.on("SIGTERM", () => void shutdown());
+export function shouldRestart(code: number | null): boolean {
+  return code === 75;
 }
 
-main().catch((err) => {
-  console.error(err instanceof Error ? err.message : String(err));
-  process.exit(1);
-});
+function openBrowser(url: string): void {
+  let command: string;
+  let args: string[];
+  if (process.platform === "win32") {
+    command = "cmd";
+    // cmd /c start treats the first quoted argument as a window title.
+    args = ["/c", "start", "", url];
+  } else if (process.platform === "darwin") {
+    command = "open";
+    args = [url];
+  } else {
+    command = "xdg-open";
+    args = [url];
+  }
+  try {
+    const opener = spawn(command, args, { stdio: "ignore", detached: true });
+    opener.on("error", () => {});
+    opener.unref();
+  } catch {
+    // failing to open the browser must not stop the mascot
+  }
+}
+
+function run(): void {
+  const appPath = join(dirname(fileURLToPath(import.meta.url)), "app.ts");
+  const wantOpen = process.argv.includes("--open");
+  let firstSpawn = true;
+  let opened = false;
+
+  process.on("SIGINT", () => {});
+
+  function spawnApp(): void {
+    const shouldOpen = wantOpen && firstSpawn;
+    firstSpawn = false;
+    const child = spawn(process.execPath, [appPath], { stdio: ["inherit", "pipe", "inherit"] });
+    let buffered = "";
+
+    child.stdout.on("data", (chunk: Buffer) => {
+      process.stdout.write(chunk);
+      if (!shouldOpen || opened) return;
+      buffered += chunk.toString("utf8");
+      const lines = buffered.split(/\r?\n/);
+      buffered = lines.pop() ?? "";
+      for (const line of lines) {
+        if (!line.includes("Painel:")) continue;
+        const match = line.match(/Painel:\s+(\S+)/);
+        if (match) {
+          opened = true;
+          buffered = "";
+          openBrowser(match[1]);
+          return;
+        }
+      }
+    });
+
+    child.on("exit", (code) => {
+      if (shouldRestart(code)) {
+        spawnApp();
+        return;
+      }
+      process.exit(code ?? 1);
+    });
+  }
+
+  spawnApp();
+}
+
+const entry = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : "";
+if (entry !== "" && import.meta.url === entry) {
+  run();
+}
