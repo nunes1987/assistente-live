@@ -1,0 +1,26 @@
+{
+  "name": "assistente-live",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mascote de IA self-hosted para lives: lê o chat via Streamer.bot, responde quando chamado e aparece no OBS.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build:overlay": "tsc -p overlay",
+    "start": "npm run build:overlay && node src/index.ts",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit && tsc -p overlay --noEmit"
+  },
+  "dependencies": {
+    "@streamerbot/client": "^2.0.2",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "typescript": "^7.1.2"
+  }
+}
