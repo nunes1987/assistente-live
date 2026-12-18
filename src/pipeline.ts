@@ -147,14 +147,14 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       return;
     }
 
-    const checked = moderation.checkInput(msg, prompt);
-    if (!checked.ok) {
-      addLog("drop", msg, checked.reason);
+    if (queue.length + (running ? 1 : 0) >= config.moderation.maxQueue) {
+      addLog("drop", msg, "queue_full");
       return;
     }
 
-    if (queue.length + (running ? 1 : 0) >= config.moderation.maxQueue) {
-      addLog("drop", msg, "queue_full");
+    const checked = moderation.checkInput(msg, prompt);
+    if (!checked.ok) {
+      addLog("drop", msg, checked.reason);
       return;
     }
 
