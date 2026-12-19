@@ -55,6 +55,10 @@ interface ConfigData {
     timeoutActions: { twitch: string; youtube: string; kick: string };
     timeoutSeconds: number;
   };
+  search: {
+    enabled: boolean;
+    cooldownSeconds: number;
+  };
   appearance: PanelAppearance;
 }
 
@@ -75,6 +79,7 @@ interface ConfigResponse {
   config: ConfigData;
   hasApiKey: boolean;
   apiKeyFromEnv: boolean;
+  searchKeyFromEnv: boolean;
   configured: boolean;
 }
 
@@ -181,6 +186,9 @@ const voiceTimeoutTwitch = byId<HTMLInputElement>("voice-timeout-twitch");
 const voiceTimeoutYoutube = byId<HTMLInputElement>("voice-timeout-youtube");
 const voiceTimeoutKick = byId<HTMLInputElement>("voice-timeout-kick");
 const voiceTimeoutSeconds = byId<HTMLInputElement>("voice-timeout-seconds");
+const searchEnabled = byId<HTMLInputElement>("search-enabled");
+const searchCooldown = byId<HTMLInputElement>("search-cooldown");
+const searchKeyStatus = byId<HTMLParagraphElement>("search-key-status");
 const voiceListenButton = byId<HTMLButtonElement>("voice-listen");
 const voiceStatus = byId<HTMLParagraphElement>("voice-status");
 const voiceTranscript = byId<HTMLSpanElement>("voice-transcript");
@@ -325,6 +333,12 @@ function fillForm(data: ConfigResponse): void {
   voiceTimeoutKick.value = c.voice.timeoutActions.kick;
   voiceTimeoutSeconds.value = String(c.voice.timeoutSeconds);
 
+  searchEnabled.checked = c.search.enabled;
+  searchCooldown.value = String(c.search.cooldownSeconds);
+  searchKeyStatus.textContent = data.searchKeyFromEnv
+    ? "Chave Tavily: detectada"
+    : "Chave Tavily não encontrada: defina TAVILY_API_KEY e reinicie";
+
   serverPort.value = String(c.server.port);
 
   appBubbleStyle.value = c.appearance.bubbleStyle;
@@ -413,6 +427,10 @@ function buildConfig(): ConfigData {
         kick: voiceTimeoutKick.value.trim(),
       },
       timeoutSeconds: num(voiceTimeoutSeconds),
+    },
+    search: {
+      enabled: searchEnabled.checked,
+      cooldownSeconds: num(searchCooldown),
     },
     appearance: {
       bubbleStyle: appBubbleStyle.value,

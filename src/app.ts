@@ -7,6 +7,8 @@ import { buildSystemPrompt, createLlm } from "./llm.ts";
 import { createModeration } from "./moderation.ts";
 import { loadPersona, savePersona as writePersona } from "./persona.ts";
 import { createPipeline } from "./pipeline.ts";
+import { createSearch, createSearchGate } from "./search.ts";
+import type { SearchAccess } from "./search.ts";
 import { connectStreamerbot } from "./streamerbot.ts";
 import type { StreamerbotConnection } from "./streamerbot.ts";
 import { startServer } from "./server.ts";
@@ -43,6 +45,18 @@ async function main(): Promise<void> {
   const chatters = createChatters({ botName: config.bot.name, ignoreUsers: config.bot.ignoreUsers });
   const liveStart = createLiveStart(join(ANOTACOES_DIR, ".inicio-live.json"));
 
+  const tavilyKey = process.env.TAVILY_API_KEY ?? "";
+  const search: SearchAccess | undefined =
+    config.search.enabled && tavilyKey !== ""
+      ? {
+          ...createSearch({ apiKey: tavilyKey }),
+          gate: createSearchGate(config.search.cooldownSeconds * 1000, Date.now),
+        }
+      : undefined;
+  if (config.search.enabled && tavilyKey === "") {
+    console.log("Pesquisa na internet ativada, mas TAVILY_API_KEY não está definida; a pesquisa fica desligada.");
+  }
+
   const pipeline = createPipeline({
     config,
     llm,
@@ -50,6 +64,7 @@ async function main(): Promise<void> {
     tts,
     audioStore,
     chatters,
+    search,
     getPersona: () => persona,
     overlay: { broadcast: (msg) => server?.broadcast(msg) },
     reply: async (platform, text, user) => {
@@ -73,6 +88,7 @@ async function main(): Promise<void> {
     chatters,
     liveStart,
     appendNote: createNoteAppender(ANOTACOES_DIR),
+    search,
   });
 
   const voice = createVoice({
@@ -106,6 +122,7 @@ async function main(): Promise<void> {
         config: copy,
         hasApiKey: fileHasApiKey(CONFIG_PATH),
         apiKeyFromEnv: process.env.LLM_API_KEY !== undefined && process.env.LLM_API_KEY !== "",
+        searchKeyFromEnv: process.env.TAVILY_API_KEY !== undefined && process.env.TAVILY_API_KEY !== "",
         configured,
       };
     },

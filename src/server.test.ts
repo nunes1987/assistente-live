@@ -47,6 +47,7 @@ function makeAdmin(overrides: Partial<ServerAdmin> = {}): FakeAdmin {
       config: structuredClone(config),
       hasApiKey: config.llm.apiKey !== "",
       apiKeyFromEnv: false,
+      searchKeyFromEnv: false,
       configured: true,
     }),
     saveConfig: (input, clearApiKey) => {
@@ -544,6 +545,7 @@ test("GET /api/config never contains the API key and reports key flags", async (
       })(),
       hasApiKey: true,
       apiKeyFromEnv: true,
+      searchKeyFromEnv: true,
       configured: true,
     }),
   });
@@ -556,8 +558,10 @@ test("GET /api/config never contains the API key and reports key flags", async (
     const body = JSON.parse(res.body);
     assert.equal(body.config.llm.apiKey, "");
     assert.equal(body.config.server.port, 4111);
+    assert.deepEqual(body.config.search, { enabled: true, cooldownSeconds: 30 });
     assert.equal(body.hasApiKey, true);
     assert.equal(body.apiKeyFromEnv, true);
+    assert.equal(body.searchKeyFromEnv, true);
     assert.equal(body.configured, true);
   } finally {
     await cleanup();

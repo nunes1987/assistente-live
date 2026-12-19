@@ -767,7 +767,13 @@ function makeAdmin(overrides: Partial<ServerAdmin> = {}): ServerAdmin {
   return {
     configured: () => true,
     streamerbotStatus: () => "connected",
-    getConfig: () => ({ config: structuredClone(config), hasApiKey: false, apiKeyFromEnv: false, configured: true }),
+    getConfig: () => ({
+      config: structuredClone(config),
+      hasApiKey: false,
+      apiKeyFromEnv: false,
+      searchKeyFromEnv: false,
+      configured: true,
+    }),
     saveConfig: () => ({ panelUrl: "http://127.0.0.1:3737/panel" }),
     testLlm: async () => ({ ok: false, error: "fake" }),
     getPersona: () => "Você é o Mascote.",

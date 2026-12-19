@@ -192,6 +192,7 @@ function makeAdmin(configPath: string, state: { savedCalls: number }): ServerAdm
         config: { ...loaded.config, llm: { ...loaded.config.llm, apiKey: "" } },
         hasApiKey: false,
         apiKeyFromEnv: false,
+        searchKeyFromEnv: false,
         configured: true,
       };
     },

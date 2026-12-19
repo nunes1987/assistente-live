@@ -105,6 +105,7 @@ function makeAdmin(overrides: Partial<ServerAdmin> = {}): { admin: ServerAdmin; 
       config: structuredClone(config),
       hasApiKey: true,
       apiKeyFromEnv: false,
+      searchKeyFromEnv: false,
       configured: true,
     }),
     saveConfig: (input) => {
@@ -766,7 +767,13 @@ test("GET /api/config inclui a seção tts", async () => {
   config.llm.apiKey = "file-secret-key";
   const admin: ServerAdmin = {
     ...fake.admin,
-    getConfig: () => ({ config: structuredClone(config), hasApiKey: true, apiKeyFromEnv: false, configured: true }),
+    getConfig: () => ({
+      config: structuredClone(config),
+      hasApiKey: true,
+      apiKeyFromEnv: false,
+      searchKeyFromEnv: false,
+      configured: true,
+    }),
   };
   const { port, cleanup } = await startTestServer({ admin });
   try {
@@ -789,7 +796,7 @@ test("POST /api/config grava e devolve a seção tts (round-trip por arquivo rea
     getConfig: () => {
       const config = loadConfigOrDefault(file).config;
       config.llm.apiKey = "";
-      return { config, hasApiKey: false, apiKeyFromEnv: false, configured: true };
+      return { config, hasApiKey: false, apiKeyFromEnv: false, searchKeyFromEnv: false, configured: true };
     },
     saveConfig: (input) => {
       saveConfig(file, input, false);

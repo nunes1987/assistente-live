@@ -266,6 +266,22 @@
           </fieldset>
 
           <fieldset>
+            <legend>Pesquisa na internet</legend>
+            <label class="toggle" for="search-enabled">
+              <input id="search-enabled" type="checkbox" />
+              <span>Pesquisar na internet quando não souber a resposta</span>
+            </label>
+            <label class="field" for="search-cooldown">
+              <span>Intervalo entre pesquisas no chat (segundos)</span>
+              <input id="search-cooldown" type="number" min="5" max="600" step="1" />
+            </label>
+            <p id="search-key-status" class="status" role="status"></p>
+            <p class="hint">
+              A chave da Tavily fica na variável de ambiente TAVILY_API_KEY, nunca neste painel. Comandos de voz não esperam o intervalo.
+            </p>
+          </fieldset>
+
+          <fieldset>
             <legend>Aparência</legend>
             <div class="field-row">
               <label class="field" for="app-bubble-style">

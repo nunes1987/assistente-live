@@ -248,6 +248,7 @@ function buildAdmin(options: {
         config: { ...loaded.config, llm: { ...loaded.config.llm, apiKey: "" } },
         hasApiKey: fileKey !== "",
         apiKeyFromEnv: (options.envKey ?? process.env.LLM_API_KEY ?? "") !== "",
+        searchKeyFromEnv: (process.env.TAVILY_API_KEY ?? "") !== "",
         configured: loaded.configured,
       };
     },
@@ -897,6 +898,7 @@ interface RunningApp {
   dir: string;
   configPath: string;
   exit: Promise<number | null>;
+  stdout(): string;
   stop(): Promise<void>;
 }
 
@@ -966,6 +968,7 @@ async function spawnApp(config: Config, envKey: string | undefined): Promise<Run
     dir,
     configPath,
     exit,
+    stdout: () => stdout,
     async stop() {
       try {
         await stopChild(child, exit);
@@ -997,6 +1000,40 @@ function waitExit(exit: Promise<number | null>, ms: number): Promise<number | nu
     }),
   ]);
 }
+
+test("app real: TAVILY_API_KEY vira searchKeyFromEnv sem vazar a chave e o aviso sai uma vez sem chave", async () => {
+  const fake = await startFakeLlm();
+  const tavilyKey = "tvly-FAKE-SECRET-789";
+  const previous = process.env.TAVILY_API_KEY;
+  try {
+    process.env.TAVILY_API_KEY = tavilyKey;
+    const portWithKey = await getFreePort();
+    await withApp(appConfig({ port: portWithKey, llmBaseUrl: fake.url }), undefined, async (app) => {
+      const res = await httpCall(app.port, "GET", "/api/config");
+      assert.equal(res.status, 200);
+      assert.ok(!res.body.includes(tavilyKey), "GET /api/config vazou a chave da Tavily");
+      const body = res.json() as { config: Config; searchKeyFromEnv: boolean };
+      assert.equal(body.searchKeyFromEnv, true);
+      assert.deepEqual(body.config.search, { enabled: true, cooldownSeconds: 30 });
+      assert.equal("apiKey" in body.config.search, false);
+      assert.equal(app.stdout().includes("TAVILY_API_KEY"), false);
+    });
+
+    delete process.env.TAVILY_API_KEY;
+    const portWithoutKey = await getFreePort();
+    await withApp(appConfig({ port: portWithoutKey, llmBaseUrl: fake.url }), undefined, async (app) => {
+      const res = await httpCall(app.port, "GET", "/api/config");
+      assert.equal(res.status, 200);
+      const body = res.json() as { searchKeyFromEnv: boolean };
+      assert.equal(body.searchKeyFromEnv, false);
+      assert.equal((app.stdout().match(/TAVILY_API_KEY/g) ?? []).length, 1, "aviso de chave ausente sai uma vez");
+    });
+  } finally {
+    if (previous === undefined) delete process.env.TAVILY_API_KEY;
+    else process.env.TAVILY_API_KEY = previous;
+    await fake.close();
+  }
+});
 
 test("app real: GET /api/config esconde as chaves e erros do llm-test não vazam chave nem cabeçalho", async () => {
   const fake = await startFakeLlm();

@@ -37,7 +37,13 @@ export type AdminStreamerbotStatus = "disabled" | "connecting" | "connected" | "
 export interface ServerAdmin {
   configured(): boolean;
   streamerbotStatus(): AdminStreamerbotStatus;
-  getConfig(): { config: Config; hasApiKey: boolean; apiKeyFromEnv: boolean; configured: boolean };
+  getConfig(): {
+    config: Config;
+    hasApiKey: boolean;
+    apiKeyFromEnv: boolean;
+    searchKeyFromEnv: boolean;
+    configured: boolean;
+  };
   saveConfig(input: unknown, clearApiKey: boolean): { panelUrl: string };
   testLlm(): Promise<{ ok: true; text: string; expression: Expression } | { ok: false; error: string }>;
   testTts?(preset?: string): Promise<{ ok: true; audio: string } | { ok: false; error: string }>;
@@ -263,6 +269,7 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
         config,
         hasApiKey: stored.hasApiKey,
         apiKeyFromEnv: stored.apiKeyFromEnv,
+        searchKeyFromEnv: stored.searchKeyFromEnv,
         configured: stored.configured,
       });
       return;

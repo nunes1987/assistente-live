@@ -140,7 +140,13 @@ async function startTestServer(
     getConfig: () => {
       const copy = structuredClone(config);
       copy.llm.apiKey = "";
-      return { config: copy, hasApiKey: config.llm.apiKey !== "", apiKeyFromEnv: false, configured: true };
+      return {
+        config: copy,
+        hasApiKey: config.llm.apiKey !== "",
+        apiKeyFromEnv: false,
+        searchKeyFromEnv: false,
+        configured: true,
+      };
     },
     saveConfig: (input, clearApiKey) => {
       const saved = saveConfig(configPath, input, clearApiKey);
