@@ -202,6 +202,15 @@ A chave fica **só** na variável de ambiente `TAVILY_API_KEY`: nunca vai para o
 - Se a pesquisa falhar (sem internet, chave inválida, limite da Tavily, timeout), o mascote avisa que não conseguiu pesquisar agora e responde só o que sabe, sem inventar. O console mostra `Pesquisa falhou: HTTP <status>` ou o tipo de falha, nunca a chave.
 - Ajustes: `search.enabled` e `search.cooldownSeconds` no `config.json` ou no painel (seção **Pesquisa na internet**). Os demais valores ficam no código e estão em `docs/decisions/0007-pesquisa-web.md`.
 
+## Modo AFK
+
+Quando o streamer sai de perto, ligue o **modo AFK** para o mascote cuidar do chat sozinho. Ele lê todas as mensagens (sem precisar de gatilho), responde no máximo uma a cada 15 s — primeiro quem o menciona pelo nome, depois perguntas, depois a mensagem mais recente — e, depois de uns 2 minutos de chat quieto, puxa assunto sozinho (até 3 vezes seguidas).
+
+- **Como ligar e desligar**: pelo atalho de voz, diga "vou ficar AFK" (o mascote confirma: "Modo AFK ligado! Agora eu cuido do chat.") e "voltei" para desligar ("Bem-vindo de volta!"); ou use o checkbox **Modo AFK** no painel, ao lado do mudo.
+- **Como funciona**: as últimas 20 mensagens do chat ficam na memória do mascote como contexto. A resposta ao espectador escolhido vai para a plataforma dele, como uma resposta normal; a fala proativa aparece só no overlay. Mensagens com gatilho continuam pelo caminho normal e não são respondidas duas vezes; a blocklist continua descartando textos proibidos antes de guardar; no AFK o mascote só conversa (nunca cria clipe, dá timeout ou pesquisa).
+- **Ao desligar**: a memória é limpa e o chat volta a funcionar exatamente como antes, só respondendo quando chamado. O modo AFK sempre começa desligado e não é salvo no `config.json`.
+- **Custo**: cada resposta do AFK gasta cerca de 1.200 tokens de entrada e 60 de saída no LLM. Com o chat cheio e respostas a cada 15 s, o pior caso é 4 chamadas por minuto (≈ 290 mil tokens de entrada e 15 mil de saída por hora); com o chat quieto são no máximo 3 falas proativas e depois ele para. Não usa a pesquisa Tavily. Os valores de tempo e limite ficam em `src/afk.ts` e estão em `docs/decisions/0008-modo-afk.md`.
+
 ## Painel
 
 Abra `http://127.0.0.1:3737/panel` no navegador (o `iniciar.bat` abre sozinho):
@@ -212,6 +221,7 @@ Abra `http://127.0.0.1:3737/panel` no navegador (o `iniciar.bat` abre sozinho):
 - **Comando de voz**: botão **Ouvir agora** (fora do formulário), status da escuta, última transcrição e o que o mascote fez. O painel também conecta ao servidor (`/ws?client=panel`) e reconecta sozinho para ouvir quando o atalho do Streamer.bot é apertado.
 - **Configuração**: formulário com Streamer.bot, IA (presets Ollama local, OpenRouter, Groq, OpenAI ou Personalizado; chave de API só de escrita; tempo limite, tokens e temperatura), Mascote (nome, gatilhos, usuários ignorados), Voz (ligar/desligar, preset e "Ouvir amostra"), **Comandos de voz** (ligar/desligar, nomes das ações de ouvir, clipe e timeout por plataforma, timeout padrão em segundos), **Pesquisa na internet** (ligar/desligar, intervalo entre pesquisas no chat em segundos e o aviso de chave Tavily detectada ou ausente), Aparência (estilo do balão, fonte, tamanho, cores, velocidade da digitação, tempo do balão, escala do mascote e prévia ao vivo), Moderação e porta do servidor. **Testar IA** faz uma chamada de teste com a configuração salva; **Salvar e reiniciar** grava o `config.json` e reinicia o mascote sozinho.
 - **Silenciar o mascote**: enquanto silenciado, mensagens que chamam o mascote são descartadas (aparecem como `descartado` no registro) e o overlay não muda.
+- **Modo AFK**: checkbox **Modo AFK** com o status `Estado AFK: ligado` / `Estado AFK: desligado`, ao lado do mudo. Vale o mesmo que o comando de voz; veja a seção **Modo AFK**.
 - **Mensagem de teste**: envia usuário e texto direto pelo mesmo caminho do chat real (gatilho, moderação, LLM), com plataforma `teste`. A resposta aparece **somente no overlay** e nunca é enviada ao Streamer.bot. Como o teste passa pelo gatilho, comece a mensagem com um dos gatilhos configurados, por exemplo `!mascote oi, tudo bem?`.
 - **Registro**: últimas 50 entradas (recebido, resposta, descartado, erro e voz), atualizado a cada 2 segundos. As entradas de voz mostram a transcrição e o resultado da ação, nunca a chave de API.
 
