@@ -114,6 +114,8 @@ Tudo abaixo pode ser feito pelo painel, na seção **Configuração** (Host, Por
 
 Expressões do mascote: `neutro`, `feliz`, `bravo` e `pensando`. Cada expressão tem 3 quadros de boca (`0` fechada, `1` meio aberta, `2` aberta), usados enquanto o mascote fala (durante o áudio quando há voz, ou durante a digitação da resposta quando não há).
 
+Quando nada está falando nem na fila e a expressão não é `pensando`, o mascote fica em **idle**: alterna `idle-0, idle-1, idle-0, idle-2` a cada 500 ms (o broto balançando) e pisca a cada 3–6 s (`blink-1`, `blink-2`, `blink-3`). A animação de respiração em CSS continua. `pensando` mostra `pensando-0` parado.
+
 ## Voz (Edge TTS)
 
 O mascote fala as respostas usando o Edge TTS (o serviço "Ler em voz alta" do Microsoft Edge). **Atenção:** é um serviço gratuito e não oficial da Microsoft, que pode mudar ou parar de funcionar sem aviso; além disso, **o texto da resposta é enviado à Microsoft** para gerar o áudio.
@@ -136,23 +138,42 @@ Abra `http://127.0.0.1:3737/panel` no navegador (o `iniciar.bat` abre sozinho):
 
 - **Barra de status**: estado do Streamer.bot (conectado, conectando, desconectado ou desligado, com bolinha colorida) e modelo de IA em uso.
 - **Primeira execução**: quando ainda não há `config.json`, um cartão com 3 passos (WebSocket Server do Streamer.bot, as 3 ações de resposta e a URL do overlay para o OBS com botão "Copiar").
-- **Configuração**: formulário com Streamer.bot, IA (presets Ollama local, OpenRouter, Groq, OpenAI ou Personalizado; chave de API só de escrita; tempo limite, tokens e temperatura), Mascote (nome, gatilhos, personalidade, usuários ignorados), Voz (ligar/desligar, preset e "Ouvir amostra"), Moderação e porta do servidor. **Testar IA** faz uma chamada de teste com a configuração salva; **Salvar e reiniciar** grava o `config.json` e reinicia o mascote sozinho.
+- **Configuração**: formulário com Streamer.bot, IA (presets Ollama local, OpenRouter, Groq, OpenAI ou Personalizado; chave de API só de escrita; tempo limite, tokens e temperatura), Mascote (nome, gatilhos, personalidade, usuários ignorados), Voz (ligar/desligar, preset e "Ouvir amostra"), Aparência (estilo do balão, fonte, tamanho, cores, velocidade da digitação, tempo do balão, escala do mascote e prévia ao vivo), Moderação e porta do servidor. **Testar IA** faz uma chamada de teste com a configuração salva; **Salvar e reiniciar** grava o `config.json` e reinicia o mascote sozinho.
 - **Silenciar o mascote**: enquanto silenciado, mensagens que chamam o mascote são descartadas (aparecem como `descartado` no registro) e o overlay não muda.
 - **Mensagem de teste**: envia usuário e texto direto pelo mesmo caminho do chat real (gatilho, moderação, LLM), com plataforma `teste`. A resposta aparece **somente no overlay** e nunca é enviada ao Streamer.bot. Como o teste passa pelo gatilho, comece a mensagem com um dos gatilhos configurados, por exemplo `!mascote oi, tudo bem?`.
 - **Registro**: últimas 50 entradas (recebido, resposta, descartado, erro), atualizado a cada 2 segundos.
 
+## Aparência
+
+Tudo de visual do mascote e do balão fica na seção `appearance` do `config.json` e na seção **Aparência** do painel, com **prévia ao vivo** usando o texto `Oi, tripulação! Eu sou o Bolinha 🌱`. Os valores são aplicados ao overlay ao conectar (o servidor envia a aparência atual pelo WebSocket antes de qualquer outra mensagem) e só valem no overlay depois de **Salvar e reiniciar**.
+
+| Opção | Valores | Padrão | O que faz |
+| --- | --- | --- | --- |
+| `bubbleStyle` | `pixel`, `nuvem`, `quadrinho`, `minimalista` | `pixel` | Estilo do balão: caixa retrô com seta em degraus, balão bem arredondado com seta suave, contorno grosso de HQ com seta pontuda ou caixa translúcida sem seta. No minimalista a cor de fundo é a `bubbleColor` com 85% de opacidade e a borda não aparece. |
+| `font` | `pixelify`, `press-start`, `vt323`, `nunito` | `pixelify` | Fonte do balão: Pixelify Sans, Press Start 2P, VT323 ou Nunito. |
+| `fontSize` | inteiro 12–48 | `20` | Tamanho da fonte do balão em px. |
+| `textColor` | `#rrggbb` | `#1b1f2a` | Cor do texto do balão. |
+| `bubbleColor` | `#rrggbb` | `#fffdf5` | Cor de fundo do balão. |
+| `borderColor` | `#rrggbb` | `#2b3a2e` | Cor da borda e da seta do balão (nos estilos com borda). |
+| `typingSpeed` | inteiro 5–120 | `30` | Velocidade da máquina de escrever, em caracteres por segundo. |
+| `holdSeconds` | número 1–30 | `4` | Quanto tempo o balão fica na tela depois que a digitação (ou o áudio) termina. |
+| `mascotScale` | inteiro 1–6 | `3` | Escala do mascote: o sprite é exibido com `101 × mascotScale` por `170 × mascotScale` px. |
+
+**Fontes**: as quatro famílias estão incluídas no repositório em `overlay/fonts/` (Pixelify Sans, Press Start 2P, VT323 e Nunito), baixadas do repositório oficial `google/fonts`, sob licença **SIL Open Font License (OFL)** — cada família tem seu `OFL-<Família>.txt` na mesma pasta. O overlay não carrega nada de CDN; tudo é servido localmente pelo próprio servidor.
+
 ## Como trocar os sprites
 
-Os sprites ficam em `overlay/sprites/` com os nomes `<expressão>-<quadro>.svg`:
+Os sprites ficam em `overlay/sprites/` como PNGs transparentes de **101 × 170 px**, com estes 18 nomes fixos:
 
-- expressões: `neutro`, `feliz`, `bravo`, `pensando`
-- quadros: `0` (boca fechada), `1` (meio aberta), `2` (aberta)
+- expressões: `neutro`, `feliz`, `bravo`, `pensando` × quadros `0` (boca fechada), `1` (meio aberta), `2` (aberta)
+- idle: `idle-0` (parado), `idle-1` (broto para um lado), `idle-2` (broto para o outro lado)
+- piscada: `blink-1` (olho meio fechado), `blink-2` (fechado), `blink-3` (meio fechado)
 
-Substitua os 12 arquivos mantendo **os mesmos nomes** e o formato `.svg` (os atuais são 256 x 256, fundo transparente). Os sprites atuais são apenas placeholders simples; use arte própria ou com licença adequada. Se quiser mudar o tamanho na tela, ajuste `.mascot` em `overlay/style.css`.
+Substitua os arquivos mantendo **os mesmos nomes** e o formato `.png` com fundo transparente e o mesmo tamanho (101 × 170), para os quadros ficarem alinhados. O overlay usa `image-rendering: pixelated` (ampliação nearest-neighbour, sem borrar os pixels); o tamanho na tela vem de `appearance.mascotScale`. Use arte própria ou com licença adequada.
 
 ## Comportamento e segurança
 
 - O mascote só responde quando a mensagem começa com um gatilho de `bot.triggers` (padrão `!mascote` e `@mascote`; o `@` também funciona no meio da frase, como token inteiro).
 - Moderação configurável: tamanho máximo da mensagem, lista de bloqueio (ignora acentos e maiúsculas), cooldown por usuário e global, fila máxima e usuários ignorados. Moderadores e o broadcaster não entram em cooldown.
 - Respostas são encurtadas para caber no limite da plataforma (Twitch/Kick 500, YouTube 200).
-- Portas, gatilhos, personalidade, modelo, limites, voz e nomes das ações ficam em `config.json` (ou no painel); veja `docs/decisions/0001-mvp-skeleton.md`, `docs/decisions/0002-onboarding.md` e `docs/decisions/0003-voz.md`.
+- Portas, gatilhos, personalidade, modelo, limites, voz, aparência e nomes das ações ficam em `config.json` (ou no painel); veja `docs/decisions/0001-mvp-skeleton.md`, `docs/decisions/0002-onboarding.md`, `docs/decisions/0003-voz.md` e `docs/decisions/0004-visual.md`.
