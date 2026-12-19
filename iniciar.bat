@@ -3,6 +3,8 @@ cd /d "%~dp0"
 title Mascote
 where node >nul 2>nul || goto :nonode
 node -e "const [a,b]=process.versions.node.split('.').map(Number);process.exit(a>22||(a===22&&b>=18)?0:1)" || goto :oldnode
+rem Close a mascot that is still running (old window or crashed restart) so the port is free.
+call parar.bat --sem-pausa
 rem Reinstall when package-lock.json is newer than what npm last installed (new dependency after an update).
 node -e "const fs=require('fs');try{process.exit(fs.statSync('package-lock.json').mtimeMs>fs.statSync('node_modules/.package-lock.json').mtimeMs?1:0)}catch{process.exit(1)}" || (echo Instalando dependencias, aguarde... & call npm.cmd install || goto :fail)
 call npm.cmd run build:overlay || goto :fail
