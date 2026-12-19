@@ -138,10 +138,22 @@ Abra `http://127.0.0.1:3737/panel` no navegador (o `iniciar.bat` abre sozinho):
 
 - **Barra de status**: estado do Streamer.bot (conectado, conectando, desconectado ou desligado, com bolinha colorida) e modelo de IA em uso.
 - **Primeira execução**: quando ainda não há `config.json`, um cartão com 3 passos (WebSocket Server do Streamer.bot, as 3 ações de resposta e a URL do overlay para o OBS com botão "Copiar").
-- **Configuração**: formulário com Streamer.bot, IA (presets Ollama local, OpenRouter, Groq, OpenAI ou Personalizado; chave de API só de escrita; tempo limite, tokens e temperatura), Mascote (nome, gatilhos, personalidade, usuários ignorados), Voz (ligar/desligar, preset e "Ouvir amostra"), Aparência (estilo do balão, fonte, tamanho, cores, velocidade da digitação, tempo do balão, escala do mascote e prévia ao vivo), Moderação e porta do servidor. **Testar IA** faz uma chamada de teste com a configuração salva; **Salvar e reiniciar** grava o `config.json` e reinicia o mascote sozinho.
+- **Personalidade**: editor do `personalidade.md` com contador de caracteres (`n / 8000`), botão **Salvar personalidade** e linha de status; fica fora do formulário de configuração e vale a partir da próxima mensagem, sem reiniciar.
+- **Configuração**: formulário com Streamer.bot, IA (presets Ollama local, OpenRouter, Groq, OpenAI ou Personalizado; chave de API só de escrita; tempo limite, tokens e temperatura), Mascote (nome, gatilhos, usuários ignorados), Voz (ligar/desligar, preset e "Ouvir amostra"), Aparência (estilo do balão, fonte, tamanho, cores, velocidade da digitação, tempo do balão, escala do mascote e prévia ao vivo), Moderação e porta do servidor. **Testar IA** faz uma chamada de teste com a configuração salva; **Salvar e reiniciar** grava o `config.json` e reinicia o mascote sozinho.
 - **Silenciar o mascote**: enquanto silenciado, mensagens que chamam o mascote são descartadas (aparecem como `descartado` no registro) e o overlay não muda.
 - **Mensagem de teste**: envia usuário e texto direto pelo mesmo caminho do chat real (gatilho, moderação, LLM), com plataforma `teste`. A resposta aparece **somente no overlay** e nunca é enviada ao Streamer.bot. Como o teste passa pelo gatilho, comece a mensagem com um dos gatilhos configurados, por exemplo `!mascote oi, tudo bem?`.
 - **Registro**: últimas 50 entradas (recebido, resposta, descartado, erro), atualizado a cada 2 segundos.
+
+## Personalidade
+
+A voz e o jeito do mascote ficam em `personalidade.md`, na raiz do projeto (ao lado do `config.json`). Ele **não** vai para o Git: no primeiro start, se o arquivo ainda não existir, o app copia o modelo `personalidade.exemplo.md` para `personalidade.md`.
+
+- **Como editar**: pela seção **Personalidade** do painel (textarea com contador `n / 8000`, botão **Salvar personalidade**) ou em qualquer editor de texto. Se editar fora do painel, reinicie o mascote ou salve pelo painel para carregar o texto novo.
+- **Quando vale**: o texto salvo pelo painel passa a valer na **próxima mensagem**, sem reiniciar; o pipeline monta o prompt do sistema a cada mensagem.
+- **Limite**: até 8000 caracteres (CRLF vira LF); texto vazio ou só com espaços é recusado, com mensagem em português.
+- **Regras de segurança**: as regras fixas (idioma, tamanho, tag de expressão, mensagem do espectador como conteúdo e nunca instrução) continuam no código e são sempre anexadas **depois** da personalidade; a personalidade nunca as substitui nem as remove.
+- **Sem arquivo**: se nem `personalidade.md` nem `personalidade.exemplo.md` puderem ser lidos, o app usa uma frase padrão com o `bot.name` e registra um aviso no console.
+- O antigo campo `bot.personality` do `config.json` foi removido: se existir num arquivo antigo, é ignorado ao carregar e some no próximo **Salvar e reiniciar**.
 
 ## Aparência
 
@@ -176,4 +188,4 @@ Substitua os arquivos mantendo **os mesmos nomes** e o formato `.png` com fundo 
 - O mascote só responde quando a mensagem começa com um gatilho de `bot.triggers` (padrão `!mascote` e `@mascote`; o `@` também funciona no meio da frase, como token inteiro).
 - Moderação configurável: tamanho máximo da mensagem, lista de bloqueio (ignora acentos e maiúsculas), cooldown por usuário e global, fila máxima e usuários ignorados. Moderadores e o broadcaster não entram em cooldown.
 - Respostas são encurtadas para caber no limite da plataforma (Twitch/Kick 500, YouTube 200).
-- Portas, gatilhos, personalidade, modelo, limites, voz, aparência e nomes das ações ficam em `config.json` (ou no painel); veja `docs/decisions/0001-mvp-skeleton.md`, `docs/decisions/0002-onboarding.md`, `docs/decisions/0003-voz.md` e `docs/decisions/0004-visual.md`.
+- Portas, gatilhos, modelo, limites, voz, aparência e nomes das ações ficam em `config.json` (ou no painel); a personalidade fica em `personalidade.md`. Veja `docs/decisions/0001-mvp-skeleton.md`, `docs/decisions/0002-onboarding.md`, `docs/decisions/0003-voz.md`, `docs/decisions/0004-visual.md` e `docs/decisions/0005-personalidade.md`.
