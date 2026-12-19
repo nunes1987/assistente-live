@@ -178,6 +178,7 @@ async function main(): Promise<void> {
       },
       onStreamStart: (startedAt) => liveStart.set(startedAt),
       onStreamOffline: () => liveStart.clear(),
+      onAlert: (alert) => pipeline.alert(alert),
     });
   } else {
     console.log("Streamer.bot desabilitado (streamerbot.enabled = false); use o painel para testar.");

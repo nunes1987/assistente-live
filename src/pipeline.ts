@@ -17,6 +17,16 @@ import {
   pickTarget,
 } from "./afk.ts";
 import type { AfkEntry } from "./afk.ts";
+import {
+  ALERT_FOLLOW_BATCH_MS,
+  ALERT_MAX_PENDING,
+  buildAlertMessage,
+  buildAlertSystemPrompt,
+  fallbackAlertLine,
+  formatFollowNames,
+  sanitizeAlert,
+} from "./alerts.ts";
+import type { Alert } from "./alerts.ts";
 
 export type Platform = "twitch" | "youtube" | "kick" | "teste";
 
@@ -63,6 +73,7 @@ export interface PipelineDeps {
 
 export interface Pipeline {
   handle(msg: ChatMessage): void;
+  alert(alert: Alert): void;
   setMuted(muted: boolean): void;
   setAfk(on: boolean): void;
   state(): { muted: boolean; afk: boolean; log: LogEntry[] };
@@ -90,6 +101,7 @@ interface QueueJob {
   deferred?: { consulta: string };
   afk?: "reply" | "proactive";
   afkTarget?: AfkEntry;
+  alert?: Alert;
 }
 
 interface WaitingItem {
@@ -121,6 +133,11 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
   let lastChatAt = 0;
   let proactiveStreak = 0;
   let afkGeneration = 0;
+  let pendingAlerts = 0;
+  let followTimerPending = false;
+  let followPlatform: Alert["platform"] = "twitch";
+  const followNames: string[] = [];
+  const followKeys = new Set<string>();
 
   function record(kind: LogKind, platform: string, user: string, text: string): void {
     log.push({ time: new Date(now()).toISOString(), kind, platform, user, text });
@@ -164,6 +181,115 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     } catch {
       // overlay failure must never take down the pipeline
     }
+  }
+
+  function alertMsg(alert: Alert): ChatMessage {
+    return {
+      platform: alert.platform,
+      userId: "alerta",
+      user: alert.user,
+      text: "",
+      isMod: false,
+      isBroadcaster: false,
+    };
+  }
+
+  function dropAlert(alert: Alert, reason: string): void {
+    record("drop", alert.platform, alert.user, reason);
+  }
+
+  function enqueueAlert(alert: Alert): void {
+    if (pendingAlerts >= ALERT_MAX_PENDING) {
+      dropAlert(alert, "alert_queue_full");
+      return;
+    }
+    pendingAlerts++;
+    queue.push({ msg: alertMsg(alert), prompt: "", alert });
+    void drain();
+  }
+
+  async function runAlert(alert: Alert, msg: ChatMessage): Promise<void> {
+    let result;
+    try {
+      result = await llm.ask(buildAlertSystemPrompt(config.bot, getPersona()), buildAlertMessage(alert));
+    } catch (err) {
+      addLog("error", msg, errorText(err));
+    }
+    if (result) {
+      const spoke = await speakText(result.text, result.expression, msg.platform, (text) =>
+        addLog("error", msg, text),
+      );
+      if (spoke) {
+        addLog("out", msg, moderation.truncate(result.text, msg.platform));
+        return;
+      }
+    }
+    const fixed = parseReply(fallbackAlertLine(alert));
+    if (fixed) {
+      const spoke = await speakText(fixed.text, fixed.expression, msg.platform, (text) =>
+        addLog("error", msg, text),
+      );
+      if (spoke) {
+        addLog("out", msg, moderation.truncate(fixed.text, msg.platform));
+        return;
+      }
+    }
+    addLog("drop", msg, "output_blocked");
+    broadcastIdle();
+  }
+
+  function flushFollowBatch(): void {
+    followTimerPending = false;
+    if (followNames.length === 0) return;
+    const alert: Alert = {
+      platform: followPlatform,
+      kind: "follow",
+      user: formatFollowNames(followNames),
+    };
+    followNames.length = 0;
+    followKeys.clear();
+    if (muted) {
+      dropAlert(alert, "muted");
+      return;
+    }
+    enqueueAlert(alert);
+  }
+
+  function alert(alert: Alert): void {
+    if (!config.alerts.enabled) {
+      dropAlert(alert, "alerts_off");
+      return;
+    }
+    if (alert.kind === "follow" && !config.alerts.follows) {
+      dropAlert(alert, "follows_off");
+      return;
+    }
+    if (alert.kind === "bits") {
+      const amount = alert.amount;
+      if (typeof amount !== "number" || !Number.isFinite(amount) || amount < config.alerts.minBits) {
+        dropAlert(alert, "bits_below_min");
+        return;
+      }
+    }
+    if (muted) {
+      dropAlert(alert, "muted");
+      return;
+    }
+    const clean = sanitizeAlert(alert, moderation, config.moderation.maxInputChars);
+    if (clean.kind === "follow") {
+      if (!followTimerPending) {
+        followTimerPending = true;
+        followPlatform = clean.platform;
+        setTimer(flushFollowBatch, ALERT_FOLLOW_BATCH_MS);
+      }
+      const key = clean.user.toLowerCase();
+      if (!followKeys.has(key)) {
+        followKeys.add(key);
+        followNames.push(clean.user);
+      }
+      return;
+    }
+    enqueueAlert(clean);
   }
 
   async function deliver(msg: ChatMessage, result: LlmReply): Promise<void> {
@@ -508,6 +634,10 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       await runAfkProactive(msg);
       return;
     }
+    if (job.alert) {
+      await runAlert(job.alert, msg);
+      return;
+    }
 
     if (!search) {
       let result;
@@ -541,6 +671,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     try {
       while (queue.length > 0) {
         const job = queue.shift()!;
+        if (job.alert) pendingAlerts--;
         try {
           await runJob(job);
         } catch (err) {
@@ -612,5 +743,5 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     if (!spoke) record("voice", "voz", "Streamer", "output_blocked");
   }
 
-  return { handle, setMuted, setAfk, state, record, speak };
+  return { handle, alert, setMuted, setAfk, state, record, speak };
 }
