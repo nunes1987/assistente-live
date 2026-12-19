@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export function shouldRestart(code: number | null): boolean {
-  return code === 75;
+export function shouldRestart(code: number | null, stopping = false): boolean {
+  return !stopping && code === 75;
 }
 
 function openBrowser(url: string): void {
@@ -34,13 +35,25 @@ function run(): void {
   const wantOpen = process.argv.includes("--open");
   let firstSpawn = true;
   let opened = false;
+  let stopping = false;
+  let current: ChildProcess | null = null;
 
   process.on("SIGINT", () => {});
+
+  function stop(): void {
+    if (stopping) return;
+    stopping = true;
+    setTimeout(() => process.exit(1), 5000).unref();
+    current?.kill();
+  }
+  process.on("SIGTERM", stop);
+  process.on("SIGHUP", stop);
 
   function spawnApp(): void {
     const shouldOpen = wantOpen && firstSpawn;
     firstSpawn = false;
     const child = spawn(process.execPath, [appPath], { stdio: ["inherit", "pipe", "inherit"] });
+    current = child;
     let buffered = "";
 
     child.stdout.on("data", (chunk: Buffer) => {
@@ -62,7 +75,8 @@ function run(): void {
     });
 
     child.on("exit", (code) => {
-      if (shouldRestart(code)) {
+      if (child === current) current = null;
+      if (shouldRestart(code, stopping)) {
         spawnApp();
         return;
       }
