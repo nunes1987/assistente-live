@@ -436,3 +436,68 @@ test("saveConfig never writes the env key to the file", () => {
     else process.env.LLM_API_KEY = previous;
   }
 });
+
+test("search section defaults when the file lacks it", () => {
+  withTempConfig(JSON.stringify({ server: { port: 4000 } }), (path) => {
+    const cfg = loadConfig(path);
+    assert.deepEqual(cfg.search, { enabled: true, cooldownSeconds: 30 });
+  });
+});
+
+test("search.enabled must be boolean and search.cooldownSeconds an integer from 5 to 600 naming the field", () => {
+  for (const bad of ["sim", 1, null]) {
+    withTempConfig(JSON.stringify({ search: { enabled: bad } }), (path) => {
+      assert.throws(
+        () => loadConfig(path),
+        (err: unknown) => err instanceof Error && err.message.includes("search.enabled"),
+      );
+    });
+  }
+  assert.equal(parseConfig({ search: { cooldownSeconds: 5 } }).search.cooldownSeconds, 5);
+  assert.equal(parseConfig({ search: { cooldownSeconds: 600 } }).search.cooldownSeconds, 600);
+  assert.equal(parseConfig({ search: { enabled: false } }).search.enabled, false);
+  for (const bad of [4, 601, 30.5, "30", null]) {
+    withTempConfig(JSON.stringify({ search: { cooldownSeconds: bad } }), (path) => {
+      assert.throws(
+        () => loadConfig(path),
+        (err: unknown) => err instanceof Error && err.message.includes("search.cooldownSeconds"),
+      );
+    });
+  }
+});
+
+test("saveConfig accepts an old config without search and fills the defaults", () => {
+  withTempDir((dir, path) => {
+    const old = JSON.stringify({ server: { port: 4007 }, llm: { apiKey: "old-key" } });
+    writeFileSync(path, old, "utf8");
+    assert.deepEqual(loadConfig(path).search, { enabled: true, cooldownSeconds: 30 });
+    const saved = saveConfig(path, { server: { port: 4008 } }, false);
+    assert.deepEqual(saved.search, { enabled: true, cooldownSeconds: 30 });
+    const text = readFileSync(path, "utf8");
+    assert.equal(JSON.parse(text).search.cooldownSeconds, 30);
+    assert.equal(JSON.parse(text).llm.apiKey, "old-key");
+    assert.equal(existsSync(join(dir, "config.json.tmp")), false);
+  });
+});
+
+test("saveConfig never writes TAVILY_API_KEY and drops unknown search fields", () => {
+  const previous = process.env.TAVILY_API_KEY;
+  try {
+    process.env.TAVILY_API_KEY = "tvly-env-secret";
+    withTempDir((_dir, path) => {
+      const saved = saveConfig(
+        path,
+        { search: { enabled: true, cooldownSeconds: 45, apiKey: "tvly-posted-secret" } },
+        false,
+      );
+      assert.deepEqual(saved.search, { enabled: true, cooldownSeconds: 45 });
+      const text = readFileSync(path, "utf8");
+      assert.equal(text.includes("tvly-env-secret"), false);
+      assert.equal(text.includes("tvly-posted-secret"), false);
+      assert.equal("apiKey" in JSON.parse(text).search, false);
+    });
+  } finally {
+    if (previous === undefined) delete process.env.TAVILY_API_KEY;
+    else process.env.TAVILY_API_KEY = previous;
+  }
+});

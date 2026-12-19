@@ -57,5 +57,9 @@
       "kick": "Mascote: Timeout Kick"
     },
     "timeoutSeconds": 600
+  },
+  "search": {
+    "enabled": true,
+    "cooldownSeconds": 30
   }
 }

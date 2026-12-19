@@ -33,6 +33,11 @@ export interface Voice {
   timeoutSeconds: number;
 }
 
+export interface Search {
+  enabled: boolean;
+  cooldownSeconds: number;
+}
+
 export interface Config {
   server: { port: number };
   streamerbot: {
@@ -68,6 +73,7 @@ export interface Config {
   };
   appearance: Appearance;
   voice: Voice;
+  search: Search;
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -129,6 +135,10 @@ export const DEFAULT_CONFIG: Config = {
       kick: "Mascote: Timeout Kick",
     },
     timeoutSeconds: 600,
+  },
+  search: {
+    enabled: true,
+    cooldownSeconds: 30,
   },
 };
 
@@ -284,6 +294,11 @@ function validate(raw: Config): void {
   requireString(raw.voice.timeoutActions.youtube, "voice.timeoutActions.youtube");
   requireString(raw.voice.timeoutActions.kick, "voice.timeoutActions.kick");
   requireInt(raw.voice.timeoutSeconds, "voice.timeoutSeconds", 1, 1209600);
+
+  if (typeof raw.search.enabled !== "boolean") {
+    fail("search.enabled deve ser true ou false");
+  }
+  requireInt(raw.search.cooldownSeconds, "search.cooldownSeconds", 5, 600);
 }
 
 function mergeRaw(raw: Record<string, unknown>): Config {
@@ -296,7 +311,10 @@ function mergeRaw(raw: Record<string, unknown>): Config {
     tts: mergeSection(DEFAULT_CONFIG.tts, raw.tts, "tts"),
     appearance: mergeSection(DEFAULT_CONFIG.appearance, raw.appearance, "appearance"),
     voice: mergeSection(DEFAULT_CONFIG.voice, raw.voice, "voice"),
+    search: mergeSection(DEFAULT_CONFIG.search, raw.search, "search"),
   };
+  // Only the known search fields are kept; the Tavily key lives in the environment.
+  merged.search = { enabled: merged.search.enabled, cooldownSeconds: merged.search.cooldownSeconds };
   if (isObject(raw.voice) && raw.voice.timeoutActions !== undefined) {
     merged.voice.timeoutActions = mergeSection(
       DEFAULT_CONFIG.voice.timeoutActions,
