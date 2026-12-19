@@ -200,6 +200,46 @@ body.overlay-body {
   backdrop-filter: blur(4px);
 }
 
+/* Lado esquerdo: espelho do layout (mascote na borda direita, balão à esquerda) */
+.stage.stage--esquerda {
+  left: auto;
+  right: 24px;
+  flex-direction: row-reverse;
+}
+
+.stage--esquerda .balloon--pixel::after {
+  left: auto;
+  right: -18px;
+  clip-path: polygon(0 0, 0 100%, 33% 100%, 33% 75%, 66% 75%, 66% 50%, 100% 50%, 100% 0);
+}
+
+.stage--esquerda .balloon--nuvem::after {
+  left: auto;
+  right: -11px;
+  border-left: 0;
+  border-right: 3px solid var(--bubble-border);
+  border-radius: 0 0 50% 0;
+  transform: rotate(-45deg);
+}
+
+.stage--esquerda .balloon--quadrinho::before {
+  left: auto;
+  right: -15px;
+  border-right: 0;
+  border-left: 16px solid var(--bubble-bg);
+}
+
+.stage--esquerda .balloon--quadrinho::after {
+  left: auto;
+  right: -22px;
+  border-right: 0;
+  border-left: 22px solid var(--bubble-border);
+}
+
+.preview-stage.stage--esquerda {
+  flex-direction: row-reverse;
+}
+
 /* Painel */
 body.panel-body {
   margin: 0;
