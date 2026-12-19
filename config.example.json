@@ -22,7 +22,6 @@
   "bot": {
     "name": "Mascote",
     "triggers": ["!mascote", "@mascote"],
-    "personality": "Você é o Mascote, o assistente simpático e brincalhão da live.",
     "ignoreUsers": []
   },
   "tts": {

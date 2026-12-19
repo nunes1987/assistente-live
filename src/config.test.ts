@@ -300,6 +300,22 @@ test("appearance numeric ranges reject out-of-range and non-integers naming the 
   assert.equal(parseConfig({ appearance: { holdSeconds: 1.5 } }).appearance.holdSeconds, 1.5);
 });
 
+test("legacy bot.personality is ignored on load and disappears on the next save", () => {
+  withTempDir((dir, path) => {
+    const legacy = JSON.stringify({ server: { port: 4005 }, bot: { personality: "legado", name: "Mascote" } });
+    writeFileSync(path, legacy, "utf8");
+    const cfg = loadConfig(path);
+    assert.equal("personality" in cfg.bot, false);
+    assert.equal(cfg.bot.name, "Mascote");
+    saveConfig(path, { server: { port: 4006 }, bot: { personality: "legado" } }, false);
+    const text = readFileSync(path, "utf8");
+    assert.equal(text.includes("personality"), false);
+    assert.equal(text.includes("legado"), false);
+    assert.equal(JSON.parse(text).server.port, 4006);
+    assert.equal(existsSync(join(dir, "config.json.tmp")), false);
+  });
+});
+
 test("saveConfig never writes the env key to the file", () => {
   const previous = process.env.LLM_API_KEY;
   try {

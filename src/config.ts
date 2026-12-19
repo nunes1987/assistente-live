@@ -43,7 +43,6 @@ export interface Config {
   bot: {
     name: string;
     triggers: string[];
-    personality: string;
     ignoreUsers: string[];
   };
   moderation: {
@@ -84,7 +83,6 @@ export const DEFAULT_CONFIG: Config = {
   bot: {
     name: "Mascote",
     triggers: ["!mascote", "@mascote"],
-    personality: "Você é o Mascote, o assistente simpático e brincalhão da live.",
     ignoreUsers: [],
   },
   moderation: {
@@ -223,7 +221,6 @@ function validate(raw: Config): void {
   if (triggers.length === 0 || triggers.some((t) => t.trim() === "")) {
     fail("bot.triggers deve ser uma lista não vazia de textos não vazios");
   }
-  requireString(raw.bot.personality, "bot.personality");
   requireStringArray(raw.bot.ignoreUsers, "bot.ignoreUsers");
 
   requireInt(raw.moderation.maxInputChars, "moderation.maxInputChars", 1);
@@ -272,6 +269,8 @@ function mergeRaw(raw: Record<string, unknown>): Config {
       "streamerbot.replyActions",
     );
   }
+  // Legacy bot.personality now lives in personalidade.md; ignore it and drop it on save.
+  delete (merged.bot as unknown as Record<string, unknown>).personality;
   return merged;
 }
 
