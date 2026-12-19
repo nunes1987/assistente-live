@@ -2,5 +2,6 @@ node_modules/
 dist/
 overlay/dist/
 config.json
+personalidade.md
 .env
 *.log
