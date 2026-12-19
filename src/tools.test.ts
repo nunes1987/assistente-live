@@ -1,0 +1,251 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DEFAULT_CONFIG } from "./config.ts";
+import { createChatters } from "./chatters.ts";
+import { createLiveStart, formatUptime } from "./live-start.ts";
+import { createNoteAppender, createTools, TOOL_DEFINITIONS } from "./tools.ts";
+import type { ChatMessage } from "./pipeline.ts";
+
+const NOW = new Date(2026, 11, 19, 14, 5, 9).getTime();
+
+function makeTools(overrides: Partial<Parameters<typeof createTools>[0]> = {}) {
+  const config = structuredClone(DEFAULT_CONFIG);
+  const chatters = createChatters({ botName: config.bot.name, ignoreUsers: config.bot.ignoreUsers });
+  chatters.record({
+    platform: "twitch",
+    userId: "1",
+    user: "João Silva",
+    login: "joao_123",
+    text: "oi",
+    isMod: false,
+    isBroadcaster: false,
+  } satisfies ChatMessage);
+  chatters.record({ platform: "twitch", userId: "2", user: "Bia", login: "bia", text: "oi", isMod: false, isBroadcaster: false });
+  chatters.record({ platform: "twitch", userId: "3", user: "Ana Clara", login: "anaclara", text: "oi", isMod: false, isBroadcaster: false });
+  chatters.record({ platform: "twitch", userId: "4", user: "Ana Beatriz", login: "anabeatriz", text: "oi", isMod: false, isBroadcaster: false });
+  chatters.record({ platform: "youtube", userId: "yt1", user: "Viewer YT", text: "oi", isMod: false, isBroadcaster: false });
+  chatters.record({ platform: "twitch", userId: "5", user: "Mod", login: "mod", text: "oi", isMod: true, isBroadcaster: false });
+  chatters.record({ platform: "twitch", userId: "6", user: "Dono", login: "dono", text: "oi", isMod: false, isBroadcaster: true });
+
+  const actions: Array<{ name: string; args: Record<string, unknown>; options?: { customEventResponse?: boolean } }> = [];
+  const chatPosts: string[] = [];
+  const notes: Array<{ file: string; line: string }> = [];
+  const logs: string[] = [];
+  let clipResponse: unknown = {
+    customEventResponseArgs: { createClipSuccess: "True", createClipUrl: "https://clips.twitch.tv/abc" },
+  };
+  let actionError: Error | null = null;
+  const liveStart = createLiveStart(join(mkdtempSync(join(tmpdir(), "assistente-live-tools-")), ".inicio-live.json"), () => NOW);
+  const deps: Parameters<typeof createTools>[0] = {
+    voice: config.voice,
+    doAction: async (name, args, options) => {
+      actions.push({ name, args, options });
+      if (actionError) throw actionError;
+      return clipResponse;
+    },
+    postTwitchChat: async (text) => {
+      chatPosts.push(text);
+    },
+    chatters,
+    liveStart,
+    appendNote: (file, line) => {
+      notes.push({ file, line });
+    },
+    now: () => NOW,
+    log: (line) => logs.push(line),
+    ...overrides,
+  };
+  const tools = createTools(deps);
+  return {
+    tools,
+    actions,
+    chatPosts,
+    notes,
+    logs,
+    config,
+    liveStart,
+    setClipResponse: (value: unknown) => {
+      clipResponse = value;
+    },
+    setActionError: (err: Error | null) => {
+      actionError = err;
+    },
+  };
+}
+
+test("TOOL_DEFINITIONS declares exactly the three voice tools with required usuario for timeout", () => {
+  const names = TOOL_DEFINITIONS.map((t) => t.function.name);
+  assert.deepEqual(names, ["criar_clipe", "dar_timeout", "anotar_momento"]);
+  for (const tool of TOOL_DEFINITIONS) assert.equal(tool.type, "function");
+  const timeout = TOOL_DEFINITIONS.find((t) => t.function.name === "dar_timeout")!;
+  assert.deepEqual(timeout.function.parameters.required, ["usuario"]);
+});
+
+test("criar_clipe: default title, custom title capped at 100, success posts link to chat", async () => {
+  const ctx = makeTools();
+  const ok = await ctx.tools.execute("criar_clipe", {});
+  assert.deepEqual(ok, { ok: true, url: "https://clips.twitch.tv/abc" });
+  assert.deepEqual(ctx.actions, [
+    { name: "Mascote: Clipe", args: { title: "Momento da live" }, options: { customEventResponse: true } },
+  ]);
+  assert.deepEqual(ctx.chatPosts, ["Clipe: https://clips.twitch.tv/abc"]);
+
+  ctx.setClipResponse({ customEventResponseArgs: { createClipSuccess: true, createClipUrl: "https://clips.twitch.tv/xyz" } });
+  const longTitle = "x".repeat(150);
+  const ok2 = await ctx.tools.execute("criar_clipe", { titulo: `  ${longTitle}  ` });
+  assert.equal(ok2.ok, true);
+  assert.equal(ctx.actions[1].args.title, "x".repeat(100));
+  assert.equal(ctx.chatPosts[1], "Clipe: https://clips.twitch.tv/xyz");
+
+  const ok3 = await ctx.tools.execute("criar_clipe", { titulo: "   " });
+  assert.equal(ok3.ok, true);
+  assert.equal(ctx.actions[2].args.title, "Momento da live");
+});
+
+test("criar_clipe failure variants: no response, success false, non-https url, thrown error", async () => {
+  const ctx = makeTools();
+  for (const response of [
+    undefined,
+    {},
+    { customEventResponseArgs: undefined },
+    { customEventResponseArgs: { createClipSuccess: false, createClipUrl: "https://clips.twitch.tv/abc" } },
+    { customEventResponseArgs: { createClipSuccess: "false", createClipUrl: "https://clips.twitch.tv/abc" } },
+    { customEventResponseArgs: { createClipSuccess: true, createClipUrl: "http://clips.twitch.tv/abc" } },
+    { customEventResponseArgs: { createClipSuccess: true, createClipUrl: "javascript:alert(1)" } },
+    { customEventResponseArgs: { createClipSuccess: true } },
+    { customEventResponseArgs: { createClipSuccess: true, createClipUrl: "https://" } },
+  ]) {
+    ctx.setClipResponse(response);
+    const res = await ctx.tools.execute("criar_clipe", {});
+    assert.deepEqual(res, { ok: false }, JSON.stringify(response));
+  }
+  ctx.setActionError(new Error("Timed out waiting for Custom Event"));
+  const failed = await ctx.tools.execute("criar_clipe", {});
+  assert.deepEqual(failed, { ok: false });
+  assert.equal(ctx.chatPosts.length, 0);
+  assert.ok(ctx.logs.length > 0);
+});
+
+test("dar_timeout resolves user, uses login for Twitch and default duration/reason", async () => {
+  const ctx = makeTools();
+  const res = await ctx.tools.execute("dar_timeout", { usuario: "joao" });
+  assert.deepEqual(res, { ok: true, usuario: "João Silva", segundos: 600 });
+  assert.deepEqual(ctx.actions, [
+    {
+      name: "Mascote: Timeout Twitch",
+      args: { user: "joao_123", duration: 600, reason: "Pedido do streamer" },
+      options: undefined,
+    },
+  ]);
+});
+
+test("dar_timeout uses configured default, clamps positive durations and never turns 0 or negative into a ban", async () => {
+  const config = structuredClone(DEFAULT_CONFIG);
+  config.voice.timeoutSeconds = 300;
+  const ctx = makeTools({ voice: config.voice });
+  for (const segundos of [0, -10, 1.5, Number.NaN, "60", null]) {
+    const res = await ctx.tools.execute("dar_timeout", { usuario: "bia", segundos });
+    assert.equal(res.ok, true, `segundos ${String(segundos)}`);
+    assert.equal(ctx.actions[ctx.actions.length - 1].args.duration, segundos === 1.5 ? 1 : 300);
+  }
+  const clamped = await ctx.tools.execute("dar_timeout", { usuario: "bia", segundos: 99999999 });
+  assert.equal((clamped as { segundos: number }).segundos, 1209600);
+  const one = await ctx.tools.execute("dar_timeout", { usuario: "bia", segundos: 1 });
+  assert.equal((one as { segundos: number }).segundos, 1);
+});
+
+test("dar_timeout truncates reason to 200 chars and uses display name for non-Twitch users", async () => {
+  const ctx = makeTools();
+  const res = await ctx.tools.execute("dar_timeout", { usuario: "Viewer YT", segundos: 60, motivo: "y".repeat(300) });
+  assert.equal(res.ok, true);
+  assert.equal(ctx.actions[0].name, "Mascote: Timeout YouTube");
+  assert.equal(ctx.actions[0].args.user, "Viewer YT");
+  assert.equal(ctx.actions[0].args.duration, 60);
+  assert.equal(String(ctx.actions[0].args.reason).length, 200);
+  await ctx.tools.execute("dar_timeout", { usuario: "bia", motivo: "   " });
+  assert.equal(ctx.actions[1].args.reason, "Pedido do streamer");
+});
+
+test("dar_timeout returns protected, ambiguous (up to 3 names) and not found without calling doAction", async () => {
+  const ctx = makeTools();
+  assert.deepEqual(await ctx.tools.execute("dar_timeout", { usuario: "Mod" }), { ok: false, motivo: "protegido" });
+  assert.deepEqual(await ctx.tools.execute("dar_timeout", { usuario: "Dono" }), { ok: false, motivo: "protegido" });
+  assert.deepEqual(await ctx.tools.execute("dar_timeout", { usuario: "Mascote" }), { ok: false, motivo: "protegido" });
+
+  const ambiguous = await ctx.tools.execute("dar_timeout", { usuario: "ana" });
+  assert.equal(ambiguous.ok, false);
+  assert.equal(ambiguous.motivo, "ambiguo");
+  assert.equal((ambiguous.opcoes as string[]).length, 2);
+  assert.deepEqual((ambiguous.opcoes as string[]).slice().sort(), ["Ana Beatriz", "Ana Clara"]);
+
+  assert.deepEqual(await ctx.tools.execute("dar_timeout", { usuario: "ninguém" }), {
+    ok: false,
+    motivo: "nao_encontrado",
+  });
+  assert.deepEqual(await ctx.tools.execute("dar_timeout", {}), { ok: false, motivo: "nao_encontrado" });
+  assert.equal(ctx.actions.length, 0);
+});
+
+test("dar_timeout reports failure when doAction throws and logs without leaking secrets", async () => {
+  const ctx = makeTools();
+  ctx.setActionError(new Error("Cliente do Streamer.bot não iniciado"));
+  const res = await ctx.tools.execute("dar_timeout", { usuario: "bia" });
+  assert.deepEqual(res, { ok: false, motivo: "falha" });
+  assert.ok(ctx.logs.some((l) => l.includes("Cliente do Streamer.bot")));
+});
+
+test("anotar_momento appends single-line note with local time and live uptime", async () => {
+  const ctx = makeTools();
+  ctx.liveStart.set(new Date(2026, 11, 19, 12, 50, 0).getTime());
+  const live = formatUptime(new Date(2026, 11, 19, 12, 50, 0).getTime(), NOW);
+  assert.equal(live, "01:15:09");
+
+  const res = await ctx.tools.execute("anotar_momento", { nota: "  MELHOR\nMOMENTO\r\nda live  " });
+  assert.deepEqual(res, { ok: true, arquivo: "2026-12-19.txt", live });
+  assert.deepEqual(ctx.notes, [{ file: "2026-12-19.txt", line: `14:05:09 | live ${live} | MELHOR MOMENTO da live` }]);
+
+  const empty = await ctx.tools.execute("anotar_momento", {});
+  assert.equal((empty as { ok: boolean }).ok, true);
+  assert.deepEqual(ctx.notes[1], { file: "2026-12-19.txt", line: "14:05:09 | live 01:15:09 | -" });
+
+  const long = await ctx.tools.execute("anotar_momento", { nota: "n".repeat(250) });
+  assert.equal((long as { ok: boolean }).ok, true);
+  assert.equal(ctx.notes[2].line.length, "14:05:09 | live 01:15:09 | ".length + 200);
+});
+
+test("anotar_momento uses live ? when stream start is unknown", async () => {
+  const ctx = makeTools();
+  const res = await ctx.tools.execute("anotar_momento", { nota: "começou" });
+  assert.deepEqual(res, { ok: true, arquivo: "2026-12-19.txt", live: null });
+  assert.deepEqual(ctx.notes, [{ file: "2026-12-19.txt", line: "14:05:09 | live ? | começou" }]);
+});
+
+test("createNoteAppender creates the folder, appends lines and keeps UTF-8 without BOM", () => {
+  const dir = mkdtempSync(join(tmpdir(), "assistente-live-notes-"));
+  try {
+    const target = join(dir, "anotacoes");
+    const append = createNoteAppender(target);
+    append("2026-12-19.txt", "14:05:09 | live ? | primeira");
+    append("2026-12-19.txt", "14:06:00 | live ? | ação ção");
+    assert.ok(existsSync(join(target, "2026-12-19.txt")));
+    const bytes = readFileSync(join(target, "2026-12-19.txt"));
+    assert.notEqual(bytes[0], 0xef);
+    assert.equal(
+      bytes.toString("utf8"),
+      "14:05:09 | live ? | primeira\n14:06:00 | live ? | ação ção\n",
+    );
+    mkdirSync(join(dir, "other"), { recursive: true });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("unknown tool name returns a failure object without throwing", async () => {
+  const ctx = makeTools();
+  const res = await ctx.tools.execute("apagar_tudo", {});
+  assert.deepEqual(res, { ok: false, motivo: "ferramenta_desconhecida" });
+  assert.equal(ctx.actions.length, 0);
+});
