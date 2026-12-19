@@ -1,9 +1,11 @@
-import { buildSystemPrompt } from "./llm.ts";
+import { buildSystemPrompt, parseReply } from "./llm.ts";
 import type { Config } from "./config.ts";
-import type { Expression, Llm } from "./llm.ts";
+import type { Expression, Llm, LlmMessage, LlmReply, ToolLlm } from "./llm.ts";
 import type { Moderation } from "./moderation.ts";
 import { extractPrompt } from "./trigger.ts";
 import type { ChatterDirectory } from "./chatters.ts";
+import { SEARCH_TOOL } from "./search.ts";
+import type { SearchAccess, SearchResult } from "./search.ts";
 
 export type Platform = "twitch" | "youtube" | "kick" | "teste";
 
@@ -35,7 +37,7 @@ export type OverlayMessage =
 
 export interface PipelineDeps {
   config: Config;
-  llm: Llm;
+  llm: Llm & { chat?: ToolLlm["chat"] };
   moderation: Moderation;
   overlay: { broadcast(msg: OverlayMessage): void };
   reply(platform: Exclude<Platform, "teste">, text: string, user: string): Promise<void>;
@@ -44,6 +46,8 @@ export interface PipelineDeps {
   audioStore?: { put(buf: Buffer): string };
   now?: () => number;
   chatters?: ChatterDirectory;
+  search?: SearchAccess;
+  setTimer?: (fn: () => void, ms: number) => unknown;
 }
 
 export interface Pipeline {
@@ -55,19 +59,48 @@ export interface Pipeline {
 }
 
 const LOG_LIMIT = 50;
+const MAX_WAITING = 3;
+const SEARCH_ANSWER_INSTRUCTION =
+  "Responda ao espectador em no máximo 2 frases curtas com base no resultado; se a pesquisa falhou, diga que não conseguiu pesquisar agora e responda só o que você sabe, sem inventar.";
+const SEARCH_FIXED_SUCCESS = "[pensando] Não consegui resumir o que achei agora.";
+const SEARCH_FIXED_FAILURE = "[neutro] Não consegui pesquisar agora, tenta de novo depois!";
+const WAITING_LINES: Array<(user: string) => string> = [
+  (user) => `[pensando] Espera aí um pouquinho, ${user}, que eu já vejo isso pra você!`,
+  (user) => `[pensando] Calma aí, ${user}, já tô pesquisando uma coisa e logo vejo a sua!`,
+  (user) => `[pensando] Só um instante, ${user}, que eu já te respondo essa pesquisa!`,
+];
+const waitingFullLine = (user: string): string =>
+  `[neutro] Tô com muita coisa pra pesquisar agora, ${user}, pergunta de novo daqui a pouco!`;
+
+interface QueueJob {
+  msg: ChatMessage;
+  prompt: string;
+  deferred?: { consulta: string };
+}
+
+interface WaitingItem {
+  msg: ChatMessage;
+  prompt: string;
+  consulta: string;
+}
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
 export function createPipeline(deps: PipelineDeps): Pipeline {
-  const { config, llm, moderation, overlay, reply, getPersona, tts, audioStore } = deps;
+  const { config, llm, moderation, overlay, reply, getPersona, tts, audioStore, search } = deps;
   const now = deps.now ?? Date.now;
+  const setTimer = deps.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
   const ignoreUsers = new Set(config.bot.ignoreUsers.map((name) => name.trim().toLowerCase()));
 
   let muted = false;
   const log: LogEntry[] = [];
-  const queue: Array<{ msg: ChatMessage; prompt: string }> = [];
+  const queue: QueueJob[] = [];
+  const waiting: WaitingItem[] = [];
+  let waitingRotation = 0;
+  let timerPending = false;
+  let deferredPending = 0;
   let running = false;
 
   function record(kind: LogKind, platform: string, user: string, text: string): void {
@@ -114,28 +147,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     }
   }
 
-  async function runJob(msg: ChatMessage, prompt: string): Promise<void> {
-    if (muted) {
-      addLog("drop", msg, "muted");
-      return;
-    }
-
-    overlay.broadcast({ type: "thinking" });
-
-    let result;
-    try {
-      result = await llm.ask(buildSystemPrompt(config.bot, getPersona()), `${msg.user} (${msg.platform}) disse: ${prompt}`);
-    } catch (err) {
-      addLog("error", msg, errorText(err));
-      broadcastIdle();
-      return;
-    }
-    if (result === null) {
-      addLog("error", msg, "LLM não retornou resposta");
-      broadcastIdle();
-      return;
-    }
-
+  async function deliver(msg: ChatMessage, result: LlmReply): Promise<void> {
     const spoke = await speakText(result.text, result.expression, msg.platform, (text) => addLog("error", msg, text));
     if (!spoke) {
       addLog("drop", msg, "output_blocked");
@@ -155,6 +167,201 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     addLog("out", msg, text);
   }
 
+  function scheduleWaiting(searchAccess: SearchAccess): void {
+    if (timerPending || deferredPending > 0 || waiting.length === 0) return;
+    timerPending = true;
+    const delay = Math.max(0, searchAccess.gate.msUntilFree());
+    setTimer(() => {
+      timerPending = false;
+      const item = waiting.shift();
+      if (!item) return;
+      deferredPending++;
+      queue.push({ msg: item.msg, prompt: item.prompt, deferred: { consulta: item.consulta } });
+      void drain();
+    }, delay);
+  }
+
+  async function runSearchSafe(searchAccess: SearchAccess, consulta: string): Promise<SearchResult> {
+    try {
+      return await searchAccess.search(consulta);
+    } catch {
+      return { ok: false, erro: "indisponivel" };
+    }
+  }
+
+  async function answerWithSearch(params: {
+    msg: ChatMessage;
+    prompt: string;
+    toolCallId: string;
+    toolArgs: Record<string, unknown>;
+    result: SearchResult;
+    deferred: boolean;
+  }): Promise<LlmReply> {
+    const { msg, prompt, toolCallId, toolArgs, result, deferred } = params;
+    const instruction = deferred
+      ? `${SEARCH_ANSWER_INSTRUCTION} Chame ${msg.user} pelo nome na resposta.`
+      : SEARCH_ANSWER_INSTRUCTION;
+    const messages: LlmMessage[] = [
+      { role: "system", content: buildSystemPrompt(config.bot, getPersona(), true) },
+      { role: "user", content: `${msg.user} (${msg.platform}) disse: ${prompt}` },
+      {
+        role: "assistant",
+        content: null,
+        tool_calls: [
+          {
+            id: toolCallId,
+            type: "function",
+            function: { name: "pesquisar_web", arguments: JSON.stringify(toolArgs) },
+          },
+        ],
+      },
+      { role: "tool", tool_call_id: toolCallId, content: JSON.stringify(result) },
+      { role: "user", content: instruction },
+    ];
+    const chatFn = llm.chat;
+    if (chatFn) {
+      try {
+        const second = await chatFn.call(llm, messages);
+        if (second.content !== null) {
+          const parsed = parseReply(second.content);
+          if (parsed !== null) return parsed;
+        }
+      } catch (err) {
+        addLog("error", msg, errorText(err));
+      }
+    }
+    const fixed = result.ok ? SEARCH_FIXED_SUCCESS : SEARCH_FIXED_FAILURE;
+    return parseReply(fixed) ?? { text: fixed, expression: result.ok ? "pensando" : "neutro" };
+  }
+
+  async function handleBusy(
+    searchAccess: SearchAccess,
+    msg: ChatMessage,
+    prompt: string,
+    consulta: string,
+  ): Promise<void> {
+    if (waiting.length >= MAX_WAITING) {
+      addLog("drop", msg, "search_full");
+      const raw = waitingFullLine(msg.user);
+      const parsed = parseReply(raw) ?? { text: raw, expression: "neutro" as const };
+      await deliver(msg, parsed);
+      return;
+    }
+    waiting.push({ msg, prompt, consulta });
+    scheduleWaiting(searchAccess);
+    const template = WAITING_LINES[waitingRotation % WAITING_LINES.length];
+    waitingRotation = (waitingRotation + 1) % WAITING_LINES.length;
+    const raw = template(msg.user);
+    const parsed = parseReply(raw) ?? { text: raw, expression: "pensando" as const };
+    await deliver(msg, parsed);
+  }
+
+  async function runSearchChat(searchAccess: SearchAccess, msg: ChatMessage, prompt: string): Promise<void> {
+    const chatFn = llm.chat;
+    if (!chatFn) {
+      addLog("error", msg, "LLM sem suporte a ferramentas");
+      broadcastIdle();
+      return;
+    }
+    let first;
+    try {
+      first = await chatFn.call(
+        llm,
+        [
+          { role: "system", content: buildSystemPrompt(config.bot, getPersona(), true) },
+          { role: "user", content: `${msg.user} (${msg.platform}) disse: ${prompt}` },
+        ],
+        [SEARCH_TOOL],
+      );
+    } catch (err) {
+      addLog("error", msg, errorText(err));
+      broadcastIdle();
+      return;
+    }
+
+    for (const call of first.toolCalls) {
+      if (call.name !== "pesquisar_web") addLog("error", msg, `ferramenta ignorada: ${call.name}`);
+    }
+    const toolCall = first.toolCalls.find((call) => call.name === "pesquisar_web");
+    if (!toolCall) {
+      const parsed = first.content === null ? null : parseReply(first.content);
+      if (parsed === null) {
+        addLog("error", msg, "LLM não retornou resposta");
+        broadcastIdle();
+        return;
+      }
+      await deliver(msg, parsed);
+      return;
+    }
+
+    const consulta = typeof toolCall.arguments.consulta === "string" ? toolCall.arguments.consulta : "";
+    if (!searchAccess.gate.isFree()) {
+      await handleBusy(searchAccess, msg, prompt, consulta);
+      return;
+    }
+
+    searchAccess.gate.mark();
+    const result = await runSearchSafe(searchAccess, consulta);
+    const answer = await answerWithSearch({
+      msg,
+      prompt,
+      toolCallId: toolCall.id,
+      toolArgs: toolCall.arguments,
+      result,
+      deferred: false,
+    });
+    await deliver(msg, answer);
+  }
+
+  async function runDeferred(searchAccess: SearchAccess, job: QueueJob, consulta: string): Promise<void> {
+    searchAccess.gate.mark();
+    const result = await runSearchSafe(searchAccess, consulta);
+    const answer = await answerWithSearch({
+      msg: job.msg,
+      prompt: job.prompt,
+      toolCallId: "call_pesquisa",
+      toolArgs: { consulta },
+      result,
+      deferred: true,
+    });
+    await deliver(job.msg, answer);
+  }
+
+  async function runJob(job: QueueJob): Promise<void> {
+    const { msg, prompt } = job;
+    if (muted) {
+      addLog("drop", msg, "muted");
+      return;
+    }
+
+    overlay.broadcast({ type: "thinking" });
+
+    if (!search) {
+      let result;
+      try {
+        result = await llm.ask(buildSystemPrompt(config.bot, getPersona()), `${msg.user} (${msg.platform}) disse: ${prompt}`);
+      } catch (err) {
+        addLog("error", msg, errorText(err));
+        broadcastIdle();
+        return;
+      }
+      if (result === null) {
+        addLog("error", msg, "LLM não retornou resposta");
+        broadcastIdle();
+        return;
+      }
+      await deliver(msg, result);
+      return;
+    }
+
+    if (job.deferred) {
+      await runDeferred(search, job, job.deferred.consulta);
+      return;
+    }
+
+    await runSearchChat(search, msg, prompt);
+  }
+
   async function drain(): Promise<void> {
     if (running) return;
     running = true;
@@ -162,11 +369,16 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       while (queue.length > 0) {
         const job = queue.shift()!;
         try {
-          await runJob(job.msg, job.prompt);
+          await runJob(job);
         } catch (err) {
           // A job must never reject the queue and kill the process.
           addLog("error", job.msg, errorText(err));
           broadcastIdle();
+        } finally {
+          if (job.deferred && search) {
+            deferredPending--;
+            scheduleWaiting(search);
+          }
         }
       }
     } finally {
