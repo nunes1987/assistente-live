@@ -132,6 +132,47 @@ Vem ligado por padrão, com dois presets fixos:
 - Se a geração da voz falhar ou passar de 10 segundos, o mascote continua mostrando só o texto no balão, como antes; o registro do painel mostra um `erro` com `tts: <mensagem>`.
 - No painel, a seção **Voz** tem o interruptor "Mascote fala as respostas", a escolha da voz e o botão **Ouvir amostra**, que gera e toca a frase fixa `Oi, tripulação! Essa é a minha voz.` com o preset escolhido.
 
+## Comandos de voz
+
+Você fala com o mascote pelo microfone e ele responde em voz alta na live (TTS + overlay) e, quando você pede com clareza, executa uma ação de verdade: **cria um clipe da Twitch** (e manda o link `Clipe: <url>` no chat), **dá timeout em alguém do chat** ou **anota um momento da live** com o tempo de live.
+
+O caminho é: atalho no Streamer.bot (`Raw.Action`) → painel aberto no Chrome ouve uma vez com o Web Speech → `POST /api/voice` → LLM com ferramentas → reação falada + ação + resultado falado.
+
+### O que criar no Streamer.bot
+
+Os nomes precisam ser **exatamente** iguais aos de `voice` no `config.json` (dá para trocar no painel, em **Configuração → Comandos de voz**):
+
+1. **`Mascote: Ouvir`** (`voice.listenAction`): crie a ação com um gatilho **Core → Inputs → Key Press** (escolha a tecla/combinação, por exemplo F9) e **nenhuma sub-ação**. Quando a tecla é apertada, o app recebe `Raw.Action` e manda o painel ouvir uma vez. O gatilho dispara só ao apertar (segurar não repete). Pressione a tecla no Streamer.bot uma vez para ele registrar o atalho.
+2. **`Mascote: Clipe`** (`voice.clipAction`): duas sub-ações em sequência:
+   - **Twitch → Channel → Create Clip**, com o título `%title%` (o app envia `title`, padrão `Momento da live`, até 100 caracteres);
+   - **Core → Triggers → Custom Event Trigger**, com Event Name `%sbClientResponse%` e **Use Args** marcado. O app espera essa resposta (`customEventResponse`): o clipe só conta como criado se `createClipSuccess` vier verdadeiro (`true`/`"True"`/`"true"`) e `createClipUrl` for um endereço `https://`. Só então o link vai para o chat pela ação de resposta da Twitch (`streamerbot.replyActions.twitch`).
+3. **Timeout** (`voice.timeoutActions`): crie **uma ação por plataforma** — `Mascote: Timeout Twitch`, `Mascote: Timeout YouTube` e `Mascote: Timeout Kick` — cada uma com a sub-ação de timeout/ban temporário da plataforma (Twitch: **Twitch → Channel → Timeout User**, usando o login; YouTube e Kick: a sub-ação equivalente), com duração `%duration%` (em segundos), motivo `%reason%` e usuário `%user%` (na Twitch, o login). **Cuidado:** nessa sub-ação `0` segundos costuma virar banimento permanente; o app nunca envia 0 — duração inválida, zero ou negativa vira `voice.timeoutSeconds` (padrão 600 s, limite 1–1209600 s).
+
+Para o tempo de live usado nas notas, o app escuta `Twitch.StreamOnline` (`data.startedAt`), `Twitch.StreamOffline` (limpa o início) e `YouTube.BroadcastStarted` (`data.broadcast.actualStartTime`). O início conhecido fica em `anotacoes/.inicio-live.json` para sobreviver a um reinício no meio da live e é ignorado se tiver mais de 48 horas.
+
+**A confirmar** (não foi testado contra um Streamer.bot real neste repositório): os nomes exatos das sub-ações Create Clip / Custom Event Trigger / Timeout User na sua versão, o campo `Use Args` e os nomes das variáveis `%title%`, `%user%`, `%duration%`, `%reason%` e `%sbClientResponse%`.
+
+### Usando no dia a dia
+
+- Deixe o **painel aberto no Chrome** (`http://127.0.0.1:3737/panel`); pode estar minimizado. Só o painel conectado mais recentemente recebe o pedido de escuta; o overlay nunca recebe.
+- Na primeira vez, o Chrome pede permissão de microfone: **permita uma vez**. Se negar, o painel mostra o erro e nada é enviado (libere em Configurações do site no Chrome).
+- Aperte o atalho (ou clique em **Ouvir agora** no painel). O overlay mostra um microfone pequeno ao lado do mascote enquanto está ouvindo. O painel mostra "Ouvindo…", a última transcrição e o que o mascote fez; erros como `no-speech` (não ouviu nada) e `not-allowed` (permissão negada) aparecem na linha de status. O reconhecimento usa o Web Speech do Chrome; em navegador sem suporte, o painel avisa.
+- Fale naturalmente, em uma frase por comando. Exemplos: "Mascote, cria um clipe disso!", "Dá um timeout de cinco minutos no João por spam", "Anota aí: melhor jogada da live", "Qual que é a sua opinião sobre pizza?".
+- O mascote fala uma **reação** imediata ("Já tô clipando!", "Deixa comigo!", "Anotando!") enquanto a ação roda e depois fala o **resultado**. Sem ação clara, ele só responde.
+- Comandos de voz funcionam mesmo com o mascote **silenciado** (o silêncio vale só para o chat). Um comando por vez: um segundo comando enquanto o primeiro roda recebe `409` e o painel avisa para aguardar.
+- **Só a voz executa ferramentas.** Mensagens do chat (e do teste do painel) nunca chegam às ações; a conversa do chat continua sem ferramentas no pedido ao LLM.
+- **Proteções:** nunca dá timeout no broadcaster, em moderadores, no próprio bot (`bot.name`) nem em usuários ignorados (`bot.ignoreUsers`). Nome ambíguo não age: o mascote pergunta qual é ("É o X ou o Y?"). Usuário fora dos últimos 50 que falaram no chat não é encontrado.
+
+### Onde ficam as notas
+
+`anotacoes/<AAAA-MM-DD>.txt` ao lado do `config.json` (a pasta é criada sozinha e está no `.gitignore`). Cada nota é uma linha:
+
+```
+HH:MM:SS | live 01:23:45 | <nota>
+```
+
+`HH:MM:SS` é a hora local, `live` é o tempo desde o início conhecido da live (ou `?` se o início for desconhecido) e a nota é uma linha só (quebras viram espaço, até 200 caracteres; vazia vira `-`).
+
 ## Painel
 
 Abra `http://127.0.0.1:3737/panel` no navegador (o `iniciar.bat` abre sozinho):
@@ -139,10 +180,11 @@ Abra `http://127.0.0.1:3737/panel` no navegador (o `iniciar.bat` abre sozinho):
 - **Barra de status**: estado do Streamer.bot (conectado, conectando, desconectado ou desligado, com bolinha colorida) e modelo de IA em uso.
 - **Primeira execução**: quando ainda não há `config.json`, um cartão com 3 passos (WebSocket Server do Streamer.bot, as 3 ações de resposta e a URL do overlay para o OBS com botão "Copiar").
 - **Personalidade**: editor do `personalidade.md` com contador de caracteres (`n / 8000`), botão **Salvar personalidade** e linha de status; fica fora do formulário de configuração e vale a partir da próxima mensagem, sem reiniciar.
-- **Configuração**: formulário com Streamer.bot, IA (presets Ollama local, OpenRouter, Groq, OpenAI ou Personalizado; chave de API só de escrita; tempo limite, tokens e temperatura), Mascote (nome, gatilhos, usuários ignorados), Voz (ligar/desligar, preset e "Ouvir amostra"), Aparência (estilo do balão, fonte, tamanho, cores, velocidade da digitação, tempo do balão, escala do mascote e prévia ao vivo), Moderação e porta do servidor. **Testar IA** faz uma chamada de teste com a configuração salva; **Salvar e reiniciar** grava o `config.json` e reinicia o mascote sozinho.
+- **Comando de voz**: botão **Ouvir agora** (fora do formulário), status da escuta, última transcrição e o que o mascote fez. O painel também conecta ao servidor (`/ws?client=panel`) e reconecta sozinho para ouvir quando o atalho do Streamer.bot é apertado.
+- **Configuração**: formulário com Streamer.bot, IA (presets Ollama local, OpenRouter, Groq, OpenAI ou Personalizado; chave de API só de escrita; tempo limite, tokens e temperatura), Mascote (nome, gatilhos, usuários ignorados), Voz (ligar/desligar, preset e "Ouvir amostra"), **Comandos de voz** (ligar/desligar, nomes das ações de ouvir, clipe e timeout por plataforma, timeout padrão em segundos), Aparência (estilo do balão, fonte, tamanho, cores, velocidade da digitação, tempo do balão, escala do mascote e prévia ao vivo), Moderação e porta do servidor. **Testar IA** faz uma chamada de teste com a configuração salva; **Salvar e reiniciar** grava o `config.json` e reinicia o mascote sozinho.
 - **Silenciar o mascote**: enquanto silenciado, mensagens que chamam o mascote são descartadas (aparecem como `descartado` no registro) e o overlay não muda.
 - **Mensagem de teste**: envia usuário e texto direto pelo mesmo caminho do chat real (gatilho, moderação, LLM), com plataforma `teste`. A resposta aparece **somente no overlay** e nunca é enviada ao Streamer.bot. Como o teste passa pelo gatilho, comece a mensagem com um dos gatilhos configurados, por exemplo `!mascote oi, tudo bem?`.
-- **Registro**: últimas 50 entradas (recebido, resposta, descartado, erro), atualizado a cada 2 segundos.
+- **Registro**: últimas 50 entradas (recebido, resposta, descartado, erro e voz), atualizado a cada 2 segundos. As entradas de voz mostram a transcrição e o resultado da ação, nunca a chave de API.
 
 ## Personalidade
 
@@ -189,4 +231,4 @@ Substitua os arquivos mantendo **os mesmos nomes** e o formato `.png` com fundo 
 - O mascote só responde quando a mensagem começa com um gatilho de `bot.triggers` (padrão `!mascote` e `@mascote`; o `@` também funciona no meio da frase, como token inteiro).
 - Moderação configurável: tamanho máximo da mensagem, lista de bloqueio (ignora acentos e maiúsculas), cooldown por usuário e global, fila máxima e usuários ignorados. Moderadores e o broadcaster não entram em cooldown.
 - Respostas são encurtadas para caber no limite da plataforma (Twitch/Kick 500, YouTube 200).
-- Portas, gatilhos, modelo, limites, voz, aparência e nomes das ações ficam em `config.json` (ou no painel); a personalidade fica em `personalidade.md`. Veja `docs/decisions/0001-mvp-skeleton.md`, `docs/decisions/0002-onboarding.md`, `docs/decisions/0003-voz.md`, `docs/decisions/0004-visual.md` e `docs/decisions/0005-personalidade.md`.
+- Portas, gatilhos, modelo, limites, voz, aparência e nomes das ações ficam em `config.json` (ou no painel); a personalidade fica em `personalidade.md`. Veja `docs/decisions/0001-mvp-skeleton.md`, `docs/decisions/0002-onboarding.md`, `docs/decisions/0003-voz.md`, `docs/decisions/0004-visual.md`, `docs/decisions/0005-personalidade.md` e `docs/decisions/0006-comandos-de-voz.md`.
