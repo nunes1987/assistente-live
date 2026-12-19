@@ -108,10 +108,27 @@ Tudo abaixo pode ser feito pelo painel, na seção **Configuração** (Host, Por
 1. Adicione uma **Browser Source** no OBS.
 2. URL: `http://127.0.0.1:3737/overlay` (o painel mostra essa URL com um botão "Copiar")
 3. Tamanho sugerido: **1920 x 1080** (ou o tamanho da sua cena); o mascote fica no canto inferior esquerdo e o balão aparece acima dele.
-4. Marque **"Shutdown source when not visible"** se quiser liberar recursos quando a cena não estiver ativa, e deixe **"Control audio via OBS"** desmarcado por enquanto — ele será útil nas próximas versões, quando houver voz (TTS); o overlay atual não emite áudio.
-5. O fundo da página é transparente; o overlay reconecta sozinho ao servidor a cada 2 segundos se a conexão cair.
+4. Marque **"Control audio via OBS"** para que a voz do mascote apareça no mixer de áudio do OBS e possa ser ajustada junto com a cena. Se preferir deixar desmarcado, o próprio navegador toca o áudio (em uma aba comum pode ser preciso clicar uma vez na página do overlay para liberar o som).
+5. Marque **"Shutdown source when not visible"** se quiser liberar recursos quando a cena não estiver ativa.
+6. O fundo da página é transparente; o overlay reconecta sozinho ao servidor a cada 2 segundos se a conexão cair.
 
-Expressões do mascote: `neutro`, `feliz`, `bravo` e `pensando`. Cada expressão tem 3 quadros de boca (`0` fechada, `1` meio aberta, `2` aberta), usados durante a digitação da resposta.
+Expressões do mascote: `neutro`, `feliz`, `bravo` e `pensando`. Cada expressão tem 3 quadros de boca (`0` fechada, `1` meio aberta, `2` aberta), usados enquanto o mascote fala (durante o áudio quando há voz, ou durante a digitação da resposta quando não há).
+
+## Voz (Edge TTS)
+
+O mascote fala as respostas usando o Edge TTS (o serviço "Ler em voz alta" do Microsoft Edge). **Atenção:** é um serviço gratuito e não oficial da Microsoft, que pode mudar ou parar de funcionar sem aviso; além disso, **o texto da resposta é enviado à Microsoft** para gerar o áudio.
+
+Vem ligado por padrão, com dois presets fixos:
+
+| Preset | Voz | Velocidade | Tom |
+| --- | --- | --- | --- |
+| `francisca-mascote` (padrão) | `pt-BR-FranciscaNeural` | `+15%` | `+25Hz` |
+| `francisca-fofinha` | `pt-BR-FranciscaNeural` | `+25%` | `+50Hz` |
+
+- No `config.json`: `"tts": { "enabled": true, "preset": "francisca-mascote" }`. Para voltar ao comportamento só de texto, use `"enabled": false` (no painel ou no arquivo).
+- O áudio (MP3 mono 24 kHz) fica **só na memória** do servidor — os últimos 10 clipes — e o overlay toca em ordem, sem cortar uma fala pela outra. O OBS captura o som pela browser source quando **"Control audio via OBS"** está marcado (veja a seção de OBS acima).
+- Se a geração da voz falhar ou passar de 10 segundos, o mascote continua mostrando só o texto no balão, como antes; o registro do painel mostra um `erro` com `tts: <mensagem>`.
+- No painel, a seção **Voz** tem o interruptor "Mascote fala as respostas", a escolha da voz e o botão **Ouvir amostra**, que gera e toca a frase fixa `Oi, tripulação! Essa é a minha voz.` com o preset escolhido.
 
 ## Painel
 
@@ -119,7 +136,7 @@ Abra `http://127.0.0.1:3737/panel` no navegador (o `iniciar.bat` abre sozinho):
 
 - **Barra de status**: estado do Streamer.bot (conectado, conectando, desconectado ou desligado, com bolinha colorida) e modelo de IA em uso.
 - **Primeira execução**: quando ainda não há `config.json`, um cartão com 3 passos (WebSocket Server do Streamer.bot, as 3 ações de resposta e a URL do overlay para o OBS com botão "Copiar").
-- **Configuração**: formulário com Streamer.bot, IA (presets Ollama local, OpenRouter, Groq, OpenAI ou Personalizado; chave de API só de escrita; tempo limite, tokens e temperatura), Mascote (nome, gatilhos, personalidade, usuários ignorados), Moderação e porta do servidor. **Testar IA** faz uma chamada de teste com a configuração salva; **Salvar e reiniciar** grava o `config.json` e reinicia o mascote sozinho.
+- **Configuração**: formulário com Streamer.bot, IA (presets Ollama local, OpenRouter, Groq, OpenAI ou Personalizado; chave de API só de escrita; tempo limite, tokens e temperatura), Mascote (nome, gatilhos, personalidade, usuários ignorados), Voz (ligar/desligar, preset e "Ouvir amostra"), Moderação e porta do servidor. **Testar IA** faz uma chamada de teste com a configuração salva; **Salvar e reiniciar** grava o `config.json` e reinicia o mascote sozinho.
 - **Silenciar o mascote**: enquanto silenciado, mensagens que chamam o mascote são descartadas (aparecem como `descartado` no registro) e o overlay não muda.
 - **Mensagem de teste**: envia usuário e texto direto pelo mesmo caminho do chat real (gatilho, moderação, LLM), com plataforma `teste`. A resposta aparece **somente no overlay** e nunca é enviada ao Streamer.bot. Como o teste passa pelo gatilho, comece a mensagem com um dos gatilhos configurados, por exemplo `!mascote oi, tudo bem?`.
 - **Registro**: últimas 50 entradas (recebido, resposta, descartado, erro), atualizado a cada 2 segundos.
@@ -138,4 +155,4 @@ Substitua os 12 arquivos mantendo **os mesmos nomes** e o formato `.svg` (os atu
 - O mascote só responde quando a mensagem começa com um gatilho de `bot.triggers` (padrão `!mascote` e `@mascote`; o `@` também funciona no meio da frase, como token inteiro).
 - Moderação configurável: tamanho máximo da mensagem, lista de bloqueio (ignora acentos e maiúsculas), cooldown por usuário e global, fila máxima e usuários ignorados. Moderadores e o broadcaster não entram em cooldown.
 - Respostas são encurtadas para caber no limite da plataforma (Twitch/Kick 500, YouTube 200).
-- Portas, gatilhos, personalidade, modelo, limites e nomes das ações ficam em `config.json` (ou no painel); veja `docs/decisions/0001-mvp-skeleton.md` e `docs/decisions/0002-onboarding.md`.
+- Portas, gatilhos, personalidade, modelo, limites, voz e nomes das ações ficam em `config.json` (ou no painel); veja `docs/decisions/0001-mvp-skeleton.md`, `docs/decisions/0002-onboarding.md` e `docs/decisions/0003-voz.md`.
