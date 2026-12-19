@@ -897,6 +897,18 @@ interface RunningApp {
   stop(): Promise<void>;
 }
 
+async function stopChild(child: ChildProcess, exit: Promise<number | null>): Promise<void> {
+  if (child.exitCode === null && child.signalCode === null) {
+    child.kill();
+    const stopped = await Promise.race([exit.then(() => true), delay(3000).then(() => false)]);
+    if (!stopped) {
+      child.kill("SIGKILL");
+      await Promise.race([exit, delay(5000)]);
+    }
+  }
+  assert.ok(child.exitCode !== null || child.signalCode !== null, "processo filho ficou órfão");
+}
+
 async function spawnApp(config: Config, envKey: string | undefined): Promise<RunningApp> {
   const dir = mkdtempSync(join(tmpdir(), "al-onboarding-app-"));
   const configPath = join(dir, "config.json");
@@ -936,9 +948,11 @@ async function spawnApp(config: Config, envKey: string | undefined): Promise<Run
     await delay(25);
   }
   if (panelUrl === null) {
-    if (!exited) child.kill();
-    await exit;
-    rmSync(dir, { recursive: true, force: true });
+    try {
+      await stopChild(child, exit);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
     throw new Error(`app não anunciou o painel. stdout=${stdout} stderr=${stderr}`);
   }
   const port = Number(new URL(panelUrl).port);
@@ -950,11 +964,11 @@ async function spawnApp(config: Config, envKey: string | undefined): Promise<Run
     configPath,
     exit,
     async stop() {
-      if (!exited) {
-        child.kill();
-        await Promise.race([exit, delay(3000)]);
+      try {
+        await stopChild(child, exit);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
       }
-      rmSync(dir, { recursive: true, force: true });
     },
   };
 }
