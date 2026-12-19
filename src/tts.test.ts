@@ -48,6 +48,38 @@ test("synthesize rejeita após o tempo limite", async () => {
   await assert.rejects(() => tts.synthesize("Oi", "francisca-mascote"), /tempo/i);
 });
 
+test("tempo limite aborta o signal entregue ao synth", async () => {
+  let received: AbortSignal | undefined;
+  const tts = createTts((_text, _voice, _rate, _pitch, signal) => {
+    received = signal;
+    return new Promise<Buffer>(() => {});
+  }, 30);
+  await assert.rejects(() => tts.synthesize("Oi", "francisca-mascote"), /tempo/i);
+  assert.equal(received?.aborted, true);
+});
+
+test("resultado do synth que chega depois do abort é ignorado", async () => {
+  const tts = createTts(
+    (_text, _voice, _rate, _pitch, signal) =>
+      new Promise<Buffer>((resolve) => {
+        signal.addEventListener("abort", () => resolve(Buffer.from([1, 2, 3])), { once: true });
+      }),
+    30,
+  );
+  await assert.rejects(() => tts.synthesize("Oi", "francisca-mascote"), /tempo/i);
+});
+
+test("sucesso limpa o timer e não aborta o signal depois", async () => {
+  let received: AbortSignal | undefined;
+  const tts = createTts(async (_text, _voice, _rate, _pitch, signal) => {
+    received = signal;
+    return Buffer.from([1, 2, 3]);
+  }, 30);
+  assert.deepEqual(await tts.synthesize("Oi", "francisca-mascote"), Buffer.from([1, 2, 3]));
+  await new Promise((resolve) => setTimeout(resolve, 70));
+  assert.equal(received?.aborted, false);
+});
+
 test("synthesize propaga erro do synth", async () => {
   const tts = createTts(async () => {
     throw new Error("rede caiu");

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Readable } from "node:stream";
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
 
 export const TTS_PRESETS = {
@@ -8,7 +9,13 @@ export const TTS_PRESETS = {
 
 export type TtsPreset = keyof typeof TTS_PRESETS;
 
-export type TtsSynth = (text: string, voice: string, rate: string, pitch: string) => Promise<Buffer>;
+export type TtsSynth = (
+  text: string,
+  voice: string,
+  rate: string,
+  pitch: string,
+  signal: AbortSignal,
+) => Promise<Buffer>;
 
 export interface Tts {
   synthesize(text: string, preset: string): Promise<Buffer>;
@@ -31,22 +38,46 @@ export async function defaultEdgeSynth(
   voice: string,
   rate: string,
   pitch: string,
+  signal: AbortSignal,
 ): Promise<Buffer> {
   // One instance per call avoids sharing socket state between requests.
   const tts = new MsEdgeTTS({
     connectionTimeoutMs: EDGE_TIMEOUT_MS,
     synthesisTimeoutMs: EDGE_TIMEOUT_MS,
   });
+  let audioStream: Readable | undefined;
+  const cancelled = () => new Error("Síntese TTS cancelada");
+  let onAbort = () => {};
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => {
+      const error = cancelled();
+      audioStream?.destroy(error);
+      tts.close();
+      reject(error);
+    };
+    if (signal.aborted) onAbort();
+    else signal.addEventListener("abort", onAbort, { once: true });
+  });
+  aborted.catch(() => {});
   try {
-    await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-    const { audioStream } = tts.toStream(escapeSsml(text), { rate, pitch });
-    const chunks: Buffer[] = [];
-    return await new Promise<Buffer>((resolve, reject) => {
-      audioStream.on("data", (chunk: Buffer) => chunks.push(chunk));
-      audioStream.on("end", () => resolve(Buffer.concat(chunks)));
-      audioStream.on("error", reject);
-    });
+    return await Promise.race([
+      (async () => {
+        await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+        if (signal.aborted) throw cancelled();
+        const { audioStream: stream } = tts.toStream(escapeSsml(text), { rate, pitch });
+        audioStream = stream;
+        const chunks: Buffer[] = [];
+        return await new Promise<Buffer>((resolve, reject) => {
+          stream.on("data", (chunk: Buffer) => chunks.push(chunk));
+          stream.on("end", () => resolve(Buffer.concat(chunks)));
+          stream.on("error", reject);
+        });
+      })(),
+      aborted,
+    ]);
   } finally {
+    signal.removeEventListener("abort", onAbort);
+    audioStream?.destroy();
     tts.close();
   }
 }
@@ -59,16 +90,25 @@ export function createTts(
     async synthesize(text, preset) {
       const config = Object.hasOwn(TTS_PRESETS, preset) ? TTS_PRESETS[preset as TtsPreset] : undefined;
       if (!config) throw new Error(`Preset de voz desconhecido: ${preset}`);
+      const controller = new AbortController();
+      const timeoutError = new Error(`TTS excedeu o tempo limite de ${timeoutMs} ms`);
       let timer: ReturnType<typeof setTimeout> | undefined;
       let audio: Buffer;
       try {
         const timeout = new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error(`TTS excedeu o tempo limite de ${timeoutMs} ms`)), timeoutMs);
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(timeoutError);
+          }, timeoutMs);
         });
-        audio = await Promise.race([synth(text, config.voice, config.rate, config.pitch), timeout]);
+        audio = await Promise.race([
+          synth(text, config.voice, config.rate, config.pitch, controller.signal),
+          timeout,
+        ]);
       } finally {
         clearTimeout(timer);
       }
+      if (controller.signal.aborted) throw timeoutError;
       if (audio.length === 0) throw new Error("TTS retornou áudio vazio");
       return audio;
     },
