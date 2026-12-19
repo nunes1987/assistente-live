@@ -206,6 +206,18 @@ test("search gate: free initially, busy after mark, msUntilFree counts down and 
   assert.equal(zero.isFree(), true);
 });
 
+test("search caps titulo at 120 chars after sanitization", async () => {
+  const { fetchImpl } = fakeFetch(() =>
+    jsonResponse({ results: [{ title: "T".repeat(1000), content: "trecho" }] }),
+  );
+  const search = createSearch({ apiKey: KEY, fetchImpl, log: () => {} });
+  const result = await search.search("algo");
+  assert.ok(result.ok);
+  if (!result.ok) return;
+  assert.equal(result.resultados[0].titulo.length, 120);
+  assert.equal(result.resultados[0].titulo, "T".repeat(120));
+});
+
 test("SEARCH_TOOL declares pesquisar_web with required consulta", () => {
   assert.equal(SEARCH_TOOL.type, "function");
   assert.equal(SEARCH_TOOL.function.name, "pesquisar_web");
