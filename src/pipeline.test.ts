@@ -360,3 +360,54 @@ test("changing what getPersona returns changes the next LLM call's system prompt
   assert.equal(prompts[1].includes("Primeira persona."), false);
   assert.ok(prompts[1].endsWith("não prometa ações que você não pode fazer."));
 });
+
+test("speak broadcasts say with TTS audio, never replies and works while muted", async () => {
+  const store = createAudioStore();
+  const audio = Buffer.from("mp3");
+  const { pipeline, broadcasts, replies } = makePipeline({
+    tts: { synthesize: async () => audio },
+    audioStore: store,
+  });
+  pipeline.setMuted(true);
+  await pipeline.speak("Já tô clipando!", "feliz");
+  assert.equal(broadcasts.length, 1);
+  const say = broadcasts[0];
+  assert.ok(say.type === "say");
+  assert.equal(say.text, "Já tô clipando!");
+  assert.equal(say.expression, "feliz");
+  const match = /^\/audio\/([0-9a-f-]{36})\.mp3$/.exec(say.audio ?? "");
+  assert.ok(match, `audio inesperado: ${String(say.audio)}`);
+  assert.deepEqual(store.get(match[1]), audio);
+  assert.equal(replies.length, 0);
+  assert.equal(pipeline.state().log.some((e) => e.kind === "in" || e.kind === "out"), false);
+});
+
+test("speak records output_blocked as voice and TTS failure as error", async () => {
+  const config = structuredClone(DEFAULT_CONFIG);
+  config.moderation.blocklist = ["proibido"];
+  const blocked = makePipeline({ config, moderation: createModeration(config.moderation, () => 0) });
+  await blocked.pipeline.speak("texto proibido", "neutro");
+  assert.equal(blocked.broadcasts.length, 0);
+  assert.deepEqual(
+    blocked.pipeline.state().log.map((e) => [e.kind, e.platform, e.user, e.text]),
+    [["voice", "voz", "Streamer", "output_blocked"]],
+  );
+
+  const failing = makePipeline({
+    tts: {
+      synthesize: async () => {
+        throw new Error("Edge TTS caiu");
+      },
+    },
+    audioStore: createAudioStore(),
+  });
+  await failing.pipeline.speak("Oi", "feliz");
+  const log = failing.pipeline.state().log;
+  assert.equal(log.length, 1);
+  assert.equal(log[0].kind, "error");
+  assert.equal(log[0].platform, "voz");
+  assert.equal(log[0].user, "Streamer");
+  assert.equal(log[0].text, "tts: Edge TTS caiu");
+  assert.equal(failing.broadcasts.length, 1);
+  assert.equal(failing.replies.length, 0);
+});

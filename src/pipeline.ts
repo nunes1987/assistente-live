@@ -17,7 +17,7 @@ export interface ChatMessage {
   login?: string;
 }
 
-export type LogKind = "in" | "out" | "drop" | "error";
+export type LogKind = "in" | "out" | "drop" | "error" | "voice";
 
 export interface LogEntry {
   time: string;
@@ -49,6 +49,8 @@ export interface Pipeline {
   handle(msg: ChatMessage): void;
   setMuted(muted: boolean): void;
   state(): { muted: boolean; log: LogEntry[] };
+  record(kind: LogKind, platform: string, user: string, text: string): void;
+  speak(text: string, expression: Expression): Promise<void>;
 }
 
 const LOG_LIMIT = 50;
@@ -67,9 +69,40 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
   const queue: Array<{ msg: ChatMessage; prompt: string }> = [];
   let running = false;
 
-  function addLog(kind: LogKind, msg: ChatMessage, text: string): void {
-    log.push({ time: new Date(now()).toISOString(), kind, platform: msg.platform, user: msg.user, text });
+  function record(kind: LogKind, platform: string, user: string, text: string): void {
+    log.push({ time: new Date(now()).toISOString(), kind, platform, user, text });
     if (log.length > LOG_LIMIT) log.shift();
+  }
+
+  function addLog(kind: LogKind, msg: ChatMessage, text: string): void {
+    record(kind, msg.platform, msg.user, text);
+  }
+
+  async function speakText(
+    rawText: string,
+    expression: Expression,
+    platform: Platform,
+    onTtsError: (text: string) => void,
+  ): Promise<boolean> {
+    const checked = moderation.checkOutput(rawText);
+    if (!checked.ok) return false;
+
+    const text = moderation.truncate(rawText, platform);
+    const say: Extract<OverlayMessage, { type: "say" }> = {
+      type: "say",
+      text,
+      expression,
+    };
+    if (config.tts.enabled && tts && audioStore) {
+      try {
+        const audio = await tts.synthesize(text, config.tts.preset);
+        say.audio = `/audio/${audioStore.put(audio)}.mp3`;
+      } catch (err) {
+        onTtsError(`tts: ${errorText(err)}`);
+      }
+    }
+    overlay.broadcast(say);
+    return true;
   }
 
   function broadcastIdle(): void {
@@ -102,28 +135,13 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       return;
     }
 
-    const checked = moderation.checkOutput(result.text);
-    if (!checked.ok) {
+    const spoke = await speakText(result.text, result.expression, msg.platform, (text) => addLog("error", msg, text));
+    if (!spoke) {
       addLog("drop", msg, "output_blocked");
       broadcastIdle();
       return;
     }
-
     const text = moderation.truncate(result.text, msg.platform);
-    const say: Extract<OverlayMessage, { type: "say" }> = {
-      type: "say",
-      text,
-      expression: result.expression,
-    };
-    if (config.tts.enabled && tts && audioStore) {
-      try {
-        const audio = await tts.synthesize(text, config.tts.preset);
-        say.audio = `/audio/${audioStore.put(audio)}.mp3`;
-      } catch (err) {
-        addLog("error", msg, `tts: ${errorText(err)}`);
-      }
-    }
-    overlay.broadcast(say);
 
     if (msg.platform !== "teste") {
       try {
@@ -190,5 +208,10 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     return { muted, log: [...log] };
   }
 
-  return { handle, setMuted, state };
+  async function speak(text: string, expression: Expression): Promise<void> {
+    const spoke = await speakText(text, expression, "twitch", (entry) => record("error", "voz", "Streamer", entry));
+    if (!spoke) record("voice", "voz", "Streamer", "output_blocked");
+  }
+
+  return { handle, setMuted, state, record, speak };
 }
