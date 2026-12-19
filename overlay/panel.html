@@ -181,6 +181,23 @@
           </fieldset>
 
           <fieldset>
+            <legend>Voz</legend>
+            <label class="toggle" for="tts-enabled">
+              <input id="tts-enabled" type="checkbox" />
+              <span>Mascote fala as respostas</span>
+            </label>
+            <label class="field" for="tts-preset">
+              <span>Voz</span>
+              <select id="tts-preset">
+                <option value="francisca-mascote">Francisca — mascote</option>
+                <option value="francisca-fofinha">Francisca — fofinha</option>
+              </select>
+            </label>
+            <button type="button" id="test-tts" class="secondary">Ouvir amostra</button>
+            <p id="tts-test-result" class="status" role="status"></p>
+          </fieldset>
+
+          <fieldset>
             <legend>Moderação</legend>
             <div class="field-row">
               <label class="field" for="mod-max-chars">

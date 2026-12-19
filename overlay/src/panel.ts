@@ -45,6 +45,10 @@ interface ConfigData {
     maxQueue: number;
     blocklist: string[];
   };
+  tts: {
+    enabled: boolean;
+    preset: string;
+  };
 }
 
 interface ConfigResponse {
@@ -139,6 +143,10 @@ const modUserCooldown = byId<HTMLInputElement>("mod-user-cooldown");
 const modGlobalCooldown = byId<HTMLInputElement>("mod-global-cooldown");
 const modMaxQueue = byId<HTMLInputElement>("mod-max-queue");
 const modBlocklist = byId<HTMLTextAreaElement>("mod-blocklist");
+const ttsEnabled = byId<HTMLInputElement>("tts-enabled");
+const ttsPreset = byId<HTMLSelectElement>("tts-preset");
+const ttsTestButton = byId<HTMLButtonElement>("test-tts");
+const ttsTestResult = byId<HTMLParagraphElement>("tts-test-result");
 const serverPort = byId<HTMLInputElement>("server-port");
 const testLlmButton = byId<HTMLButtonElement>("test-llm");
 const saveButton = byId<HTMLButtonElement>("save-config");
@@ -256,6 +264,9 @@ function fillForm(data: ConfigResponse): void {
   modMaxQueue.value = String(c.moderation.maxQueue);
   modBlocklist.value = c.moderation.blocklist.join("\n");
 
+  ttsEnabled.checked = c.tts.enabled;
+  ttsPreset.value = c.tts.preset;
+
   serverPort.value = String(c.server.port);
 
   modelName = c.llm.model;
@@ -317,6 +328,10 @@ function buildConfig(): ConfigData {
       globalCooldownSec: num(modGlobalCooldown),
       maxQueue: num(modMaxQueue),
       blocklist: lines(modBlocklist),
+    },
+    tts: {
+      enabled: ttsEnabled.checked,
+      preset: ttsPreset.value,
     },
   };
 }
@@ -444,6 +459,43 @@ testLlmButton.addEventListener("click", async () => {
     setStatus(llmTestResult, "Não foi possível testar a IA.", "error");
   } finally {
     testLlmButton.disabled = false;
+  }
+});
+
+ttsTestButton.addEventListener("click", async () => {
+  setStatus(ttsTestResult, "Gerando amostra…");
+  ttsTestButton.disabled = true;
+  try {
+    const response = await fetch("/api/tts-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ preset: ttsPreset.value }),
+    });
+    if (response.status === 409) {
+      setStatus(ttsTestResult, "Teste em andamento; aguarde.", "error");
+      return;
+    }
+    if (response.status === 400) {
+      const data = (await response.json()) as { error?: string };
+      setStatus(ttsTestResult, data.error ?? "Preset de voz inválido.", "error");
+      return;
+    }
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = (await response.json()) as { ok: boolean; audio?: string; error?: string };
+    if (!data.ok || !data.audio) {
+      setStatus(ttsTestResult, `Erro: ${data.error ?? "desconhecido"}`, "error");
+      return;
+    }
+    try {
+      await new Audio(data.audio).play();
+      setStatus(ttsTestResult, "Tocando amostra.", "ok");
+    } catch {
+      setStatus(ttsTestResult, "Não foi possível tocar o áudio; clique na página e tente de novo.", "error");
+    }
+  } catch {
+    setStatus(ttsTestResult, "Não foi possível gerar a amostra.", "error");
+  } finally {
+    ttsTestButton.disabled = false;
   }
 });
 
