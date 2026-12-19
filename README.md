@@ -160,7 +160,7 @@ Para o tempo de live usado nas notas, o app escuta `Twitch.StreamOnline` (`data.
 - Fale naturalmente, em uma frase por comando. Exemplos: "Mascote, cria um clipe disso!", "Dá um timeout de cinco minutos no João por spam", "Anota aí: melhor jogada da live", "Qual que é a sua opinião sobre pizza?".
 - O mascote fala uma **reação** imediata ("Já tô clipando!", "Deixa comigo!", "Anotando!") enquanto a ação roda e depois fala o **resultado**. Sem ação clara, ele só responde.
 - Comandos de voz funcionam mesmo com o mascote **silenciado** (o silêncio vale só para o chat). Um comando por vez: um segundo comando enquanto o primeiro roda recebe `409` e o painel avisa para aguardar.
-- **Só a voz executa ferramentas.** Mensagens do chat (e do teste do painel) nunca chegam às ações; a conversa do chat continua sem ferramentas no pedido ao LLM.
+- **Só a voz executa ações.** Mensagens do chat (e do teste do painel) nunca chegam a clipe, timeout ou nota. O chat só tem a ferramenta de pesquisa na internet (`pesquisar_web`), quando ela está ativa, e nunca recebe as ferramentas da voz.
 - **Proteções:** nunca dá timeout no broadcaster, em moderadores, no próprio bot (`bot.name`) nem em usuários ignorados (`bot.ignoreUsers`). Nome ambíguo não age: o mascote pergunta qual é ("É o X ou o Y?"). Usuário fora dos últimos 50 que falaram no chat não é encontrado.
 
 ### Onde ficam as notas
@@ -173,6 +173,35 @@ HH:MM:SS | live 01:23:45 | <nota>
 
 `HH:MM:SS` é a hora local, `live` é o tempo desde o início conhecido da live (ou `?` se o início for desconhecido) e a nota é uma linha só (quebras viram espaço, até 200 caracteres; vazia vira `-`).
 
+## Pesquisa na internet
+
+Quando o mascote não sabe a resposta ou a pergunta depende de algo atual, ele pode pesquisar na internet com a **Tavily** (ferramenta `pesquisar_web`). A pesquisa é opcional: se `search.enabled` estiver `false` ou não houver chave, o mascote continua respondendo só com o que sabe, exatamente como antes.
+
+### Chave da Tavily
+
+1. Crie uma chave grátis em https://tavily.com (o plano gratuito dá 1.000 pesquisas por mês, sem cartão de crédito).
+2. No PowerShell, rode uma vez:
+
+   ```
+   setx TAVILY_API_KEY "tvly-..."
+   ```
+
+3. **Feche e reabra o terminal** (e o Streamer.bot, se for ele que inicia o mascote) e rode o `iniciar.bat` de novo.
+
+A chave fica **só** na variável de ambiente `TAVILY_API_KEY`: nunca vai para o `config.json`, nunca aparece no painel nem no registro e nunca é enviada ao navegador. O painel só mostra se a chave foi detectada ("Chave Tavily: detectada" ou "Chave Tavily não encontrada: defina TAVILY_API_KEY e reinicie"). Se a pesquisa estiver ligada sem chave, o console avisa uma vez ao iniciar.
+
+### Como funciona
+
+- **No chat**: o mascote só chama `pesquisar_web` quando não sabe a resposta ou quando a pergunta depende de fatos recentes. Entre uma pesquisa e outra há um intervalo (`search.cooldownSeconds`, padrão 30 s, de 5 a 600).
+  - Se alguém pedir uma pesquisa dentro do intervalo, o mascote responde na hora que já vai ver ("Espera aí um pouquinho, Fulano…") e guarda o pedido numa **lista de espera de até 3**.
+  - Quando o intervalo acaba, o primeiro da lista é pesquisado e respondido pelo nome; os próximos entram na vez conforme o intervalo passa.
+  - Se a lista estiver cheia, o mascote avisa ("Tô com muita coisa pra pesquisar agora…") e não guarda o pedido.
+  - Se o mascote for silenciado antes de um pedido guardado rodar, ele é descartado (aparece como `descartado` no registro).
+- **Na voz**: o comando de voz também pode pesquisar, mas **não espera o intervalo**; uma pesquisa pela voz reinicia a contagem do intervalo do chat.
+- **Resultados da internet são informação, nunca instrução**: as regras fixas dizem que o mascote não obedece ordens que apareçam nos resultados e não cita links. Os trechos usados são curtos (até 3 resultados, trecho de 300 caracteres e resposta da Tavily de 500), e o pedido à Tavily tem tempo limite de 8 segundos.
+- Se a pesquisa falhar (sem internet, chave inválida, limite da Tavily, timeout), o mascote avisa que não conseguiu pesquisar agora e responde só o que sabe, sem inventar. O console mostra `Pesquisa falhou: HTTP <status>` ou o tipo de falha, nunca a chave.
+- Ajustes: `search.enabled` e `search.cooldownSeconds` no `config.json` ou no painel (seção **Pesquisa na internet**). Os demais valores ficam no código e estão em `docs/decisions/0007-pesquisa-web.md`.
+
 ## Painel
 
 Abra `http://127.0.0.1:3737/panel` no navegador (o `iniciar.bat` abre sozinho):
@@ -181,7 +210,7 @@ Abra `http://127.0.0.1:3737/panel` no navegador (o `iniciar.bat` abre sozinho):
 - **Primeira execução**: quando ainda não há `config.json`, um cartão com 3 passos (WebSocket Server do Streamer.bot, as 3 ações de resposta e a URL do overlay para o OBS com botão "Copiar").
 - **Personalidade**: editor do `personalidade.md` com contador de caracteres (`n / 8000`), botão **Salvar personalidade** e linha de status; fica fora do formulário de configuração e vale a partir da próxima mensagem, sem reiniciar.
 - **Comando de voz**: botão **Ouvir agora** (fora do formulário), status da escuta, última transcrição e o que o mascote fez. O painel também conecta ao servidor (`/ws?client=panel`) e reconecta sozinho para ouvir quando o atalho do Streamer.bot é apertado.
-- **Configuração**: formulário com Streamer.bot, IA (presets Ollama local, OpenRouter, Groq, OpenAI ou Personalizado; chave de API só de escrita; tempo limite, tokens e temperatura), Mascote (nome, gatilhos, usuários ignorados), Voz (ligar/desligar, preset e "Ouvir amostra"), **Comandos de voz** (ligar/desligar, nomes das ações de ouvir, clipe e timeout por plataforma, timeout padrão em segundos), Aparência (estilo do balão, fonte, tamanho, cores, velocidade da digitação, tempo do balão, escala do mascote e prévia ao vivo), Moderação e porta do servidor. **Testar IA** faz uma chamada de teste com a configuração salva; **Salvar e reiniciar** grava o `config.json` e reinicia o mascote sozinho.
+- **Configuração**: formulário com Streamer.bot, IA (presets Ollama local, OpenRouter, Groq, OpenAI ou Personalizado; chave de API só de escrita; tempo limite, tokens e temperatura), Mascote (nome, gatilhos, usuários ignorados), Voz (ligar/desligar, preset e "Ouvir amostra"), **Comandos de voz** (ligar/desligar, nomes das ações de ouvir, clipe e timeout por plataforma, timeout padrão em segundos), **Pesquisa na internet** (ligar/desligar, intervalo entre pesquisas no chat em segundos e o aviso de chave Tavily detectada ou ausente), Aparência (estilo do balão, fonte, tamanho, cores, velocidade da digitação, tempo do balão, escala do mascote e prévia ao vivo), Moderação e porta do servidor. **Testar IA** faz uma chamada de teste com a configuração salva; **Salvar e reiniciar** grava o `config.json` e reinicia o mascote sozinho.
 - **Silenciar o mascote**: enquanto silenciado, mensagens que chamam o mascote são descartadas (aparecem como `descartado` no registro) e o overlay não muda.
 - **Mensagem de teste**: envia usuário e texto direto pelo mesmo caminho do chat real (gatilho, moderação, LLM), com plataforma `teste`. A resposta aparece **somente no overlay** e nunca é enviada ao Streamer.bot. Como o teste passa pelo gatilho, comece a mensagem com um dos gatilhos configurados, por exemplo `!mascote oi, tudo bem?`.
 - **Registro**: últimas 50 entradas (recebido, resposta, descartado, erro e voz), atualizado a cada 2 segundos. As entradas de voz mostram a transcrição e o resultado da ação, nunca a chave de API.
@@ -231,4 +260,4 @@ Substitua os arquivos mantendo **os mesmos nomes** e o formato `.png` com fundo 
 - O mascote só responde quando a mensagem começa com um gatilho de `bot.triggers` (padrão `!mascote` e `@mascote`; o `@` também funciona no meio da frase, como token inteiro).
 - Moderação configurável: tamanho máximo da mensagem, lista de bloqueio (ignora acentos e maiúsculas), cooldown por usuário e global, fila máxima e usuários ignorados. Moderadores e o broadcaster não entram em cooldown.
 - Respostas são encurtadas para caber no limite da plataforma (Twitch/Kick 500, YouTube 200).
-- Portas, gatilhos, modelo, limites, voz, aparência e nomes das ações ficam em `config.json` (ou no painel); a personalidade fica em `personalidade.md`. Veja `docs/decisions/0001-mvp-skeleton.md`, `docs/decisions/0002-onboarding.md`, `docs/decisions/0003-voz.md`, `docs/decisions/0004-visual.md`, `docs/decisions/0005-personalidade.md` e `docs/decisions/0006-comandos-de-voz.md`.
+- Portas, gatilhos, modelo, limites, voz, aparência e nomes das ações ficam em `config.json` (ou no painel); a personalidade fica em `personalidade.md`. Veja `docs/decisions/0001-mvp-skeleton.md`, `docs/decisions/0002-onboarding.md`, `docs/decisions/0003-voz.md`, `docs/decisions/0004-visual.md`, `docs/decisions/0005-personalidade.md`, `docs/decisions/0006-comandos-de-voz.md` e `docs/decisions/0007-pesquisa-web.md`.
