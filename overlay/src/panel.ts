@@ -1,6 +1,6 @@
 interface LogEntry {
   time: string;
-  kind: "in" | "out" | "drop" | "error";
+  kind: "in" | "out" | "drop" | "error" | "voice";
   platform: string;
   user: string;
   text: string;
@@ -48,6 +48,13 @@ interface ConfigData {
     enabled: boolean;
     preset: string;
   };
+  voice: {
+    enabled: boolean;
+    listenAction: string;
+    clipAction: string;
+    timeoutActions: { twitch: string; youtube: string; kick: string };
+    timeoutSeconds: number;
+  };
   appearance: PanelAppearance;
 }
 
@@ -88,6 +95,7 @@ const KIND_LABELS: Record<LogEntry["kind"], string> = {
   out: "resposta",
   drop: "descartado",
   error: "erro",
+  voice: "voz",
 };
 
 const SB_LABELS: Record<SbStatus, string> = {
@@ -166,6 +174,17 @@ const ttsEnabled = byId<HTMLInputElement>("tts-enabled");
 const ttsPreset = byId<HTMLSelectElement>("tts-preset");
 const ttsTestButton = byId<HTMLButtonElement>("test-tts");
 const ttsTestResult = byId<HTMLParagraphElement>("tts-test-result");
+const voiceEnabled = byId<HTMLInputElement>("voice-enabled");
+const voiceListenAction = byId<HTMLInputElement>("voice-listen-action");
+const voiceClipAction = byId<HTMLInputElement>("voice-clip-action");
+const voiceTimeoutTwitch = byId<HTMLInputElement>("voice-timeout-twitch");
+const voiceTimeoutYoutube = byId<HTMLInputElement>("voice-timeout-youtube");
+const voiceTimeoutKick = byId<HTMLInputElement>("voice-timeout-kick");
+const voiceTimeoutSeconds = byId<HTMLInputElement>("voice-timeout-seconds");
+const voiceListenButton = byId<HTMLButtonElement>("voice-listen");
+const voiceStatus = byId<HTMLParagraphElement>("voice-status");
+const voiceTranscript = byId<HTMLSpanElement>("voice-transcript");
+const voiceOutcome = byId<HTMLSpanElement>("voice-outcome");
 const serverPort = byId<HTMLInputElement>("server-port");
 const appBubbleStyle = byId<HTMLSelectElement>("app-bubble-style");
 const appBubbleSide = byId<HTMLSelectElement>("app-bubble-side");
@@ -298,6 +317,14 @@ function fillForm(data: ConfigResponse): void {
   ttsEnabled.checked = c.tts.enabled;
   ttsPreset.value = c.tts.preset;
 
+  voiceEnabled.checked = c.voice.enabled;
+  voiceListenAction.value = c.voice.listenAction;
+  voiceClipAction.value = c.voice.clipAction;
+  voiceTimeoutTwitch.value = c.voice.timeoutActions.twitch;
+  voiceTimeoutYoutube.value = c.voice.timeoutActions.youtube;
+  voiceTimeoutKick.value = c.voice.timeoutActions.kick;
+  voiceTimeoutSeconds.value = String(c.voice.timeoutSeconds);
+
   serverPort.value = String(c.server.port);
 
   appBubbleStyle.value = c.appearance.bubbleStyle;
@@ -375,6 +402,17 @@ function buildConfig(): ConfigData {
     tts: {
       enabled: ttsEnabled.checked,
       preset: ttsPreset.value,
+    },
+    voice: {
+      enabled: voiceEnabled.checked,
+      listenAction: voiceListenAction.value.trim(),
+      clipAction: voiceClipAction.value.trim(),
+      timeoutActions: {
+        twitch: voiceTimeoutTwitch.value.trim(),
+        youtube: voiceTimeoutYoutube.value.trim(),
+        kick: voiceTimeoutKick.value.trim(),
+      },
+      timeoutSeconds: num(voiceTimeoutSeconds),
     },
     appearance: {
       bubbleStyle: appBubbleStyle.value,
@@ -494,7 +532,14 @@ async function refresh(): Promise<void> {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const state = (await response.json()) as StateResponse;
     renderMute(Boolean(state.muted));
-    renderLog(state.log ?? []);
+    const entries = state.log ?? [];
+    renderLog(entries);
+    const lastVoice = [...entries].reverse().find((entry) => entry.kind === "voice");
+    if (lastVoice) {
+      const sep = lastVoice.text.indexOf(" => ");
+      voiceTranscript.textContent = sep >= 0 ? lastVoice.text.slice(0, sep) : lastVoice.text;
+      voiceOutcome.textContent = sep >= 0 ? lastVoice.text.slice(sep + 4) : "—";
+    }
     if (state.streamerbot) renderSbStatus(state.streamerbot);
     if (typeof state.configured === "boolean") {
       configuredFlag = state.configured;
@@ -713,6 +758,158 @@ personaForm.addEventListener("submit", async (event) => {
     savePersonaButton.disabled = false;
   }
 });
+
+interface VoiceRecognitionResultLike {
+  results: ArrayLike<ArrayLike<{ transcript: string }>>;
+}
+
+interface VoiceRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((event: VoiceRecognitionResultLike) => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  abort(): void;
+}
+
+type VoiceRecognitionCtor = new () => VoiceRecognitionLike;
+
+const PANEL_RECONNECT_MS = 2000;
+const speechWindow = window as unknown as {
+  SpeechRecognition?: VoiceRecognitionCtor;
+  webkitSpeechRecognition?: VoiceRecognitionCtor;
+};
+const VoiceRecognitionClass = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
+
+let voiceRecognition: VoiceRecognitionLike | null = null;
+let voiceListening = false;
+
+function reportListening(on: boolean): void {
+  void fetch("/api/voice/listening", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ on }),
+  }).catch(() => {});
+}
+
+function describeSpeechError(code: string | undefined): string {
+  if (code === "not-allowed" || code === "service-not-allowed") {
+    return "Permissão de microfone negada. Libere o microfone para este site no Chrome e tente de novo.";
+  }
+  if (code === "no-speech") return "Não ouvi nada. Tente falar de novo.";
+  if (code === "audio-capture") return "Microfone não encontrado.";
+  if (code === "network") return "Falha de rede no reconhecimento de voz.";
+  if (code === "aborted") return "Escuta cancelada.";
+  return `Não consegui ouvir${code ? ` (${code})` : ""}.`;
+}
+
+async function sendVoiceCommand(transcript: string): Promise<void> {
+  voiceTranscript.textContent = transcript;
+  voiceOutcome.textContent = "…";
+  try {
+    const response = await fetch("/api/voice", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: transcript }),
+    });
+    if (response.status === 409) {
+      setStatus(voiceStatus, "Já existe um comando de voz em andamento; aguarde.", "error");
+      return;
+    }
+    if (response.status === 404) {
+      setStatus(voiceStatus, "Comandos de voz desabilitados na configuração.", "error");
+      return;
+    }
+    if (response.status === 400) {
+      const data = (await response.json()) as { error?: string };
+      setStatus(voiceStatus, data.error ?? "Comando de voz inválido.", "error");
+      return;
+    }
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    setStatus(voiceStatus, "Comando enviado; o mascote responde em instantes.", "ok");
+  } catch {
+    setStatus(voiceStatus, "Não foi possível enviar o comando de voz.", "error");
+  }
+}
+
+function stopListeningState(recognition: VoiceRecognitionLike): void {
+  if (voiceRecognition !== recognition) return;
+  voiceRecognition = null;
+  voiceListening = false;
+  voiceListenButton.disabled = false;
+  reportListening(false);
+}
+
+function startListening(): void {
+  if (voiceListening) {
+    setStatus(voiceStatus, "Já estou ouvindo…");
+    return;
+  }
+  if (!VoiceRecognitionClass) {
+    setStatus(voiceStatus, "Reconhecimento de voz não suportado neste navegador; use o Chrome.", "error");
+    return;
+  }
+  const recognition = new VoiceRecognitionClass();
+  recognition.lang = "pt-BR";
+  recognition.interimResults = false;
+  recognition.continuous = false;
+  let gotResult = false;
+  let errorMessage = "";
+
+  recognition.onresult = (event) => {
+    const transcript = (event.results?.[0]?.[0]?.transcript ?? "").trim();
+    if (transcript === "") return;
+    gotResult = true;
+    setStatus(voiceStatus, `Ouvido: “${transcript}”`);
+    void sendVoiceCommand(transcript);
+  };
+  recognition.onerror = (event) => {
+    errorMessage = describeSpeechError(event.error);
+    setStatus(voiceStatus, errorMessage, "error");
+  };
+  recognition.onend = () => {
+    stopListeningState(recognition);
+    if (!gotResult && errorMessage === "") {
+      setStatus(voiceStatus, "Não ouvi nada. Tente falar de novo.", "error");
+    }
+  };
+
+  try {
+    recognition.start();
+  } catch {
+    stopListeningState(recognition);
+    setStatus(voiceStatus, "Não foi possível iniciar o microfone.", "error");
+    return;
+  }
+  voiceRecognition = recognition;
+  voiceListening = true;
+  voiceListenButton.disabled = true;
+  setStatus(voiceStatus, "Ouvindo…");
+  reportListening(true);
+}
+
+function connectPanelSocket(): void {
+  const ws = new WebSocket(`ws://${location.host}/ws?client=panel`);
+  ws.addEventListener("message", (event) => {
+    try {
+      const msg = JSON.parse(String(event.data)) as { type?: unknown };
+      if (msg.type === "listen") startListening();
+    } catch {
+      // ignore malformed frames
+    }
+  });
+  ws.addEventListener("close", () => {
+    setTimeout(connectPanelSocket, PANEL_RECONNECT_MS);
+  });
+  ws.addEventListener("error", () => {
+    ws.close();
+  });
+}
+
+voiceListenButton.addEventListener("click", () => startListening());
+connectPanelSocket();
 
 void refresh();
 void loadConfig();

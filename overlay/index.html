@@ -9,7 +9,10 @@
   <body class="overlay-body">
     <div id="stage" class="stage">
       <div id="balloon" class="balloon hidden" aria-live="polite"></div>
-      <img id="mascot" class="mascot" src="/sprites/idle-0.png" alt="Mascote" />
+      <div class="mascot-wrap">
+        <img id="mascot" class="mascot" src="/sprites/idle-0.png" alt="Mascote" />
+        <div id="mic-badge" class="mic-badge hidden" title="Ouvindo…" aria-label="Ouvindo" role="img">🎤</div>
+      </div>
     </div>
     <script type="module" src="/dist/overlay.js"></script>
   </body>

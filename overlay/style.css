@@ -60,6 +60,13 @@ body.overlay-body {
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
+.mascot-wrap {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+  flex: 0 0 auto;
+}
+
 .mascot {
   width: var(--mascot-w);
   height: var(--mascot-h);
@@ -68,6 +75,40 @@ body.overlay-body {
   user-select: none;
   transform-origin: 50% 100%;
   animation: breathe 3s ease-in-out infinite;
+}
+
+.mic-badge {
+  position: absolute;
+  top: 3%;
+  right: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #4f7cff;
+  color: #ffffff;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  line-height: 1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  transform-origin: 50% 50%;
+  animation: mic-pulse 1.2s ease-in-out infinite;
+  display: inline-flex;
+  pointer-events: none;
+}
+
+.mic-badge.hidden {
+  display: none;
+}
+
+@keyframes mic-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.14);
+  }
 }
 
 .mascot.bounce {

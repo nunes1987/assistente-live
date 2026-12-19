@@ -21,6 +21,7 @@ type ServerMessage =
   | { type: "thinking" }
   | { type: "say"; text: string; expression: Expression; audio?: string }
   | { type: "idle" }
+  | { type: "listening"; on: boolean }
   | { type: "appearance"; appearance: unknown };
 
 interface SayMessage {
@@ -75,6 +76,7 @@ const IDLE_SPRITES = ["idle-0", "idle-1", "idle-2", "blink-1", "blink-2", "blink
 const mascot = document.getElementById("mascot") as HTMLImageElement | null;
 const balloon = document.getElementById("balloon") as HTMLDivElement | null;
 const stage = document.getElementById("stage") as HTMLDivElement | null;
+const micBadge = document.getElementById("mic-badge") as HTMLDivElement | null;
 
 if (!mascot || !balloon || !stage) {
   throw new Error("Elementos do overlay não encontrados");
@@ -499,6 +501,8 @@ function handleMessage(raw: unknown): void {
     handleSay({ text: msg.text, expression: expr, audio });
   } else if (msg.type === "idle") {
     handleIdle();
+  } else if (msg.type === "listening") {
+    micBadge?.classList.toggle("hidden", (msg as { on?: unknown }).on !== true);
   } else if (msg.type === "appearance") {
     applyAppearance(msg.appearance);
   }

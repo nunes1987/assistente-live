@@ -77,6 +77,18 @@
       </section>
 
       <section class="card">
+        <h2>Comando de voz</h2>
+        <p class="hint">
+          O comando é ouvido uma vez pelo microfone do navegador (use o Chrome e mantenha esta aba aberta; minimizada
+          também funciona). O atalho do Streamer.bot dispara a mesma escuta.
+        </p>
+        <button type="button" id="voice-listen" class="secondary">Ouvir agora</button>
+        <p id="voice-status" class="status" role="status"></p>
+        <p class="hint">Última transcrição: <span id="voice-transcript">—</span></p>
+        <p class="hint">O que o mascote fez: <span id="voice-outcome">—</span></p>
+      </section>
+
+      <section class="card">
         <h2>Personalidade</h2>
         <p class="hint">
           A voz do mascote vem do arquivo <code>personalidade.md</code>. As regras de segurança ficam fixas no código e
@@ -212,6 +224,45 @@
             </label>
             <button type="button" id="test-tts" class="secondary">Ouvir amostra</button>
             <p id="tts-test-result" class="status" role="status"></p>
+          </fieldset>
+
+          <fieldset>
+            <legend>Comandos de voz</legend>
+            <label class="toggle" for="voice-enabled">
+              <input id="voice-enabled" type="checkbox" />
+              <span>Aceitar comandos de voz</span>
+            </label>
+            <div class="field-row">
+              <label class="field" for="voice-listen-action">
+                <span>Ação para ouvir (Streamer.bot)</span>
+                <input id="voice-listen-action" type="text" />
+              </label>
+              <label class="field" for="voice-clip-action">
+                <span>Ação para criar clipe</span>
+                <input id="voice-clip-action" type="text" />
+              </label>
+              <label class="field" for="voice-timeout-seconds">
+                <span>Timeout padrão (segundos)</span>
+                <input id="voice-timeout-seconds" type="number" min="1" max="1209600" step="1" />
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field" for="voice-timeout-twitch">
+                <span>Timeout Twitch</span>
+                <input id="voice-timeout-twitch" type="text" />
+              </label>
+              <label class="field" for="voice-timeout-youtube">
+                <span>Timeout YouTube</span>
+                <input id="voice-timeout-youtube" type="text" />
+              </label>
+              <label class="field" for="voice-timeout-kick">
+                <span>Timeout Kick</span>
+                <input id="voice-timeout-kick" type="text" />
+              </label>
+            </div>
+            <p class="hint">
+              O timeout nunca é zero (zero seria banimento permanente); durações inválidas usam o padrão acima.
+            </p>
           </fieldset>
 
           <fieldset>
