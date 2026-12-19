@@ -5,3 +5,4 @@ config.json
 personalidade.md
 .env
 *.log
+anotacoes/
