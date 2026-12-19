@@ -22,7 +22,9 @@ function normalizeNested(platform: Platform, message: Rec): ChatMessage | null {
   const user = nonEmptyString(message.displayName) ?? nonEmptyString(message.username) ?? nonEmptyString(message.userName);
   const text = nonEmptyString(message.message);
   if (!userId || !user || !text) return null;
-  return { platform, userId, user, text, ...roleFlags(message.role) };
+  const login = platform === "twitch" ? nonEmptyString(message.username) : null;
+  const base = { platform, userId, user, text, ...roleFlags(message.role) };
+  return login ? { ...base, login } : base;
 }
 
 function normalizeTwitch(data: Rec): ChatMessage | null {

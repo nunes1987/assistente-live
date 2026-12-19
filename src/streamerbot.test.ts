@@ -39,10 +39,21 @@ test("normalize Twitch.ChatMessage payload", () => {
     platform: "twitch",
     userId: "1001",
     user: "Viewer",
+    login: "viewer",
     text: "!mascote oi",
     isMod: false,
     isBroadcaster: false,
   });
+});
+
+test("normalize Twitch carries the login from message.username and omits it when absent", () => {
+  const withLogin = normalize("Twitch", twitchPayload);
+  assert.equal(withLogin?.login, "viewer");
+  const withoutLogin = normalize("Twitch", { message: { ...twitchPayload.message, username: "" } });
+  assert.equal(withoutLogin?.login, undefined);
+  assert.equal("login" in (withoutLogin ?? {}), false);
+  const yt = normalize("YouTube", youtubePayload);
+  assert.equal("login" in (yt ?? {}), false);
 });
 
 test("normalize Twitch moderator and broadcaster roles", () => {

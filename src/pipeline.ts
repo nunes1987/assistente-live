@@ -3,6 +3,7 @@ import type { Config } from "./config.ts";
 import type { Expression, Llm } from "./llm.ts";
 import type { Moderation } from "./moderation.ts";
 import { extractPrompt } from "./trigger.ts";
+import type { ChatterDirectory } from "./chatters.ts";
 
 export type Platform = "twitch" | "youtube" | "kick" | "teste";
 
@@ -13,6 +14,7 @@ export interface ChatMessage {
   text: string;
   isMod: boolean;
   isBroadcaster: boolean;
+  login?: string;
 }
 
 export type LogKind = "in" | "out" | "drop" | "error";
@@ -40,6 +42,7 @@ export interface PipelineDeps {
   tts?: { synthesize(text: string, preset: string): Promise<Buffer> };
   audioStore?: { put(buf: Buffer): string };
   now?: () => number;
+  chatters?: ChatterDirectory;
 }
 
 export interface Pipeline {
@@ -153,6 +156,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
   }
 
   function handle(msg: ChatMessage): void {
+    deps.chatters?.record(msg);
     if (ignoreUsers.has(msg.user.trim().toLowerCase())) return;
     const prompt = extractPrompt(msg.text, config.bot.triggers);
     if (prompt === null) return;
