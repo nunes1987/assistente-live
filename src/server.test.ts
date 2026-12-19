@@ -165,8 +165,11 @@ function settle(ms = 30): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function openSocket(url: string): Promise<{ ws: WebSocket; received: any[] }> {
-  const ws = new WebSocket(url);
+async function openSocket(
+  url: string,
+  headers?: Record<string, string>,
+): Promise<{ ws: WebSocket; received: any[] }> {
+  const ws = new WebSocket(url, headers ? { headers } : undefined);
   const received: any[] = [];
   ws.on("message", (data) => received.push(JSON.parse(String(data))));
   await new Promise<void>((resolve, reject) => {
@@ -431,6 +434,47 @@ test("WS upgrade with wrong Host is refused with 403", async () => {
     assert.equal(status, 403);
   } finally {
     ws.terminate();
+    await cleanup();
+  }
+});
+
+test("WS upgrade rejects cross-origin requests, accepts local origins and requests without Origin", async () => {
+  const { server, port, cleanup } = await setup();
+  let panel: Awaited<ReturnType<typeof openSocket>> | null = null;
+  let local: Awaited<ReturnType<typeof openSocket>> | null = null;
+  let localhost: Awaited<ReturnType<typeof openSocket>> | null = null;
+  try {
+    for (const path of ["/ws", "/ws?client=panel"]) {
+      const evil = new WebSocket(`ws://127.0.0.1:${port}${path}`, {
+        headers: { Origin: "https://evil.example" },
+      });
+      try {
+        const status = await new Promise<number>((resolve, reject) => {
+          evil.once("unexpected-response", (_req, res) => resolve(res.statusCode ?? 0));
+          evil.once("open", () => reject(new Error("should not open")));
+          evil.once("error", () => {});
+        });
+        assert.equal(status, 403, `path ${path}`);
+      } finally {
+        evil.terminate();
+      }
+    }
+
+    panel = await openSocket(`ws://127.0.0.1:${port}/ws?client=panel`);
+    assert.equal(server.listen(), true);
+    await settle(40);
+    assert.deepEqual(panel.received, [{ type: "listen" }]);
+
+    local = await openSocket(`ws://127.0.0.1:${port}/ws`, { Origin: `http://127.0.0.1:${port}` });
+    localhost = await openSocket(`ws://127.0.0.1:${port}/ws`, { Origin: `http://localhost:${port}` });
+    server.broadcast({ type: "idle" });
+    await settle(40);
+    assert.deepEqual(local.received, [{ type: "idle" }]);
+    assert.deepEqual(localhost.received, [{ type: "idle" }]);
+  } finally {
+    panel?.ws.close();
+    local?.ws.close();
+    localhost?.ws.close();
     await cleanup();
   }
 });

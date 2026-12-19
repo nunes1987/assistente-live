@@ -173,6 +173,13 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
     return host === `127.0.0.1:${actualPort}` || host === `localhost:${actualPort}`;
   }
 
+  function originAllowed(req: IncomingMessage): boolean {
+    const origin = req.headers.origin;
+    if (origin === undefined) return true;
+    const value = origin.toLowerCase();
+    return value === `http://127.0.0.1:${actualPort}` || value === `http://localhost:${actualPort}`;
+  }
+
   async function serveStatic(res: ServerResponse, pathname: string): Promise<void> {
     let relative: string;
     try {
@@ -459,7 +466,7 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
   });
 
   httpServer.on("upgrade", (req, socket, head) => {
-    if (!hostAllowed(req)) {
+    if (!hostAllowed(req) || !originAllowed(req)) {
       socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
       socket.destroy();
       return;
