@@ -210,7 +210,7 @@ test("GET /api/state devolve a forma exata { muted, log }", async () => {
   }
 });
 
-test("GET /overlay, /panel, /style.css e os 12 sprites são servidos", async () => {
+test("GET /overlay, /panel, /style.css e os 18 sprites PNG são servidos", async () => {
   const h = await startHarness();
   try {
     const overlay = await fetch(`${h.base}/overlay`);
@@ -231,18 +231,23 @@ test("GET /overlay, /panel, /style.css e os 12 sprites são servidos", async () 
     const styleFile = await readFile(new URL("../overlay/style.css", import.meta.url), "utf8");
     assert.equal(await style.text(), styleFile);
 
-    const expressions = ["neutro", "feliz", "bravo", "pensando"];
-    for (const expression of expressions) {
-      for (const frame of [0, 1, 2]) {
-        const response = await fetch(`${h.base}/sprites/${expression}-${frame}.svg`);
-        assert.equal(response.status, 200, `/sprites/${expression}-${frame}.svg`);
-        assert.match(response.headers.get("content-type") ?? "", /image\/svg\+xml/);
-        const body = await response.text();
-        assert.ok(body.includes("<svg"), "sprite deve conter SVG");
-      }
+    const sprites = [
+      "neutro-0", "neutro-1", "neutro-2",
+      "feliz-0", "feliz-1", "feliz-2",
+      "bravo-0", "bravo-1", "bravo-2",
+      "pensando-0", "pensando-1", "pensando-2",
+      "idle-0", "idle-1", "idle-2",
+      "blink-1", "blink-2", "blink-3",
+    ];
+    for (const sprite of sprites) {
+      const response = await fetch(`${h.base}/sprites/${sprite}.png`);
+      assert.equal(response.status, 200, `/sprites/${sprite}.png`);
+      assert.match(response.headers.get("content-type") ?? "", /image\/png/);
+      const body = Buffer.from(await response.arrayBuffer());
+      assert.deepEqual([...body.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47], "sprite deve ser PNG");
     }
 
-    const missing = await fetch(`${h.base}/sprites/neutro-3.svg`);
+    const missing = await fetch(`${h.base}/sprites/neutro-3.png`);
     assert.equal(missing.status, 404);
   } finally {
     await h.close();
