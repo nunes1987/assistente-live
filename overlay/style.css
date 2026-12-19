@@ -1,5 +1,5 @@
 /* Overlay (fundo transparente para o OBS) */
-html,
+html.overlay-html,
 body.overlay-body {
   background: transparent;
   margin: 0;
