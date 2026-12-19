@@ -5,6 +5,8 @@ where node >nul 2>nul || goto :nonode
 node -e "const [a,b]=process.versions.node.split('.').map(Number);process.exit(a>22||(a===22&&b>=18)?0:1)" || goto :oldnode
 if not exist "node_modules\" (echo Instalando dependencias, aguarde... & call npm.cmd install || goto :fail)
 call npm.cmd run build:overlay || goto :fail
+rem shortcut: temporary voice test page, fixed port 3737; remove when voice commands move into the panel
+start "" /min cmd /c "timeout /t 6 /nobreak >nul & explorer http://127.0.0.1:3737/teste-voz.html"
 node src\index.ts --open
 goto :end
 :nonode
