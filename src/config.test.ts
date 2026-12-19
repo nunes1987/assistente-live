@@ -344,7 +344,104 @@ test("voice section defaults when the file lacks it", () => {
         kick: "Mascote: Timeout Kick",
       },
       timeoutSeconds: 600,
+      sceneAction: "Mascote: Trocar Cena",
+      scenes: [],
+      sourceAction: "Mascote: Mutar Fonte",
+      sources: [],
+      replayAction: "Mascote: Salvar Replay",
     });
+  });
+});
+
+test("old config without the new voice fields and alerts loads and saves with defaults", () => {
+  withTempDir((_dir, path) => {
+    writeFileSync(path, JSON.stringify({ server: { port: 4009 } }), "utf8");
+    const cfg = loadConfig(path);
+    assert.equal(cfg.voice.sceneAction, "Mascote: Trocar Cena");
+    assert.equal(cfg.voice.sourceAction, "Mascote: Mutar Fonte");
+    assert.equal(cfg.voice.replayAction, "Mascote: Salvar Replay");
+    assert.deepEqual(cfg.voice.scenes, []);
+    assert.deepEqual(cfg.voice.sources, []);
+    assert.deepEqual(cfg.alerts, { enabled: true, follows: true, minBits: 100 });
+    const saved = saveConfig(path, { server: { port: 4011 } }, false);
+    assert.deepEqual(saved.alerts, { enabled: true, follows: true, minBits: 100 });
+    assert.deepEqual(saved.voice.scenes, []);
+    const onDisk = JSON.parse(readFileSync(path, "utf8"));
+    assert.equal(onDisk.voice.replayAction, "Mascote: Salvar Replay");
+    assert.deepEqual(onDisk.alerts, { enabled: true, follows: true, minBits: 100 });
+  });
+});
+
+test("voice scene/source lists trim items, drop empties and reject long items or too many items naming the field", () => {
+  const cfg = parseConfig({ voice: { scenes: ["  Just Chatting  ", "", "   ", "Gameplay"], sources: ["Mic"] } });
+  assert.deepEqual(cfg.voice.scenes, ["Just Chatting", "Gameplay"]);
+  assert.deepEqual(cfg.voice.sources, ["Mic"]);
+  assert.deepEqual(parseConfig({ voice: { scenes: ["a".repeat(100)] } }).voice.scenes, ["a".repeat(100)]);
+  assert.equal(parseConfig({ voice: { scenes: Array.from({ length: 30 }, (_, i) => `cena ${i}`) } }).voice.scenes.length, 30);
+  for (const field of ["scenes", "sources"]) {
+    withTempConfig(JSON.stringify({ voice: { [field]: ["a".repeat(101)] } }), (path) => {
+      assert.throws(
+        () => loadConfig(path),
+        (err: unknown) => err instanceof Error && err.message.includes(`voice.${field}`),
+      );
+    });
+    withTempConfig(JSON.stringify({ voice: { [field]: Array.from({ length: 31 }, (_, i) => `item ${i}`) } }), (path) => {
+      assert.throws(
+        () => loadConfig(path),
+        (err: unknown) => err instanceof Error && err.message.includes(`voice.${field}`),
+      );
+    });
+    withTempConfig(JSON.stringify({ voice: { [field]: "Mic" } }), (path) => {
+      assert.throws(
+        () => loadConfig(path),
+        (err: unknown) => err instanceof Error && err.message.includes(`voice.${field}`),
+      );
+    });
+  }
+});
+
+test("voice scene/source/replay action names must be non-empty and rejected naming voice.<field>", () => {
+  for (const field of ["sceneAction", "sourceAction", "replayAction"]) {
+    for (const bad of ["", "   ", 5, null]) {
+      withTempConfig(JSON.stringify({ voice: { [field]: bad } }), (path) => {
+        assert.throws(
+          () => loadConfig(path),
+          (err: unknown) => err instanceof Error && err.message.includes(`voice.${field}`),
+        );
+      });
+    }
+  }
+});
+
+test("alerts section defaults, validates fields and drops unknown fields on save", () => {
+  assert.deepEqual(parseConfig({}).alerts, { enabled: true, follows: true, minBits: 100 });
+  assert.equal(parseConfig({ alerts: { minBits: 1 } }).alerts.minBits, 1);
+  assert.equal(parseConfig({ alerts: { minBits: 1000000 } }).alerts.minBits, 1000000);
+  assert.equal(parseConfig({ alerts: { enabled: false, follows: false } }).alerts.follows, false);
+  for (const bad of [0, -1, 1000001, 1.5, "100", null]) {
+    withTempConfig(JSON.stringify({ alerts: { minBits: bad } }), (path) => {
+      assert.throws(
+        () => loadConfig(path),
+        (err: unknown) => err instanceof Error && err.message.includes("alerts.minBits"),
+      );
+    });
+  }
+  for (const field of ["enabled", "follows"]) {
+    for (const bad of ["sim", 1, null]) {
+      withTempConfig(JSON.stringify({ alerts: { [field]: bad } }), (path) => {
+        assert.throws(
+          () => loadConfig(path),
+          (err: unknown) => err instanceof Error && err.message.includes(`alerts.${field}`),
+        );
+      });
+    }
+  }
+  withTempDir((_dir, path) => {
+    const saved = saveConfig(path, { alerts: { enabled: false, minBits: 250, extra: "x" } }, false);
+    assert.deepEqual(saved.alerts, { enabled: false, follows: true, minBits: 250 });
+    const onDisk = JSON.parse(readFileSync(path, "utf8"));
+    assert.deepEqual(onDisk.alerts, { enabled: false, follows: true, minBits: 250 });
+    assert.equal("extra" in onDisk.alerts, false);
   });
 });
 

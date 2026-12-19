@@ -1047,6 +1047,11 @@ test("config voice: padrões completos", () => {
       kick: "Mascote: Timeout Kick",
     },
     timeoutSeconds: 600,
+    sceneAction: "Mascote: Trocar Cena",
+    scenes: [],
+    sourceAction: "Mascote: Mutar Fonte",
+    sources: [],
+    replayAction: "Mascote: Salvar Replay",
   });
   assert.deepEqual(cfg.voice, DEFAULT_CONFIG.voice);
 });

@@ -56,10 +56,20 @@
       "youtube": "Mascote: Timeout YouTube",
       "kick": "Mascote: Timeout Kick"
     },
-    "timeoutSeconds": 600
+    "timeoutSeconds": 600,
+    "sceneAction": "Mascote: Trocar Cena",
+    "scenes": [],
+    "sourceAction": "Mascote: Mutar Fonte",
+    "sources": [],
+    "replayAction": "Mascote: Salvar Replay"
   },
   "search": {
     "enabled": true,
     "cooldownSeconds": 30
+  },
+  "alerts": {
+    "enabled": true,
+    "follows": true,
+    "minBits": 100
   }
 }

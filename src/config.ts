@@ -31,11 +31,22 @@ export interface Voice {
   clipAction: string;
   timeoutActions: ReplyActions;
   timeoutSeconds: number;
+  sceneAction: string;
+  scenes: string[];
+  sourceAction: string;
+  sources: string[];
+  replayAction: string;
 }
 
 export interface Search {
   enabled: boolean;
   cooldownSeconds: number;
+}
+
+export interface Alerts {
+  enabled: boolean;
+  follows: boolean;
+  minBits: number;
 }
 
 export interface Config {
@@ -74,6 +85,7 @@ export interface Config {
   appearance: Appearance;
   voice: Voice;
   search: Search;
+  alerts: Alerts;
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -135,10 +147,20 @@ export const DEFAULT_CONFIG: Config = {
       kick: "Mascote: Timeout Kick",
     },
     timeoutSeconds: 600,
+    sceneAction: "Mascote: Trocar Cena",
+    scenes: [],
+    sourceAction: "Mascote: Mutar Fonte",
+    sources: [],
+    replayAction: "Mascote: Salvar Replay",
   },
   search: {
     enabled: true,
     cooldownSeconds: 30,
+  },
+  alerts: {
+    enabled: true,
+    follows: true,
+    minBits: 100,
   },
 };
 
@@ -220,6 +242,25 @@ function requireStringArray(value: unknown, field: string): string[] {
   return value as string[];
 }
 
+const MAX_VOICE_LIST_ITEMS = 30;
+const MAX_VOICE_LIST_ITEM_CHARS = 100;
+
+function requireNameList(value: unknown, field: string): string[] {
+  const items = requireStringArray(value, field);
+  if (items.length > MAX_VOICE_LIST_ITEMS) {
+    fail(`${field} deve ter no máximo ${MAX_VOICE_LIST_ITEMS} itens`);
+  }
+  if (items.some((item) => item.length > MAX_VOICE_LIST_ITEM_CHARS)) {
+    fail(`${field} deve ter itens de no máximo ${MAX_VOICE_LIST_ITEM_CHARS} caracteres`);
+  }
+  return items;
+}
+
+function trimNameList(value: unknown): unknown {
+  if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) return value;
+  return (value as string[]).map((item) => item.trim()).filter((item) => item !== "");
+}
+
 function validate(raw: Config): void {
   requireInt(raw.server.port, "server.port", 1, 65535);
 
@@ -294,11 +335,24 @@ function validate(raw: Config): void {
   requireString(raw.voice.timeoutActions.youtube, "voice.timeoutActions.youtube");
   requireString(raw.voice.timeoutActions.kick, "voice.timeoutActions.kick");
   requireInt(raw.voice.timeoutSeconds, "voice.timeoutSeconds", 1, 1209600);
+  requireString(raw.voice.sceneAction, "voice.sceneAction");
+  requireNameList(raw.voice.scenes, "voice.scenes");
+  requireString(raw.voice.sourceAction, "voice.sourceAction");
+  requireNameList(raw.voice.sources, "voice.sources");
+  requireString(raw.voice.replayAction, "voice.replayAction");
 
   if (typeof raw.search.enabled !== "boolean") {
     fail("search.enabled deve ser true ou false");
   }
   requireInt(raw.search.cooldownSeconds, "search.cooldownSeconds", 5, 600);
+
+  if (typeof raw.alerts.enabled !== "boolean") {
+    fail("alerts.enabled deve ser true ou false");
+  }
+  if (typeof raw.alerts.follows !== "boolean") {
+    fail("alerts.follows deve ser true ou false");
+  }
+  requireInt(raw.alerts.minBits, "alerts.minBits", 1, 1000000);
 }
 
 function mergeRaw(raw: Record<string, unknown>): Config {
@@ -312,9 +366,18 @@ function mergeRaw(raw: Record<string, unknown>): Config {
     appearance: mergeSection(DEFAULT_CONFIG.appearance, raw.appearance, "appearance"),
     voice: mergeSection(DEFAULT_CONFIG.voice, raw.voice, "voice"),
     search: mergeSection(DEFAULT_CONFIG.search, raw.search, "search"),
+    alerts: mergeSection(DEFAULT_CONFIG.alerts, raw.alerts, "alerts"),
   };
   // Only the known search fields are kept; the Tavily key lives in the environment.
   merged.search = { enabled: merged.search.enabled, cooldownSeconds: merged.search.cooldownSeconds };
+  // Only the known alerts fields are kept.
+  merged.alerts = {
+    enabled: merged.alerts.enabled,
+    follows: merged.alerts.follows,
+    minBits: merged.alerts.minBits,
+  };
+  merged.voice.scenes = trimNameList(merged.voice.scenes) as string[];
+  merged.voice.sources = trimNameList(merged.voice.sources) as string[];
   if (isObject(raw.voice) && raw.voice.timeoutActions !== undefined) {
     merged.voice.timeoutActions = mergeSection(
       DEFAULT_CONFIG.voice.timeoutActions,
