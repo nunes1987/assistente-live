@@ -159,7 +159,7 @@ test("chat com gatilho nunca envia tools ao LLM nem dispara ações de ferrament
   assert.deepEqual(toolLike, []);
   assert.equal(actions[0].name, "Mascote: Responder Twitch");
   assert.equal(actions[1].name, "Mascote: Responder Twitch");
-  assert.equal(tools.definitions.length, 3);
+  assert.equal(tools.definitions.length, 4);
   assert.equal(spoken.filter((m) => m.type === "say").length, 2);
 });
 
@@ -552,8 +552,8 @@ test("voz: reação falada antes da ferramenta, prompt com persona + regras, seg
   assert.deepEqual(spoken.map((s) => s.text), ["Já vou!", "Clipe criado!"]);
   assert.equal(llm.calls.length, 2);
   const firstTools = llm.calls[0].tools;
-  assert.equal(firstTools?.length, 3);
-  assert.deepEqual(firstTools?.map((d) => d.function.name), ["criar_clipe", "dar_timeout", "anotar_momento"]);
+  assert.equal(firstTools?.length, 4);
+  assert.deepEqual(firstTools?.map((d) => d.function.name), ["criar_clipe", "dar_timeout", "anotar_momento", "salvar_replay"]);
   const system = llm.calls[0].messages[0] as { role: string; content: string };
   assert.equal(system.role, "system");
   assert.equal(system.content.startsWith("Você é o Mascote.\n\n"), true);
@@ -702,7 +702,7 @@ test("voz: pergunta simples fala uma resposta, sem ferramenta e sem segunda cham
   await run;
   assert.deepEqual(h.spoken, [{ text: "Tudo certo por aqui!", expression: "pensando" }]);
   assert.equal(h.llm.calls.length, 1);
-  assert.equal(h.llm.calls[0].tools?.length, 3);
+  assert.equal(h.llm.calls[0].tools?.length, 4);
   assert.equal(h.tools.calls.length, 0);
   assert.equal(h.recorded.length, 1);
 });

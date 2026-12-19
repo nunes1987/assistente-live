@@ -77,6 +77,23 @@ export function fallbackResultLine(toolName: string, result: Record<string, unkn
       ? "[feliz] Modo AFK ligado! Agora eu cuido do chat."
       : "[feliz] Bem-vindo de volta!";
   }
+  if (toolName === "trocar_cena") {
+    if (ok) return `[feliz] Cena trocada para ${asString(result.cena)}!`;
+    if (asString(result.motivo) === "cena_desconhecida") return "[pensando] Não conheço essa cena.";
+    return "[neutro] Não consegui trocar a cena agora.";
+  }
+  if (toolName === "mutar_fonte") {
+    if (ok) {
+      return result.mutar === true
+        ? `[feliz] ${asString(result.fonte)} mutado!`
+        : `[feliz] ${asString(result.fonte)} desmutado!`;
+    }
+    if (asString(result.motivo) === "fonte_desconhecida") return "[pensando] Não conheço essa fonte.";
+    return "[neutro] Não consegui mudar essa fonte agora.";
+  }
+  if (toolName === "salvar_replay") {
+    return ok ? "[feliz] Replay salvo!" : "[neutro] Não consegui salvar o replay agora.";
+  }
   return FALLBACK_RESULT_GENERIC;
 }
 

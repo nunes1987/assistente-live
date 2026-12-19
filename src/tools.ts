@@ -5,6 +5,7 @@ import type { ChatterDirectory } from "./chatters.ts";
 import type { LiveStartStore } from "./live-start.ts";
 import { formatUptime } from "./live-start.ts";
 import type { ToolDefinition } from "./llm.ts";
+import { normalizeForMatch } from "./moderation.ts";
 import { SEARCH_TOOL } from "./search.ts";
 import type { SearchAccess } from "./search.ts";
 
@@ -78,12 +79,59 @@ export const AFK_TOOL: ToolDefinition = {
   },
 };
 
+export const REPLAY_TOOL: ToolDefinition = {
+  type: "function",
+  function: {
+    name: "salvar_replay",
+    description: "Salva o replay buffer do OBS. Use só quando o streamer pedir claramente para salvar o replay.",
+    parameters: { type: "object", properties: {} },
+  },
+};
+
+function sceneTool(scenes: string[]): ToolDefinition {
+  return {
+    type: "function",
+    function: {
+      name: "trocar_cena",
+      description: "Troca a cena do OBS. Use só quando o streamer pedir claramente para trocar de cena.",
+      parameters: {
+        type: "object",
+        properties: {
+          cena: { type: "string", enum: [...scenes], description: "Nome da cena configurada." },
+        },
+        required: ["cena"],
+      },
+    },
+  };
+}
+
+function sourceTool(sources: string[]): ToolDefinition {
+  return {
+    type: "function",
+    function: {
+      name: "mutar_fonte",
+      description: "Muta ou desmuta uma fonte do OBS. Use só quando o streamer pedir claramente para mutar ou desmutar uma fonte.",
+      parameters: {
+        type: "object",
+        properties: {
+          fonte: { type: "string", enum: [...sources], description: "Nome da fonte configurada." },
+          mutar: { type: "boolean", description: "true para mutar, false para desmutar." },
+        },
+        required: ["fonte", "mutar"],
+      },
+    },
+  };
+}
+
 export const FALLBACK_REACTIONS: Record<string, string> = {
   criar_clipe: "[feliz] Já tô clipando!",
   dar_timeout: "[bravo] Deixa comigo!",
   anotar_momento: "[feliz] Anotando!",
   pesquisar_web: "[pensando] Deixa eu ver...",
   modo_afk: "[feliz] Beleza!",
+  trocar_cena: "[feliz] Trocando!",
+  mutar_fonte: "[neutro] Deixa comigo!",
+  salvar_replay: "[feliz] Salvando o replay!",
 };
 
 const MAX_CLIP_TITLE = 100;
@@ -248,6 +296,54 @@ export function createTools(deps: ToolDeps) {
     return { ok: true, ligado: args.ligado };
   }
 
+  function matchOption(options: string[], value: unknown): string | null {
+    if (typeof value !== "string") return null;
+    const wanted = normalizeForMatch(value).trim();
+    if (wanted === "") return null;
+    return options.find((option) => normalizeForMatch(option).trim() === wanted) ?? null;
+  }
+
+  async function trocarCena(args: Record<string, unknown>): Promise<ToolResult> {
+    if (deps.voice.scenes.length === 0) return { ok: false, motivo: "ferramenta_desconhecida" };
+    const scene = matchOption(deps.voice.scenes, args.cena);
+    if (scene === null) {
+      return { ok: false, motivo: "cena_desconhecida", opcoes: [...deps.voice.scenes] };
+    }
+    try {
+      await deps.doAction(deps.voice.sceneAction, { scene });
+    } catch (err) {
+      log(`Falha ao trocar a cena: ${err instanceof Error ? err.message : String(err)}`);
+      return { ok: false, motivo: "falha" };
+    }
+    return { ok: true, cena: scene };
+  }
+
+  async function mutarFonte(args: Record<string, unknown>): Promise<ToolResult> {
+    if (deps.voice.sources.length === 0) return { ok: false, motivo: "ferramenta_desconhecida" };
+    if (typeof args.mutar !== "boolean") return { ok: false, motivo: "argumento_invalido" };
+    const source = matchOption(deps.voice.sources, args.fonte);
+    if (source === null) {
+      return { ok: false, motivo: "fonte_desconhecida", opcoes: [...deps.voice.sources] };
+    }
+    try {
+      await deps.doAction(deps.voice.sourceAction, { source, mute: args.mutar });
+    } catch (err) {
+      log(`Falha ao mudar a fonte: ${err instanceof Error ? err.message : String(err)}`);
+      return { ok: false, motivo: "falha" };
+    }
+    return { ok: true, fonte: source, mutar: args.mutar };
+  }
+
+  async function salvarReplay(): Promise<ToolResult> {
+    try {
+      await deps.doAction(deps.voice.replayAction, {});
+    } catch (err) {
+      log(`Falha ao salvar o replay: ${err instanceof Error ? err.message : String(err)}`);
+      return { ok: false, motivo: "falha" };
+    }
+    return { ok: true };
+  }
+
   async function execute(name: string, args: Record<string, unknown>): Promise<ToolResult> {
     const safeArgs = asRecord(args) ?? {};
     switch (name) {
@@ -261,6 +357,12 @@ export function createTools(deps: ToolDeps) {
         return pesquisarWeb(safeArgs);
       case "modo_afk":
         return modoAfk(safeArgs);
+      case "trocar_cena":
+        return trocarCena(safeArgs);
+      case "mutar_fonte":
+        return mutarFonte(safeArgs);
+      case "salvar_replay":
+        return salvarReplay();
       default:
         return { ok: false, motivo: "ferramenta_desconhecida" };
     }
@@ -269,6 +371,9 @@ export function createTools(deps: ToolDeps) {
   let definitions = TOOL_DEFINITIONS;
   if (deps.search) definitions = [...definitions, SEARCH_TOOL];
   if (deps.setAfk) definitions = [...definitions, AFK_TOOL];
+  if (deps.voice.scenes.length > 0) definitions = [...definitions, sceneTool(deps.voice.scenes)];
+  if (deps.voice.sources.length > 0) definitions = [...definitions, sourceTool(deps.voice.sources)];
+  definitions = [...definitions, REPLAY_TOOL];
   return { definitions, execute };
 }
 

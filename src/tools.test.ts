@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DEFAULT_CONFIG } from "./config.ts";
 import { createChatters } from "./chatters.ts";
 import { createLiveStart, formatUptime } from "./live-start.ts";
-import { createNoteAppender, createTools, TOOL_DEFINITIONS } from "./tools.ts";
+import { createNoteAppender, createTools, FALLBACK_REACTIONS, TOOL_DEFINITIONS } from "./tools.ts";
 import { SEARCH_TOOL } from "./search.ts";
 import type { SearchAccess } from "./search.ts";
 import type { ChatMessage } from "./pipeline.ts";
@@ -321,7 +321,7 @@ test("modo_afk is listed with setAfk and only accepts boolean ligado", async () 
   const ctx = makeTools({ setAfk: (on) => calls.push(on) });
   assert.deepEqual(
     ctx.tools.definitions.map((tool) => tool.function.name),
-    ["criar_clipe", "dar_timeout", "anotar_momento", "modo_afk"],
+    ["criar_clipe", "dar_timeout", "anotar_momento", "modo_afk", "salvar_replay"],
   );
   const def = ctx.tools.definitions[3];
   assert.equal(def.type, "function");
@@ -345,16 +345,15 @@ test("with search and setAfk the tool list appends pesquisar_web then modo_afk",
   const ctx = makeTools({ search, setAfk: () => {} });
   assert.deepEqual(
     ctx.tools.definitions.map((tool) => tool.function.name),
-    ["criar_clipe", "dar_timeout", "anotar_momento", "pesquisar_web", "modo_afk"],
+    ["criar_clipe", "dar_timeout", "anotar_momento", "pesquisar_web", "modo_afk", "salvar_replay"],
   );
 });
 
-test("without search the voice tool list is exactly today's three tools", async () => {
+test("without search the voice tool list is today's three tools plus salvar_replay", async () => {
   const ctx = makeTools();
-  assert.equal(ctx.tools.definitions, TOOL_DEFINITIONS);
   assert.deepEqual(
     ctx.tools.definitions.map((tool) => tool.function.name),
-    ["criar_clipe", "dar_timeout", "anotar_momento"],
+    ["criar_clipe", "dar_timeout", "anotar_momento", "salvar_replay"],
   );
   assert.deepEqual(await ctx.tools.execute("pesquisar_web", { consulta: "hoje" }), {
     ok: false,
@@ -386,7 +385,7 @@ test("with search the voice tool list adds pesquisar_web, marks the gate and ign
   const ctx = makeTools({ search });
   assert.deepEqual(
     ctx.tools.definitions.map((tool) => tool.function.name),
-    ["criar_clipe", "dar_timeout", "anotar_momento", "pesquisar_web"],
+    ["criar_clipe", "dar_timeout", "anotar_momento", "pesquisar_web", "salvar_replay"],
   );
   assert.equal(ctx.tools.definitions[3], SEARCH_TOOL);
   assert.deepEqual(await ctx.tools.execute("pesquisar_web", { consulta: "quem ganhou?" }), result);
@@ -397,4 +396,124 @@ test("with search the voice tool list adds pesquisar_web, marks the gate and ign
   assert.deepEqual(await ctx.tools.execute("pesquisar_web", { consulta: "   " }), { ok: false, erro: "consulta_vazia" });
   assert.deepEqual(calls, ["quem ganhou?"]);
   assert.equal(marked, 1, "empty consulta must not mark the gate");
+});
+
+test("trocar_cena: listed only with scenes, enum and normalized match", async () => {
+  const config = structuredClone(DEFAULT_CONFIG);
+  config.voice.sceneAction = "Mascote: Cena";
+  config.voice.scenes = ["Just Chatting", "Gameplay"];
+  const ctx = makeTools({ voice: config.voice });
+  assert.deepEqual(
+    ctx.tools.definitions.map((tool) => tool.function.name),
+    ["criar_clipe", "dar_timeout", "anotar_momento", "trocar_cena", "salvar_replay"],
+  );
+  const def = ctx.tools.definitions.find((tool) => tool.function.name === "trocar_cena")!;
+  assert.deepEqual(def.function.parameters.required, ["cena"]);
+  const props = def.function.parameters.properties as Record<string, { type?: string; enum?: string[] }>;
+  assert.equal(props.cena.type, "string");
+  assert.deepEqual(props.cena.enum, ["Just Chatting", "Gameplay"]);
+  assert.match(def.function.description, /pedir claramente/);
+
+  const ok = await ctx.tools.execute("trocar_cena", { cena: "  just chatting " });
+  assert.deepEqual(ok, { ok: true, cena: "Just Chatting" });
+  assert.deepEqual(ctx.actions, [
+    { name: "Mascote: Cena", args: { scene: "Just Chatting" }, options: undefined },
+  ]);
+
+  const unknown = await ctx.tools.execute("trocar_cena", { cena: "Retro" });
+  assert.deepEqual(unknown, { ok: false, motivo: "cena_desconhecida", opcoes: ["Just Chatting", "Gameplay"] });
+  assert.equal(ctx.actions.length, 1);
+
+  ctx.setActionError(new Error("offline"));
+  assert.deepEqual(await ctx.tools.execute("trocar_cena", { cena: "Gameplay" }), { ok: false, motivo: "falha" });
+});
+
+test("trocar_cena and mutar_fonte are absent and unknown with empty lists", async () => {
+  const ctx = makeTools();
+  const names = ctx.tools.definitions.map((tool) => tool.function.name);
+  assert.equal(names.includes("trocar_cena"), false);
+  assert.equal(names.includes("mutar_fonte"), false);
+  assert.deepEqual(await ctx.tools.execute("trocar_cena", { cena: "x" }), {
+    ok: false,
+    motivo: "ferramenta_desconhecida",
+  });
+  assert.deepEqual(await ctx.tools.execute("mutar_fonte", { fonte: "Mic", mutar: true }), {
+    ok: false,
+    motivo: "ferramenta_desconhecida",
+  });
+  assert.equal(ctx.actions.length, 0);
+});
+
+test("mutar_fonte: listed only with sources, enum, boolean mutar and normalized match", async () => {
+  const config = structuredClone(DEFAULT_CONFIG);
+  config.voice.sourceAction = "Mascote: Fonte";
+  config.voice.sources = ["Microfone", "Música"];
+  const ctx = makeTools({ voice: config.voice });
+  assert.deepEqual(
+    ctx.tools.definitions.map((tool) => tool.function.name),
+    ["criar_clipe", "dar_timeout", "anotar_momento", "mutar_fonte", "salvar_replay"],
+  );
+  const def = ctx.tools.definitions.find((tool) => tool.function.name === "mutar_fonte")!;
+  assert.deepEqual(def.function.parameters.required, ["fonte", "mutar"]);
+  const props = def.function.parameters.properties as Record<string, { type?: string; enum?: string[] }>;
+  assert.deepEqual(props.fonte.enum, ["Microfone", "Música"]);
+  assert.equal(props.mutar.type, "boolean");
+  assert.match(def.function.description, /pedir claramente/);
+
+  assert.deepEqual(await ctx.tools.execute("mutar_fonte", { fonte: "microfone", mutar: "sim" }), {
+    ok: false,
+    motivo: "argumento_invalido",
+  });
+  assert.deepEqual(await ctx.tools.execute("mutar_fonte", { fonte: "Microfone" }), {
+    ok: false,
+    motivo: "argumento_invalido",
+  });
+  assert.equal(ctx.actions.length, 0);
+
+  assert.deepEqual(await ctx.tools.execute("mutar_fonte", { fonte: "  MICROFONE ", mutar: true }), {
+    ok: true,
+    fonte: "Microfone",
+    mutar: true,
+  });
+  assert.deepEqual(await ctx.tools.execute("mutar_fonte", { fonte: "musica", mutar: false }), {
+    ok: true,
+    fonte: "Música",
+    mutar: false,
+  });
+  assert.deepEqual(ctx.actions, [
+    { name: "Mascote: Fonte", args: { source: "Microfone", mute: true }, options: undefined },
+    { name: "Mascote: Fonte", args: { source: "Música", mute: false }, options: undefined },
+  ]);
+
+  assert.deepEqual(await ctx.tools.execute("mutar_fonte", { fonte: "Nada", mutar: true }), {
+    ok: false,
+    motivo: "fonte_desconhecida",
+    opcoes: ["Microfone", "Música"],
+  });
+  assert.equal(ctx.actions.length, 2);
+
+  ctx.setActionError(new Error("offline"));
+  assert.deepEqual(await ctx.tools.execute("mutar_fonte", { fonte: "Microfone", mutar: false }), {
+    ok: false,
+    motivo: "falha",
+  });
+});
+
+test("salvar_replay is always listed, calls doAction with empty args and reports failure", async () => {
+  const config = structuredClone(DEFAULT_CONFIG);
+  config.voice.replayAction = "Mascote: Replay";
+  const ctx = makeTools({ voice: config.voice });
+  const def = ctx.tools.definitions.find((tool) => tool.function.name === "salvar_replay");
+  assert.ok(def);
+  assert.match(def.function.description, /pedir claramente/);
+  assert.deepEqual(await ctx.tools.execute("salvar_replay", {}), { ok: true });
+  assert.deepEqual(ctx.actions, [{ name: "Mascote: Replay", args: {}, options: undefined }]);
+  ctx.setActionError(new Error("offline"));
+  assert.deepEqual(await ctx.tools.execute("salvar_replay", {}), { ok: false, motivo: "falha" });
+});
+
+test("fallback reactions exist for the production tools", () => {
+  assert.equal(FALLBACK_REACTIONS.trocar_cena, "[feliz] Trocando!");
+  assert.equal(FALLBACK_REACTIONS.mutar_fonte, "[neutro] Deixa comigo!");
+  assert.equal(FALLBACK_REACTIONS.salvar_replay, "[feliz] Salvando o replay!");
 });

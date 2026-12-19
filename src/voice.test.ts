@@ -427,3 +427,31 @@ test("chat pipeline never reaches the tool path: its LLM request has no tools", 
     "anotar_momento",
   ]);
 });
+
+test("fallback result lines for the production tools", () => {
+  assert.equal(fallbackResultLine("trocar_cena", { ok: true, cena: "Gameplay" }), "[feliz] Cena trocada para Gameplay!");
+  assert.equal(
+    fallbackResultLine("trocar_cena", { ok: false, motivo: "cena_desconhecida", opcoes: ["Gameplay"] }),
+    "[pensando] Não conheço essa cena.",
+  );
+  assert.equal(fallbackResultLine("trocar_cena", { ok: false, motivo: "falha" }), "[neutro] Não consegui trocar a cena agora.");
+  assert.equal(fallbackResultLine("mutar_fonte", { ok: true, fonte: "Mic", mutar: true }), "[feliz] Mic mutado!");
+  assert.equal(fallbackResultLine("mutar_fonte", { ok: true, fonte: "Mic", mutar: false }), "[feliz] Mic desmutado!");
+  assert.equal(
+    fallbackResultLine("mutar_fonte", { ok: false, motivo: "fonte_desconhecida", opcoes: ["Mic"] }),
+    "[pensando] Não conheço essa fonte.",
+  );
+  assert.equal(
+    fallbackResultLine("mutar_fonte", { ok: false, motivo: "argumento_invalido" }),
+    "[neutro] Não consegui mudar essa fonte agora.",
+  );
+  assert.equal(
+    fallbackResultLine("mutar_fonte", { ok: false, motivo: "falha" }),
+    "[neutro] Não consegui mudar essa fonte agora.",
+  );
+  assert.equal(fallbackResultLine("salvar_replay", { ok: true }), "[feliz] Replay salvo!");
+  assert.equal(
+    fallbackResultLine("salvar_replay", { ok: false, motivo: "falha" }),
+    "[neutro] Não consegui salvar o replay agora.",
+  );
+});
