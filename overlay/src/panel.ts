@@ -91,6 +91,7 @@ const SB_DOT_CLASS: Record<SbStatus, string> = {
   disconnected: "dot-error",
 };
 
+const TTS_AUDIO_PATH = /^\/audio\/[0-9a-f-]{36}\.mp3$/;
 const REFRESH_MS = 2000;
 const RESTART_POLL_MS = 1000;
 const RESTART_POLL_ATTEMPTS = 30;
@@ -482,8 +483,12 @@ ttsTestButton.addEventListener("click", async () => {
     }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = (await response.json()) as { ok: boolean; audio?: string; error?: string };
-    if (!data.ok || !data.audio) {
+    if (!data.ok) {
       setStatus(ttsTestResult, `Erro: ${data.error ?? "desconhecido"}`, "error");
+      return;
+    }
+    if (typeof data.audio !== "string" || !TTS_AUDIO_PATH.test(data.audio)) {
+      setStatus(ttsTestResult, "Erro: áudio da amostra inválido.", "error");
       return;
     }
     try {
