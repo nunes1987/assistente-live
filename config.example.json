@@ -25,6 +25,10 @@
     "personality": "Você é o Mascote, o assistente simpático e brincalhão da live.",
     "ignoreUsers": []
   },
+  "tts": {
+    "enabled": true,
+    "preset": "francisca-mascote"
+  },
   "moderation": {
     "maxInputChars": 300,
     "userCooldownSec": 30,

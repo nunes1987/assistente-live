@@ -72,6 +72,32 @@ function withTempDir(fn: (dir: string, path: string) => void) {
   }
 }
 
+test("tts section defaults when the file lacks it", () => {
+  withTempConfig(JSON.stringify({ server: { port: 4000 } }), (path) => {
+    const cfg = loadConfig(path);
+    assert.deepEqual(cfg.tts, { enabled: true, preset: "francisca-mascote" });
+  });
+});
+
+test("unknown tts preset is rejected naming tts.preset", () => {
+  withTempConfig(JSON.stringify({ tts: { preset: "voz-inexistente" } }), (path) => {
+    assert.throws(
+      () => loadConfig(path),
+      (err: unknown) =>
+        err instanceof Error && err.message.includes("tts.preset") && /inválid/i.test(err.message),
+    );
+  });
+});
+
+test("non-boolean tts.enabled is rejected", () => {
+  withTempConfig(JSON.stringify({ tts: { enabled: "sim" } }), (path) => {
+    assert.throws(
+      () => loadConfig(path),
+      (err: unknown) => err instanceof Error && err.message.includes("tts.enabled"),
+    );
+  });
+});
+
 test("parseConfig merges over defaults and does not apply env", () => {
   const previous = process.env.LLM_API_KEY;
   try {

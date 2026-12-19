@@ -1,4 +1,6 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { TTS_PRESETS } from "./tts.ts";
+import type { TtsPreset } from "./tts.ts";
 
 export interface ReplyActions {
   twitch: string;
@@ -36,6 +38,10 @@ export interface Config {
     maxQueue: number;
     blocklist: string[];
   };
+  tts: {
+    enabled: boolean;
+    preset: TtsPreset;
+  };
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -71,6 +77,10 @@ export const DEFAULT_CONFIG: Config = {
     globalCooldownSec: 5,
     maxQueue: 3,
     blocklist: [],
+  },
+  tts: {
+    enabled: true,
+    preset: "francisca-mascote",
   },
 };
 
@@ -171,6 +181,13 @@ function validate(raw: Config): void {
   requireNumber(raw.moderation.globalCooldownSec, "moderation.globalCooldownSec", 0);
   requireInt(raw.moderation.maxQueue, "moderation.maxQueue", 1);
   requireStringArray(raw.moderation.blocklist, "moderation.blocklist");
+
+  if (typeof raw.tts.enabled !== "boolean") {
+    fail("tts.enabled deve ser true ou false");
+  }
+  if (!Object.hasOwn(TTS_PRESETS, raw.tts.preset)) {
+    fail(`tts.preset deve ser um dos presets de voz: ${Object.keys(TTS_PRESETS).join(", ")}`);
+  }
 }
 
 function mergeRaw(raw: Record<string, unknown>): Config {
@@ -180,6 +197,7 @@ function mergeRaw(raw: Record<string, unknown>): Config {
     llm: mergeSection(DEFAULT_CONFIG.llm, raw.llm, "llm"),
     bot: mergeSection(DEFAULT_CONFIG.bot, raw.bot, "bot"),
     moderation: mergeSection(DEFAULT_CONFIG.moderation, raw.moderation, "moderation"),
+    tts: mergeSection(DEFAULT_CONFIG.tts, raw.tts, "tts"),
   };
   if (isObject(raw.streamerbot)) {
     merged.streamerbot.replyActions = mergeSection(
