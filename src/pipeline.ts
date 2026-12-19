@@ -6,6 +6,17 @@ import { extractPrompt } from "./trigger.ts";
 import type { ChatterDirectory } from "./chatters.ts";
 import { SEARCH_TOOL } from "./search.ts";
 import type { SearchAccess, SearchResult } from "./search.ts";
+import {
+  AFK_INTERVAL_MS,
+  AFK_MAX_PROACTIVE,
+  AFK_MEMORY,
+  AFK_QUIET_MS,
+  buildAfkReplyMessage,
+  buildAfkSystemPrompt,
+  buildProactiveMessage,
+  pickTarget,
+} from "./afk.ts";
+import type { AfkEntry } from "./afk.ts";
 
 export type Platform = "twitch" | "youtube" | "kick" | "teste";
 
@@ -53,7 +64,8 @@ export interface PipelineDeps {
 export interface Pipeline {
   handle(msg: ChatMessage): void;
   setMuted(muted: boolean): void;
-  state(): { muted: boolean; log: LogEntry[] };
+  setAfk(on: boolean): void;
+  state(): { muted: boolean; afk: boolean; log: LogEntry[] };
   record(kind: LogKind, platform: string, user: string, text: string): void;
   speak(text: string, expression: Expression): Promise<void>;
 }
@@ -76,6 +88,8 @@ interface QueueJob {
   msg: ChatMessage;
   prompt: string;
   deferred?: { consulta: string };
+  afk?: "reply" | "proactive";
+  afkTarget?: AfkEntry;
 }
 
 interface WaitingItem {
@@ -102,6 +116,11 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
   let timerPending = false;
   let deferredPending = 0;
   let running = false;
+  let afk = false;
+  const memory: AfkEntry[] = [];
+  let lastChatAt = 0;
+  let proactiveStreak = 0;
+  let afkGeneration = 0;
 
   function record(kind: LogKind, platform: string, user: string, text: string): void {
     log.push({ time: new Date(now()).toISOString(), kind, platform, user, text });
@@ -165,6 +184,133 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     }
 
     addLog("out", msg, text);
+  }
+
+  function storeOwnLine(platform: Platform, text: string): void {
+    memory.push({
+      platform,
+      user: config.bot.name,
+      text,
+      msg: {
+        platform,
+        userId: "afk",
+        user: config.bot.name,
+        text,
+        isMod: false,
+        isBroadcaster: false,
+      },
+      candidate: false,
+      answered: false,
+    });
+    if (memory.length > AFK_MEMORY) memory.shift();
+  }
+
+  function storeAfkChat(msg: ChatMessage, triggered: boolean): void {
+    const text = msg.text.trim().slice(0, config.moderation.maxInputChars);
+    if (text === "") return;
+    if (!moderation.checkOutput(text).ok) {
+      if (!triggered) addLog("drop", msg, "blocked");
+      return;
+    }
+    memory.push({
+      platform: msg.platform,
+      user: msg.user,
+      text,
+      msg,
+      candidate: !triggered && !msg.isBroadcaster,
+      answered: false,
+    });
+    if (memory.length > AFK_MEMORY) memory.shift();
+    lastChatAt = now();
+    proactiveStreak = 0;
+  }
+
+  function scheduleAfkTick(generation: number): void {
+    setTimer(() => {
+      if (!afk || generation !== afkGeneration) return;
+      scheduleAfkTick(generation);
+      void afkTick();
+    }, AFK_INTERVAL_MS);
+  }
+
+  async function afkTick(): Promise<void> {
+    if (muted || running || queue.length > 0) return;
+    const target = pickTarget(memory, config.bot.name);
+    if (target !== null) {
+      for (const entry of memory) entry.answered = true;
+      addLog("in", target.msg, target.text);
+      queue.push({ msg: target.msg, prompt: target.text, afk: "reply", afkTarget: target });
+      void drain();
+      return;
+    }
+    if (now() - lastChatAt >= AFK_QUIET_MS && proactiveStreak < AFK_MAX_PROACTIVE) {
+      proactiveStreak++;
+      lastChatAt = now();
+      const synthetic: ChatMessage = {
+        platform: "teste",
+        userId: "afk",
+        user: config.bot.name,
+        text: "afk",
+        isMod: false,
+        isBroadcaster: false,
+      };
+      queue.push({ msg: synthetic, prompt: "", afk: "proactive" });
+      void drain();
+    }
+  }
+
+  async function runAfkReply(target: AfkEntry): Promise<void> {
+    const msg = target.msg;
+    let result;
+    try {
+      result = await llm.ask(
+        buildAfkSystemPrompt(config.bot, getPersona()),
+        buildAfkReplyMessage(memory, target, config.bot.name),
+      );
+    } catch (err) {
+      addLog("error", msg, errorText(err));
+      broadcastIdle();
+      return;
+    }
+    if (result === null) {
+      addLog("error", msg, "LLM não retornou resposta");
+      broadcastIdle();
+      return;
+    }
+    await deliver(msg, result);
+    if (moderation.checkOutput(result.text).ok) {
+      storeOwnLine(msg.platform, moderation.truncate(result.text, msg.platform));
+    }
+  }
+
+  async function runAfkProactive(msg: ChatMessage): Promise<void> {
+    let result;
+    try {
+      result = await llm.ask(
+        buildAfkSystemPrompt(config.bot, getPersona()),
+        buildProactiveMessage(memory, config.bot.name),
+      );
+    } catch (err) {
+      record("error", "afk", config.bot.name, errorText(err));
+      broadcastIdle();
+      return;
+    }
+    if (result === null) {
+      record("error", "afk", config.bot.name, "LLM não retornou resposta");
+      broadcastIdle();
+      return;
+    }
+    const spoke = await speakText(result.text, result.expression, "twitch", (text) =>
+      record("error", "afk", config.bot.name, text),
+    );
+    if (!spoke) {
+      record("drop", "afk", config.bot.name, "output_blocked");
+      broadcastIdle();
+      return;
+    }
+    const text = moderation.truncate(result.text, "twitch");
+    record("out", "afk", config.bot.name, text);
+    storeOwnLine(msg.platform, text);
   }
 
   function scheduleWaiting(searchAccess: SearchAccess): void {
@@ -339,11 +485,29 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
   async function runJob(job: QueueJob): Promise<void> {
     const { msg, prompt } = job;
     if (muted) {
-      addLog("drop", msg, "muted");
+      if (job.afk === "proactive") record("drop", "afk", config.bot.name, "muted");
+      else addLog("drop", msg, "muted");
       return;
     }
 
     overlay.broadcast({ type: "thinking" });
+
+    if (job.afk === "reply") {
+      const target: AfkEntry = job.afkTarget ?? {
+        platform: msg.platform,
+        user: msg.user,
+        text: msg.text,
+        msg,
+        candidate: true,
+        answered: true,
+      };
+      await runAfkReply(target);
+      return;
+    }
+    if (job.afk === "proactive") {
+      await runAfkProactive(msg);
+      return;
+    }
 
     if (!search) {
       let result;
@@ -399,6 +563,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     deps.chatters?.record(msg);
     if (ignoreUsers.has(msg.user.trim().toLowerCase())) return;
     const prompt = extractPrompt(msg.text, config.bot.triggers);
+    if (afk) storeAfkChat(msg, prompt !== null);
     if (prompt === null) return;
 
     if (muted) {
@@ -426,8 +591,20 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     muted = value;
   }
 
-  function state(): { muted: boolean; log: LogEntry[] } {
-    return { muted, log: [...log] };
+  function setAfk(on: boolean): void {
+    if (on === afk) return;
+    afk = on;
+    memory.length = 0;
+    afkGeneration++;
+    if (on) {
+      lastChatAt = now();
+      proactiveStreak = 0;
+      scheduleAfkTick(afkGeneration);
+    }
+  }
+
+  function state(): { muted: boolean; afk: boolean; log: LogEntry[] } {
+    return { muted, afk, log: [...log] };
   }
 
   async function speak(text: string, expression: Expression): Promise<void> {
@@ -435,5 +612,5 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     if (!spoke) record("voice", "voz", "Streamer", "output_blocked");
   }
 
-  return { handle, setMuted, state, record, speak };
+  return { handle, setMuted, setAfk, state, record, speak };
 }
