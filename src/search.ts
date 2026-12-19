@@ -69,6 +69,8 @@ function sanitizeText(value: string, max?: number): string {
   let text = value
     .replace(/[\r\n\t]+/g, " ")
     .replace(/[\u0000-\u001f\u007f]/g, "")
+    .replace(/https?:\/\/\S+|www\.\S+/gi, "")
+    .replace(/ {2,}/g, " ")
     .trim();
   if (max !== undefined) text = text.slice(0, max);
   return text;
@@ -156,10 +158,13 @@ export function createSearch(deps: SearchDeps): Search {
     const data = parseTavilyData(raw);
     if (data === null) return failure("json");
 
-    const resultados: SearchSnippet[] = data.results.slice(0, MAX_RESULTS).map((item) => ({
-      titulo: sanitizeText(item.title),
-      trecho: sanitizeText(item.content, MAX_SNIPPET),
-    }));
+    const resultados: SearchSnippet[] = data.results
+      .map((item) => ({
+        titulo: sanitizeText(item.title),
+        trecho: sanitizeText(item.content, MAX_SNIPPET),
+      }))
+      .filter((snippet) => snippet.titulo !== "" || snippet.trecho !== "")
+      .slice(0, MAX_RESULTS);
     const result: Extract<SearchResult, { ok: true }> = {
       ok: true,
       aviso: SEARCH_WARNING,
