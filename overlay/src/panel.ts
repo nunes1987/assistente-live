@@ -53,6 +53,7 @@ interface ConfigData {
 
 interface PanelAppearance {
   bubbleStyle: string;
+  bubbleSide: string;
   font: string;
   fontSize: number;
   textColor: string;
@@ -167,6 +168,7 @@ const ttsTestButton = byId<HTMLButtonElement>("test-tts");
 const ttsTestResult = byId<HTMLParagraphElement>("tts-test-result");
 const serverPort = byId<HTMLInputElement>("server-port");
 const appBubbleStyle = byId<HTMLSelectElement>("app-bubble-style");
+const appBubbleSide = byId<HTMLSelectElement>("app-bubble-side");
 const appFont = byId<HTMLSelectElement>("app-font");
 const appFontSize = byId<HTMLInputElement>("app-font-size");
 const appTextColor = byId<HTMLInputElement>("app-text-color");
@@ -299,6 +301,7 @@ function fillForm(data: ConfigResponse): void {
   serverPort.value = String(c.server.port);
 
   appBubbleStyle.value = c.appearance.bubbleStyle;
+  appBubbleSide.value = c.appearance.bubbleSide === "esquerda" ? "esquerda" : "direita";
   appFont.value = c.appearance.font;
   appFontSize.value = String(c.appearance.fontSize);
   appTextColor.value = c.appearance.textColor;
@@ -375,6 +378,7 @@ function buildConfig(): ConfigData {
     },
     appearance: {
       bubbleStyle: appBubbleStyle.value,
+      bubbleSide: appBubbleSide.value,
       font: appFont.value,
       fontSize: num(appFontSize),
       textColor: appTextColor.value,
@@ -443,6 +447,7 @@ function renderPreview(): void {
   for (const name of PREVIEW_STYLES) {
     previewBalloon.classList.toggle(`balloon--${name}`, name === bubbleStyle);
   }
+  previewStage.classList.toggle("stage--esquerda", appBubbleSide.value === "esquerda");
   restartPreviewTyping(typingSpeed);
 }
 
@@ -456,6 +461,7 @@ appTypingSpeed.addEventListener("input", () => {
 });
 for (const input of [
   appBubbleStyle,
+  appBubbleSide,
   appFont,
   appFontSize,
   appTextColor,

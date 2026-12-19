@@ -1,10 +1,12 @@
 type Expression = "neutro" | "feliz" | "bravo" | "pensando";
 
 type BubbleStyle = "pixel" | "nuvem" | "quadrinho" | "minimalista";
+type BubbleSide = "direita" | "esquerda";
 type AppearanceFont = "pixelify" | "press-start" | "vt323" | "nunito";
 
 interface Appearance {
   bubbleStyle: BubbleStyle;
+  bubbleSide: BubbleSide;
   font: AppearanceFont;
   fontSize: number;
   textColor: string;
@@ -40,6 +42,7 @@ const SPRITE_W = 101;
 const SPRITE_H = 170;
 
 const BUBBLE_STYLES: BubbleStyle[] = ["pixel", "nuvem", "quadrinho", "minimalista"];
+const BUBBLE_SIDES: BubbleSide[] = ["direita", "esquerda"];
 const FONT_FAMILIES: Record<AppearanceFont, string> = {
   pixelify: '"Pixelify Sans", "Segoe UI", system-ui, sans-serif',
   "press-start": '"Press Start 2P", monospace',
@@ -48,6 +51,7 @@ const FONT_FAMILIES: Record<AppearanceFont, string> = {
 };
 const DEFAULT_APPEARANCE: Appearance = {
   bubbleStyle: "pixel",
+  bubbleSide: "direita",
   font: "pixelify",
   fontSize: 20,
   textColor: "#1b1f2a",
@@ -70,13 +74,15 @@ const IDLE_SPRITES = ["idle-0", "idle-1", "idle-2", "blink-1", "blink-2", "blink
 
 const mascot = document.getElementById("mascot") as HTMLImageElement | null;
 const balloon = document.getElementById("balloon") as HTMLDivElement | null;
+const stage = document.getElementById("stage") as HTMLDivElement | null;
 
-if (!mascot || !balloon) {
+if (!mascot || !balloon || !stage) {
   throw new Error("Elementos do overlay não encontrados");
 }
 
 const mascotEl: HTMLImageElement = mascot;
 const balloonEl: HTMLDivElement = balloon;
+const stageEl: HTMLDivElement = stage;
 
 let expression: Expression = "neutro";
 let mouthFrame = 0;
@@ -138,6 +144,9 @@ function sanitizeAppearance(raw: unknown): Appearance | null {
   const bubbleStyle = BUBBLE_STYLES.includes(value.bubbleStyle as BubbleStyle)
     ? (value.bubbleStyle as BubbleStyle)
     : d.bubbleStyle;
+  const bubbleSide = BUBBLE_SIDES.includes(value.bubbleSide as BubbleSide)
+    ? (value.bubbleSide as BubbleSide)
+    : d.bubbleSide;
   const font =
     typeof value.font === "string" && Object.hasOwn(FONT_FAMILIES, value.font)
       ? (value.font as AppearanceFont)
@@ -157,6 +166,7 @@ function sanitizeAppearance(raw: unknown): Appearance | null {
       : d.holdSeconds;
   return {
     bubbleStyle,
+    bubbleSide,
     font,
     fontSize: intIn(value.fontSize, 12, 48, d.fontSize),
     textColor: colorIn(value.textColor, d.textColor),
@@ -182,6 +192,7 @@ function applyAppearance(raw: unknown): void {
   for (const name of BUBBLE_STYLES) {
     balloonEl.classList.toggle(`balloon--${name}`, name === a.bubbleStyle);
   }
+  stageEl.classList.toggle("stage--esquerda", a.bubbleSide === "esquerda");
   typeIntervalMs = 1000 / a.typingSpeed;
   holdMs = a.holdSeconds * 1000;
 }
