@@ -146,12 +146,14 @@ export function createTools(deps: ToolDeps) {
       return { ok: false };
     }
     const url = eventArgs.createClipUrl;
+    let chat = true;
     try {
       await deps.postTwitchChat(`Clipe: ${url}`);
     } catch (err) {
+      chat = false;
       log(`Falha ao postar o clipe no chat: ${err instanceof Error ? err.message : String(err)}`);
     }
-    return { ok: true, url };
+    return { ok: true, url, chat };
   }
 
   async function darTimeout(args: Record<string, unknown>): Promise<ToolResult> {

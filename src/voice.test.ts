@@ -192,7 +192,28 @@ test("fallbackResultLine covers ambiguous, not found, timeout success, note and 
   assert.equal(fallbackResultLine("anotar_momento", { ok: true }), "[feliz] Anotado!");
   assert.equal(fallbackResultLine("anotar_momento", { ok: false }), "[neutro] Não consegui anotar agora.");
   assert.equal(fallbackResultLine("criar_clipe", { ok: true }), "[feliz] Clipe criado! Link mandei no chat.");
+  assert.equal(
+    fallbackResultLine("criar_clipe", { ok: true, url: "https://clips.twitch.tv/x", chat: false }),
+    "[feliz] Clipe criado! Mas não consegui mandar o link no chat.",
+  );
   assert.equal(fallbackResultLine("outra", { ok: true }), "[neutro] Não consegui fazer isso agora.");
+});
+
+test("clip created but chat post failed: second call gets chat:false and fallback does not claim the link was sent", async () => {
+  const result = { ok: true, url: "https://clips.twitch.tv/x", chat: false };
+  const ctx = setup((messages, tools) => {
+    if (tools && tools.length > 0) {
+      return { content: null, toolCalls: [{ id: "c1", name: "criar_clipe", arguments: {} }] };
+    }
+    throw new Error("LLM HTTP 500");
+  }, { execute: async () => result });
+  await ctx.voice.start("cria um clipe");
+  const toolMsg = ctx.calls[1].messages.find((m) => m.role === "tool");
+  assert.ok(toolMsg && toolMsg.role === "tool");
+  assert.deepEqual(JSON.parse(toolMsg.content), result);
+  const last = ctx.spoken[ctx.spoken.length - 1];
+  assert.equal(last.text.includes("Link mandei no chat"), false);
+  assert.equal(last.text, "Clipe criado! Mas não consegui mandar o link no chat.");
 });
 
 test("no tool call: speaks the content as a normal answer in a single LLM call", async () => {

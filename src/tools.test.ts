@@ -87,7 +87,7 @@ test("TOOL_DEFINITIONS declares exactly the three voice tools with required usua
 test("criar_clipe: default title, custom title capped at 100, success posts link to chat", async () => {
   const ctx = makeTools();
   const ok = await ctx.tools.execute("criar_clipe", {});
-  assert.deepEqual(ok, { ok: true, url: "https://clips.twitch.tv/abc" });
+  assert.deepEqual(ok, { ok: true, url: "https://clips.twitch.tv/abc", chat: true });
   assert.deepEqual(ctx.actions, [
     { name: "Mascote: Clipe", args: { title: "Momento da live" }, options: { customEventResponse: true } },
   ]);
@@ -103,6 +103,17 @@ test("criar_clipe: default title, custom title capped at 100, success posts link
   const ok3 = await ctx.tools.execute("criar_clipe", { titulo: "   " });
   assert.equal(ok3.ok, true);
   assert.equal(ctx.actions[2].args.title, "Momento da live");
+});
+
+test("criar_clipe returns chat false when the clip was created but the chat post fails", async () => {
+  const ctx = makeTools({
+    postTwitchChat: async () => {
+      throw new Error("Twitch chat offline");
+    },
+  });
+  const res = await ctx.tools.execute("criar_clipe", {});
+  assert.deepEqual(res, { ok: true, url: "https://clips.twitch.tv/abc", chat: false });
+  assert.ok(ctx.logs.some((l) => l.includes("Twitch chat offline")));
 });
 
 test("criar_clipe failure variants: no response, success false, non-https url, thrown error", async () => {

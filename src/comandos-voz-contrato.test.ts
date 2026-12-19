@@ -567,7 +567,7 @@ test("voz: reação falada antes da ferramenta, prompt com persona + regras, seg
     | undefined;
   assert.ok(toolMessage);
   assert.equal(toolMessage.role, "tool");
-  assert.deepEqual(JSON.parse(toolMessage.content), { ok: true, url: "https://clips.twitch.tv/Z" });
+  assert.deepEqual(JSON.parse(toolMessage.content), { ok: true, url: "https://clips.twitch.tv/Z", chat: true });
   const assistantCall = llm.calls[1].messages.find((m) => m.role === "assistant") as
     | { role: "assistant"; content: string | null; tool_calls?: Array<{ id: string }> }
     | undefined;

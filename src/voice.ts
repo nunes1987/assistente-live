@@ -43,7 +43,9 @@ function asString(value: unknown): string {
 export function fallbackResultLine(toolName: string, result: Record<string, unknown>): string {
   const ok = result.ok === true;
   if (toolName === "criar_clipe") {
-    return ok ? "[feliz] Clipe criado! Link mandei no chat." : "[neutro] Não consegui criar o clipe agora.";
+    if (!ok) return "[neutro] Não consegui criar o clipe agora.";
+    if (result.chat === false) return "[feliz] Clipe criado! Mas não consegui mandar o link no chat.";
+    return "[feliz] Clipe criado! Link mandei no chat.";
   }
   if (toolName === "dar_timeout") {
     if (ok) {
