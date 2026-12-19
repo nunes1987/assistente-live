@@ -9,15 +9,52 @@ export interface LlmReply {
   expression: Expression;
 }
 
+export interface LlmToolCall {
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
+}
+
+export interface ToolDefinition {
+  type: "function";
+  function: {
+    name: string;
+    description: string;
+    parameters: Record<string, unknown>;
+  };
+}
+
+export type LlmMessage =
+  | { role: "system" | "user"; content: string }
+  | {
+      role: "assistant";
+      content: string | null;
+      tool_calls?: Array<{ id: string; type: "function"; function: { name: string; arguments: string } }>;
+    }
+  | { role: "tool"; tool_call_id: string; content: string };
+
+export interface LlmChatResult {
+  content: string | null;
+  toolCalls: LlmToolCall[];
+}
+
 export interface Llm {
   ask(systemPrompt: string, userText: string): Promise<LlmReply | null>;
 }
 
-export function parseReply(raw: string): LlmReply | null {
-  let text = raw
+export interface ToolLlm extends Llm {
+  chat(messages: LlmMessage[], tools?: ToolDefinition[]): Promise<LlmChatResult>;
+}
+
+export function stripThink(raw: string): string {
+  return raw
     .replace(/<think>[\s\S]*?<\/think>/gi, "")
     .replace(/<think>[\s\S]*$/i, "")
     .trim();
+}
+
+export function parseReply(raw: string): LlmReply | null {
+  let text = stripThink(raw);
 
   let expression: Expression = "neutro";
   const tag = text.match(/^\[([^\]]*)\]\s*/);
@@ -44,26 +81,68 @@ export function buildSystemPrompt(bot: Config["bot"], persona: string): string {
   ].join("\n");
 }
 
-export function createLlm(config: Config["llm"], fetchImpl: typeof fetch = fetch): Llm {
+type LogFn = (line: string) => void;
+
+function parseToolCall(raw: unknown, log: LogFn): LlmToolCall | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    log("Chamada de ferramenta inválida ignorada: formato desconhecido");
+    return null;
+  }
+  const entry = raw as Record<string, unknown>;
+  const fn = entry.function;
+  if (typeof fn !== "object" || fn === null || Array.isArray(fn)) {
+    log("Chamada de ferramenta inválida ignorada: sem função");
+    return null;
+  }
+  const { name, arguments: rawArguments } = fn as Record<string, unknown>;
+  if (typeof name !== "string" || name.trim() === "") {
+    log("Chamada de ferramenta inválida ignorada: sem nome");
+    return null;
+  }
+  const text = typeof rawArguments === "string" ? rawArguments.trim() : rawArguments === undefined ? "" : null;
+  if (text === null) {
+    log(`Chamada de ferramenta inválida ignorada (${name}): argumentos não são texto JSON`);
+    return null;
+  }
+  let parsed: unknown = {};
+  if (text !== "") {
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      log(`Chamada de ferramenta inválida ignorada (${name}): argumentos não são JSON válido`);
+      return null;
+    }
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    log(`Chamada de ferramenta inválida ignorada (${name}): argumentos não são um objeto JSON`);
+    return null;
+  }
+  const id = entry.id;
+  if (typeof id !== "string" || id === "") {
+    log(`Chamada de ferramenta inválida ignorada (${name}): sem id`);
+    return null;
+  }
+  return { id, name, arguments: parsed as Record<string, unknown> };
+}
+
+export function createLlm(
+  config: Config["llm"],
+  fetchImpl: typeof fetch = fetch,
+  log: LogFn = (line) => console.error(line),
+): ToolLlm {
   const url = `${config.baseUrl.replace(/\/+$/, "")}/chat/completions`;
 
-  async function ask(systemPrompt: string, userText: string): Promise<LlmReply | null> {
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (config.apiKey !== "") headers["Authorization"] = `Bearer ${config.apiKey}`;
+  function headers(): Record<string, string> {
+    const value: Record<string, string> = { "Content-Type": "application/json" };
+    if (config.apiKey !== "") value["Authorization"] = `Bearer ${config.apiKey}`;
+    return value;
+  }
 
+  async function post(body: Record<string, unknown>): Promise<Record<string, unknown> | null> {
     const response = await fetchImpl(url, {
       method: "POST",
-      headers,
-      body: JSON.stringify({
-        model: config.model,
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userText },
-        ],
-        max_tokens: config.maxTokens,
-        temperature: config.temperature,
-        stream: false,
-      }),
+      headers: headers(),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(config.timeoutMs),
     });
 
@@ -72,12 +151,54 @@ export function createLlm(config: Config["llm"], fetchImpl: typeof fetch = fetch
     }
 
     const data = (await response.json()) as {
-      choices?: Array<{ message?: { content?: unknown } }>;
+      choices?: Array<{ message?: Record<string, unknown> }>;
     };
-    const content = data.choices?.[0]?.message?.content;
+    return data.choices?.[0]?.message ?? null;
+  }
+
+  async function ask(systemPrompt: string, userText: string): Promise<LlmReply | null> {
+    const message = await post({
+      model: config.model,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userText },
+      ],
+      max_tokens: config.maxTokens,
+      temperature: config.temperature,
+      stream: false,
+    });
+    const content = message?.content;
     if (typeof content !== "string") return null;
     return parseReply(content);
   }
 
-  return { ask };
+  async function chat(messages: LlmMessage[], tools?: ToolDefinition[]): Promise<LlmChatResult> {
+    const body: Record<string, unknown> = {
+      model: config.model,
+      messages,
+      max_tokens: config.maxTokens,
+      temperature: config.temperature,
+      stream: false,
+    };
+    if (tools !== undefined && tools.length > 0) body.tools = tools;
+    const message = await post(body);
+    if (!message) return { content: null, toolCalls: [] };
+
+    let content: string | null = null;
+    if (typeof message.content === "string") {
+      const stripped = stripThink(message.content);
+      content = stripped === "" ? null : stripped;
+    }
+
+    const toolCalls: LlmToolCall[] = [];
+    if (Array.isArray(message.tool_calls)) {
+      message.tool_calls.forEach((raw) => {
+        const call = parseToolCall(raw, log);
+        if (call) toolCalls.push(call);
+      });
+    }
+    return { content, toolCalls };
+  }
+
+  return { ask, chat };
 }
