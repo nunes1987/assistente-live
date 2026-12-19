@@ -36,6 +36,7 @@ export interface PipelineDeps {
   moderation: Moderation;
   overlay: { broadcast(msg: OverlayMessage): void };
   reply(platform: Exclude<Platform, "teste">, text: string, user: string): Promise<void>;
+  getPersona: () => string;
   tts?: { synthesize(text: string, preset: string): Promise<Buffer> };
   audioStore?: { put(buf: Buffer): string };
   now?: () => number;
@@ -54,10 +55,9 @@ function errorText(err: unknown): string {
 }
 
 export function createPipeline(deps: PipelineDeps): Pipeline {
-  const { config, llm, moderation, overlay, reply, tts, audioStore } = deps;
+  const { config, llm, moderation, overlay, reply, getPersona, tts, audioStore } = deps;
   const now = deps.now ?? Date.now;
   const ignoreUsers = new Set(config.bot.ignoreUsers.map((name) => name.trim().toLowerCase()));
-  const systemPrompt = buildSystemPrompt(config.bot);
 
   let muted = false;
   const log: LogEntry[] = [];
@@ -87,7 +87,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
 
     let result;
     try {
-      result = await llm.ask(systemPrompt, `${msg.user} (${msg.platform}) disse: ${prompt}`);
+      result = await llm.ask(buildSystemPrompt(config.bot, getPersona()), `${msg.user} (${msg.platform}) disse: ${prompt}`);
     } catch (err) {
       addLog("error", msg, errorText(err));
       broadcastIdle();

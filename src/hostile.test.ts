@@ -167,6 +167,7 @@ function makePipelineHarness(config: Config, llm: Llm) {
     reply: async (platform, text, user) => {
       replies.push({ platform, text, user });
     },
+    getPersona: () => "Você é o Mascote, o assistente simpático e brincalhão da live.",
     now: () => now,
   });
   return {
@@ -391,6 +392,7 @@ test("injeção de prompt pelo painel nunca chega ao reply (plataforma teste)", 
     reply: async (platform, text, user) => {
       replies.push({ platform, text, user });
     },
+    getPersona: () => "Você é o Mascote, o assistente simpático e brincalhão da live.",
   });
   server = await startServer({ port: 0, pipeline });
   const started = server;
@@ -666,6 +668,7 @@ test("exceção no reply não impede a fila e vira log error", async () => {
       replies.push(user);
       if (user === "u1") throw new Error("reply falhou");
     },
+    getPersona: () => "Você é o Mascote, o assistente simpático e brincalhão da live.",
   });
   pipeline.handle(twitchMsg("u1", "!mascote um"));
   pipeline.handle(twitchMsg("u2", "!mascote dois"));

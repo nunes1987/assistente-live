@@ -36,6 +36,7 @@ function makePipeline(overrides: Partial<PipelineDeps> = {}) {
       replies.push({ platform, text, user });
     },
     now: () => 0,
+    getPersona: () => "Você é o Mascote, o assistente simpático e brincalhão da live.",
     ...overrides,
   };
   const pipeline = createPipeline(deps);
@@ -333,4 +334,29 @@ test("muting while a job is queued drops it when it starts", async () => {
   assert.equal(drops[0].text, "muted");
   assert.equal(drops[0].user, "B");
   assert.equal(broadcasts.filter((b) => b.type === "thinking").length, 1);
+});
+
+test("changing what getPersona returns changes the next LLM call's system prompt", async () => {
+  const prompts: string[] = [];
+  let persona = "Primeira persona.";
+  const { pipeline } = makePipeline({
+    getPersona: () => persona,
+    llm: {
+      ask: async (system) => {
+        prompts.push(system);
+        return { text: "Oi!", expression: "feliz" };
+      },
+    },
+  });
+  pipeline.handle(makeMessage());
+  await flush();
+  persona = "Segunda persona.";
+  pipeline.handle(makeMessage({ text: "!mascote de novo" }));
+  await flush();
+  assert.equal(prompts.length, 2);
+  assert.ok(prompts[0].startsWith("Primeira persona.\n\nRegras fixas:"));
+  assert.ok(prompts[0].endsWith("não prometa ações que você não pode fazer."));
+  assert.ok(prompts[1].startsWith("Segunda persona.\n\nRegras fixas:"));
+  assert.equal(prompts[1].includes("Primeira persona."), false);
+  assert.ok(prompts[1].endsWith("não prometa ações que você não pode fazer."));
 });

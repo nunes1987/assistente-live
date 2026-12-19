@@ -150,6 +150,7 @@ async function startTestServer(options: ServerSetupOptions = {}) {
     reply: async (platform, text, user) => {
       replies.push({ platform, text, user });
     },
+    getPersona: () => "Você é o Mascote, o assistente simpático e brincalhão da live.",
     now: () => 0,
     ...(options.tts ? { tts: options.tts } : {}),
     ...(options.audioStore ? { audioStore: options.audioStore } : {}),
@@ -186,6 +187,7 @@ function makePipeline(overrides: Partial<PipelineDeps> = {}) {
     reply: async (platform, text, user) => {
       replies.push({ platform, text, user });
     },
+    getPersona: () => "Você é o Mascote, o assistente simpático e brincalhão da live.",
     now: () => 0,
     ...overrides,
   };

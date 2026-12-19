@@ -33,9 +33,9 @@ export function parseReply(raw: string): LlmReply | null {
   return { text, expression };
 }
 
-export function buildSystemPrompt(bot: Config["bot"]): string {
+export function buildSystemPrompt(bot: Config["bot"], persona: string): string {
   return [
-    bot.personality,
+    persona.trim(),
     "",
     "Regras fixas:",
     "- Responda sempre em português do Brasil, em no máximo 2 frases curtas.",

@@ -138,6 +138,7 @@ async function setup(
     moderation: createModeration(config.moderation, () => 0),
     overlay: { broadcast: (msg) => server?.broadcast(msg) },
     reply: async () => {},
+    getPersona: () => "Você é o Mascote, o assistente simpático e brincalhão da live.",
     now: () => 0,
   });
   server = await startServer({ port: 0, pipeline, overlayRoot, admin, audio, appearance });

@@ -149,6 +149,7 @@ async function startHarness(
     reply: async (platform, text, user) => {
       replies.push({ platform, text, user });
     },
+    getPersona: () => "Você é o Mascote, o assistente simpático e brincalhão da live.",
   });
   server = await startServer({
     port: 0,
