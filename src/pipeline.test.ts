@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { DEFAULT_CONFIG } from "./config.ts";
 import { createModeration } from "./moderation.ts";
 import { createPipeline } from "./pipeline.ts";
+import { createAudioStore } from "./tts.ts";
 import type { ChatMessage, OverlayMessage, PipelineDeps } from "./pipeline.ts";
 import type { Llm } from "./llm.ts";
 
@@ -193,6 +194,108 @@ test("cooldown is registered at accept time so spam cannot fill the queue", asyn
     r();
   }
   await flush();
+});
+
+test("tts enabled synthesizes with configured preset, stores clip and broadcasts say with audio", async () => {
+  const calls: Array<{ text: string; preset: string }> = [];
+  const audio = Buffer.from("mp3-fake-bytes");
+  const store = createAudioStore();
+  const { pipeline, broadcasts } = makePipeline({
+    tts: {
+      synthesize: async (text, preset) => {
+        calls.push({ text, preset });
+        return audio;
+      },
+    },
+    audioStore: store,
+  });
+  pipeline.handle(makeMessage());
+  await flush();
+  assert.deepEqual(calls, [{ text: "Oi!", preset: "francisca-mascote" }]);
+  const say = broadcasts.find((b) => b.type === "say");
+  assert.ok(say && say.type === "say");
+  const match = /^\/audio\/([0-9a-f-]{36})\.mp3$/.exec(say.audio ?? "");
+  assert.ok(match, `audio inesperado: ${String(say.audio)}`);
+  assert.deepEqual(store.get(match[1]), audio);
+});
+
+test("tts disabled does not synthesize or add audio to say", async () => {
+  const config = structuredClone(DEFAULT_CONFIG);
+  config.tts.enabled = false;
+  let calls = 0;
+  const { pipeline, broadcasts } = makePipeline({
+    config,
+    tts: {
+      synthesize: async () => {
+        calls++;
+        return Buffer.from("x");
+      },
+    },
+    audioStore: createAudioStore(),
+  });
+  pipeline.handle(makeMessage());
+  await flush();
+  assert.equal(calls, 0);
+  const say = broadcasts.find((b) => b.type === "say");
+  assert.ok(say && say.type === "say");
+  assert.equal("audio" in say, false);
+});
+
+test("tts failure logs error, broadcasts say without audio and still replies", async () => {
+  const { pipeline, broadcasts, replies } = makePipeline({
+    tts: {
+      synthesize: async () => {
+        throw new Error("Edge TTS caiu");
+      },
+    },
+    audioStore: createAudioStore(),
+  });
+  pipeline.handle(makeMessage());
+  for (let i = 0; i < 3; i++) await flush();
+  assert.deepEqual(broadcasts, [
+    { type: "thinking" },
+    { type: "say", text: "Oi!", expression: "feliz" },
+  ]);
+  assert.equal(replies.length, 1);
+  const errors = pipeline.state().log.filter((e) => e.kind === "error");
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0].text, "tts: Edge TTS caiu");
+  assert.equal(pipeline.state().log.some((e) => e.kind === "out"), true);
+});
+
+test("dropped messages never call synthesize", async () => {
+  const config = structuredClone(DEFAULT_CONFIG);
+  config.moderation.blocklist = ["proibido"];
+  let calls = 0;
+  const tts = {
+    synthesize: async (text: string) => {
+      calls++;
+      return Buffer.from(text);
+    },
+  };
+  const blockedOutput = makePipeline({
+    config,
+    moderation: createModeration(config.moderation, () => 0),
+    llm: { ask: async () => ({ text: "texto proibido", expression: "neutro" as const }) },
+    tts,
+    audioStore: createAudioStore(),
+  });
+  blockedOutput.pipeline.handle(makeMessage());
+  await flush();
+  assert.equal(calls, 0);
+
+  const blockedInput = makePipeline({
+    config,
+    moderation: createModeration(config.moderation, () => 0),
+    tts,
+    audioStore: createAudioStore(),
+  });
+  blockedInput.pipeline.handle(makeMessage({ text: "!mascote proibido" }));
+  const muted = makePipeline({ config, tts, audioStore: createAudioStore() });
+  muted.pipeline.setMuted(true);
+  muted.pipeline.handle(makeMessage());
+  await flush();
+  assert.equal(calls, 0);
 });
 
 test("ignoreUsers and messages without trigger are ignored without log", async () => {

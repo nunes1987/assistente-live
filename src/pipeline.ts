@@ -27,7 +27,7 @@ export interface LogEntry {
 
 export type OverlayMessage =
   | { type: "thinking" }
-  | { type: "say"; text: string; expression: Expression }
+  | { type: "say"; text: string; expression: Expression; audio?: string }
   | { type: "idle" };
 
 export interface PipelineDeps {
@@ -36,6 +36,8 @@ export interface PipelineDeps {
   moderation: Moderation;
   overlay: { broadcast(msg: OverlayMessage): void };
   reply(platform: Exclude<Platform, "teste">, text: string, user: string): Promise<void>;
+  tts?: { synthesize(text: string, preset: string): Promise<Buffer> };
+  audioStore?: { put(buf: Buffer): string };
   now?: () => number;
 }
 
@@ -52,7 +54,7 @@ function errorText(err: unknown): string {
 }
 
 export function createPipeline(deps: PipelineDeps): Pipeline {
-  const { config, llm, moderation, overlay, reply } = deps;
+  const { config, llm, moderation, overlay, reply, tts, audioStore } = deps;
   const now = deps.now ?? Date.now;
   const ignoreUsers = new Set(config.bot.ignoreUsers.map((name) => name.trim().toLowerCase()));
   const systemPrompt = buildSystemPrompt(config.bot);
@@ -105,7 +107,20 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     }
 
     const text = moderation.truncate(result.text, msg.platform);
-    overlay.broadcast({ type: "say", text, expression: result.expression });
+    const say: Extract<OverlayMessage, { type: "say" }> = {
+      type: "say",
+      text,
+      expression: result.expression,
+    };
+    if (config.tts.enabled && tts && audioStore) {
+      try {
+        const audio = await tts.synthesize(text, config.tts.preset);
+        say.audio = `/audio/${audioStore.put(audio)}.mp3`;
+      } catch (err) {
+        addLog("error", msg, `tts: ${errorText(err)}`);
+      }
+    }
+    overlay.broadcast(say);
 
     if (msg.platform !== "teste") {
       try {
