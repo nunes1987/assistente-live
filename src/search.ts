@@ -61,6 +61,10 @@ export interface Search {
   search(consulta: string): Promise<SearchResult>;
 }
 
+export interface SearchAccess extends Search {
+  gate: SearchGate;
+}
+
 function sanitizeText(value: string, max?: number): string {
   let text = value
     .replace(/[\r\n\t]+/g, " ")

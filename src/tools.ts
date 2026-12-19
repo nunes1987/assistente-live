@@ -5,6 +5,8 @@ import type { ChatterDirectory } from "./chatters.ts";
 import type { LiveStartStore } from "./live-start.ts";
 import { formatUptime } from "./live-start.ts";
 import type { ToolDefinition } from "./llm.ts";
+import { SEARCH_TOOL } from "./search.ts";
+import type { SearchAccess } from "./search.ts";
 
 export const TOOL_DEFINITIONS: ToolDefinition[] = [
   {
@@ -64,6 +66,7 @@ export const FALLBACK_REACTIONS: Record<string, string> = {
   criar_clipe: "[feliz] Já tô clipando!",
   dar_timeout: "[bravo] Deixa comigo!",
   anotar_momento: "[feliz] Anotando!",
+  pesquisar_web: "[pensando] Deixa eu ver...",
 };
 
 const MAX_CLIP_TITLE = 100;
@@ -84,6 +87,7 @@ export interface ToolDeps {
   chatters: ChatterDirectory;
   liveStart: LiveStartStore;
   appendNote(fileName: string, line: string): void;
+  search?: SearchAccess;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -206,6 +210,18 @@ export function createTools(deps: ToolDeps) {
     return { ok: true, arquivo: fileName, live };
   }
 
+  async function pesquisarWeb(args: Record<string, unknown>): Promise<ToolResult> {
+    if (!deps.search) return { ok: false, motivo: "ferramenta_desconhecida" };
+    const consulta = typeof args.consulta === "string" ? args.consulta : "";
+    deps.search.gate.mark();
+    try {
+      return { ...(await deps.search.search(consulta)) };
+    } catch {
+      log("Pesquisa falhou: ferramenta");
+      return { ok: false, erro: "indisponivel" };
+    }
+  }
+
   async function execute(name: string, args: Record<string, unknown>): Promise<ToolResult> {
     const safeArgs = asRecord(args) ?? {};
     switch (name) {
@@ -215,12 +231,15 @@ export function createTools(deps: ToolDeps) {
         return darTimeout(safeArgs);
       case "anotar_momento":
         return anotarMomento(safeArgs);
+      case "pesquisar_web":
+        return pesquisarWeb(safeArgs);
       default:
         return { ok: false, motivo: "ferramenta_desconhecida" };
     }
   }
 
-  return { definitions: TOOL_DEFINITIONS, execute };
+  const definitions = deps.search ? [...TOOL_DEFINITIONS, SEARCH_TOOL] : TOOL_DEFINITIONS;
+  return { definitions, execute };
 }
 
 export type Tools = ReturnType<typeof createTools>;
