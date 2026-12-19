@@ -29,6 +29,17 @@
     "enabled": true,
     "preset": "francisca-mascote"
   },
+  "appearance": {
+    "bubbleStyle": "pixel",
+    "font": "pixelify",
+    "fontSize": 20,
+    "textColor": "#1b1f2a",
+    "bubbleColor": "#fffdf5",
+    "borderColor": "#2b3a2e",
+    "typingSpeed": 30,
+    "holdSeconds": 4,
+    "mascotScale": 3
+  },
   "moderation": {
     "maxInputChars": 300,
     "userCooldownSec": 30,

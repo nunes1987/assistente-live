@@ -8,6 +8,21 @@ export interface ReplyActions {
   kick: string;
 }
 
+export type BubbleStyle = "pixel" | "nuvem" | "quadrinho" | "minimalista";
+export type AppearanceFont = "pixelify" | "press-start" | "vt323" | "nunito";
+
+export interface Appearance {
+  bubbleStyle: BubbleStyle;
+  font: AppearanceFont;
+  fontSize: number;
+  textColor: string;
+  bubbleColor: string;
+  borderColor: string;
+  typingSpeed: number;
+  holdSeconds: number;
+  mascotScale: number;
+}
+
 export interface Config {
   server: { port: number };
   streamerbot: {
@@ -42,6 +57,7 @@ export interface Config {
     enabled: boolean;
     preset: TtsPreset;
   };
+  appearance: Appearance;
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -82,6 +98,17 @@ export const DEFAULT_CONFIG: Config = {
     enabled: true,
     preset: "francisca-mascote",
   },
+  appearance: {
+    bubbleStyle: "pixel",
+    font: "pixelify",
+    fontSize: 20,
+    textColor: "#1b1f2a",
+    bubbleColor: "#fffdf5",
+    borderColor: "#2b3a2e",
+    typingSpeed: 30,
+    holdSeconds: 4,
+    mascotScale: 3,
+  },
 };
 
 function fail(message: string): never {
@@ -118,9 +145,32 @@ function requireInt(value: unknown, field: string, min: number, max?: number): n
   return value;
 }
 
-function requireNumber(value: unknown, field: string, min: number): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < min) {
-    fail(`${field} deve ser um número maior ou igual a ${min}`);
+function requireNumber(value: unknown, field: string, min: number, max?: number): number {
+  if (
+    typeof value !== "number" ||
+    !Number.isFinite(value) ||
+    value < min ||
+    (max !== undefined && value > max)
+  ) {
+    fail(
+      max !== undefined
+        ? `${field} deve ser um número entre ${min} e ${max}`
+        : `${field} deve ser um número maior ou igual a ${min}`,
+    );
+  }
+  return value;
+}
+
+function requireEnum<T extends string>(value: unknown, field: string, allowed: readonly T[]): T {
+  if (typeof value !== "string" || !allowed.includes(value as T)) {
+    fail(`${field} deve ser um de: ${allowed.join(", ")}`);
+  }
+  return value as T;
+}
+
+function requireColor(value: unknown, field: string): string {
+  if (typeof value !== "string" || !/^#[0-9a-fA-F]{6}$/.test(value)) {
+    fail(`${field} deve ser uma cor hexadecimal no formato #rrggbb`);
   }
   return value;
 }
@@ -188,6 +238,21 @@ function validate(raw: Config): void {
   if (!Object.hasOwn(TTS_PRESETS, raw.tts.preset)) {
     fail(`tts.preset deve ser um dos presets de voz: ${Object.keys(TTS_PRESETS).join(", ")}`);
   }
+
+  requireEnum(raw.appearance.bubbleStyle, "appearance.bubbleStyle", [
+    "pixel",
+    "nuvem",
+    "quadrinho",
+    "minimalista",
+  ]);
+  requireEnum(raw.appearance.font, "appearance.font", ["pixelify", "press-start", "vt323", "nunito"]);
+  requireInt(raw.appearance.fontSize, "appearance.fontSize", 12, 48);
+  requireColor(raw.appearance.textColor, "appearance.textColor");
+  requireColor(raw.appearance.bubbleColor, "appearance.bubbleColor");
+  requireColor(raw.appearance.borderColor, "appearance.borderColor");
+  requireInt(raw.appearance.typingSpeed, "appearance.typingSpeed", 5, 120);
+  requireNumber(raw.appearance.holdSeconds, "appearance.holdSeconds", 1, 30);
+  requireInt(raw.appearance.mascotScale, "appearance.mascotScale", 1, 6);
 }
 
 function mergeRaw(raw: Record<string, unknown>): Config {
@@ -198,6 +263,7 @@ function mergeRaw(raw: Record<string, unknown>): Config {
     bot: mergeSection(DEFAULT_CONFIG.bot, raw.bot, "bot"),
     moderation: mergeSection(DEFAULT_CONFIG.moderation, raw.moderation, "moderation"),
     tts: mergeSection(DEFAULT_CONFIG.tts, raw.tts, "tts"),
+    appearance: mergeSection(DEFAULT_CONFIG.appearance, raw.appearance, "appearance"),
   };
   if (isObject(raw.streamerbot)) {
     merged.streamerbot.replyActions = mergeSection(

@@ -222,6 +222,84 @@ test("saveConfig rejects an invalid port leaving the existing file byte-equal", 
   });
 });
 
+test("appearance section defaults when the file lacks it", () => {
+  withTempConfig(JSON.stringify({ server: { port: 4000 } }), (path) => {
+    const cfg = loadConfig(path);
+    assert.deepEqual(cfg.appearance, {
+      bubbleStyle: "pixel",
+      font: "pixelify",
+      fontSize: 20,
+      textColor: "#1b1f2a",
+      bubbleColor: "#fffdf5",
+      borderColor: "#2b3a2e",
+      typingSpeed: 30,
+      holdSeconds: 4,
+      mascotScale: 3,
+    });
+  });
+});
+
+test("appearance enums reject unknown values naming the field", () => {
+  for (const value of ["x", "PIXEL", 1, null]) {
+    withTempConfig(JSON.stringify({ appearance: { bubbleStyle: value } }), (path) => {
+      assert.throws(
+        () => loadConfig(path),
+        (err: unknown) => err instanceof Error && err.message.includes("appearance.bubbleStyle"),
+      );
+    });
+    withTempConfig(JSON.stringify({ appearance: { font: value } }), (path) => {
+      assert.throws(
+        () => loadConfig(path),
+        (err: unknown) => err instanceof Error && err.message.includes("appearance.font"),
+      );
+    });
+  }
+  for (const bubbleStyle of ["pixel", "nuvem", "quadrinho", "minimalista"]) {
+    assert.equal(parseConfig({ appearance: { bubbleStyle } }).appearance.bubbleStyle, bubbleStyle);
+  }
+  for (const font of ["pixelify", "press-start", "vt323", "nunito"]) {
+    assert.equal(parseConfig({ appearance: { font } }).appearance.font, font);
+  }
+});
+
+test("appearance colors accept #rrggbb and reject other formats naming the field", () => {
+  for (const field of ["textColor", "bubbleColor", "borderColor"]) {
+    for (const good of ["#A1b2C3", "#000000", "#ffffff"]) {
+      assert.equal(parseConfig({ appearance: { [field]: good } }).appearance[field as "textColor"], good);
+    }
+    for (const bad of ["#abc", "red", "#12345g", "#1234567", "123456", 123456]) {
+      withTempConfig(JSON.stringify({ appearance: { [field]: bad } }), (path) => {
+        assert.throws(
+          () => loadConfig(path),
+          (err: unknown) => err instanceof Error && err.message.includes(`appearance.${field}`),
+        );
+      });
+    }
+  }
+});
+
+test("appearance numeric ranges reject out-of-range and non-integers naming the field", () => {
+  const cases: Array<[string, unknown[]]> = [
+    ["fontSize", [11, 49, 20.5, "20"]],
+    ["typingSpeed", [4, 121, 30.5, "30"]],
+    ["holdSeconds", [0.5, 31, "4"]],
+    ["mascotScale", [0, 7, 2.5, "3"]],
+  ];
+  for (const [field, bads] of cases) {
+    for (const bad of bads) {
+      withTempConfig(JSON.stringify({ appearance: { [field]: bad } }), (path) => {
+        assert.throws(
+          () => loadConfig(path),
+          (err: unknown) => err instanceof Error && err.message.includes(`appearance.${field}`),
+        );
+      });
+    }
+  }
+  assert.equal(parseConfig({ appearance: { fontSize: 12, typingSpeed: 5, holdSeconds: 1, mascotScale: 1 } }).appearance.fontSize, 12);
+  assert.equal(parseConfig({ appearance: { fontSize: 48, typingSpeed: 120, holdSeconds: 30, mascotScale: 6 } }).appearance.mascotScale, 6);
+  assert.equal(parseConfig({ appearance: { holdSeconds: 1.5 } }).appearance.holdSeconds, 1.5);
+});
+
 test("saveConfig never writes the env key to the file", () => {
   const previous = process.env.LLM_API_KEY;
   try {
