@@ -1,4 +1,5 @@
 import { StreamerbotClient } from "@streamerbot/client";
+import type { Alert, AlertKind, AlertPlatform } from "./alerts.ts";
 import type { Config } from "./config.ts";
 import type { ChatMessage, Platform } from "./pipeline.ts";
 
@@ -85,6 +86,127 @@ export function normalize(source: string, payload: unknown): ChatMessage | null 
   }
 }
 
+function alertName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed === "" ? null : trimmed.slice(0, 50);
+}
+
+function alertMessageValue(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() !== "" ? value : undefined;
+}
+
+function positiveNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+function genericAlertName(data: Rec): string | null {
+  const user = asRecord(data.user);
+  const candidates = [
+    user?.name,
+    user?.login,
+    data.displayName,
+    data.userName,
+    data.user_name,
+    data.username,
+    data.name,
+  ];
+  for (const candidate of candidates) {
+    const name = alertName(candidate);
+    if (name !== null) return name;
+  }
+  return null;
+}
+
+function makeAlert(
+  platform: AlertPlatform,
+  kind: AlertKind,
+  user: string,
+  amount?: number,
+  message?: string,
+): Alert {
+  const alert: Alert = { platform, kind, user };
+  if (amount !== undefined) alert.amount = amount;
+  if (message !== undefined) alert.message = message;
+  return alert;
+}
+
+function logNoName(eventName: string, data: Rec, log: (line: string) => void): null {
+  log(`Alerta ${eventName} ignorado: sem nome (campos: ${Object.keys(data).join(", ")})`);
+  return null;
+}
+
+const GENERIC_ALERT_EVENTS: Record<string, { platform: AlertPlatform; kind: AlertKind }> = {
+  "YouTube.SuperChat": { platform: "youtube", kind: "superchat" },
+  "YouTube.NewSponsor": { platform: "youtube", kind: "member" },
+  "YouTube.MembershipGift": { platform: "youtube", kind: "giftmember" },
+  "Kick.Follow": { platform: "kick", kind: "follow" },
+  "Kick.Subscription": { platform: "kick", kind: "sub" },
+  "Kick.Resubscription": { platform: "kick", kind: "resub" },
+  "Kick.GiftSubscription": { platform: "kick", kind: "giftsub" },
+  "Kick.MassGiftSubscription": { platform: "kick", kind: "giftbomb" },
+};
+
+export function normalizeAlert(
+  eventName: string,
+  payload: unknown,
+  log: (line: string) => void = () => {},
+): Alert | null {
+  const data = asRecord(asRecord(payload)?.data);
+  if (!data) return null;
+
+  switch (eventName) {
+    case "Twitch.Follow": {
+      const user = alertName(data.user_name);
+      return user ? makeAlert("twitch", "follow", user) : logNoName(eventName, data, log);
+    }
+    case "Twitch.Sub": {
+      const user = alertName(data.displayName);
+      return user
+        ? makeAlert("twitch", "sub", user, undefined, alertMessageValue(data.message))
+        : logNoName(eventName, data, log);
+    }
+    case "Twitch.ReSub": {
+      const user = alertName(data.displayName);
+      return user
+        ? makeAlert("twitch", "resub", user, positiveNumber(data.cumulativeMonths), alertMessageValue(data.message))
+        : logNoName(eventName, data, log);
+    }
+    case "Twitch.GiftSub": {
+      if (data.fromSubBomb === true) return null;
+      const user = data.isAnonymous === true ? "alguém" : alertName(data.displayName);
+      return user ? makeAlert("twitch", "giftsub", user, 1) : logNoName(eventName, data, log);
+    }
+    case "Twitch.GiftBomb": {
+      const user = genericAlertName(data);
+      return user
+        ? makeAlert("twitch", "giftbomb", user, positiveNumber(data.gifts))
+        : logNoName(eventName, data, log);
+    }
+    case "Twitch.Cheer": {
+      const user = data.isAnonymous === true ? "alguém" : alertName(data.displayName);
+      return user
+        ? makeAlert("twitch", "bits", user, positiveNumber(data.bits), alertMessageValue(data.message))
+        : logNoName(eventName, data, log);
+    }
+    case "Twitch.Raid": {
+      const user = alertName(data.from_broadcaster_user_name);
+      return user
+        ? makeAlert("twitch", "raid", user, positiveNumber(data.viewers))
+        : logNoName(eventName, data, log);
+    }
+  }
+
+  const mapped = GENERIC_ALERT_EVENTS[eventName];
+  if (!mapped) return null;
+  const user = genericAlertName(data);
+  if (!user) return logNoName(eventName, data, log);
+  const amount =
+    eventName === "YouTube.MembershipGift" ? positiveNumber(data.count) : undefined;
+  const message = eventName === "YouTube.SuperChat" ? alertMessageValue(data.message) : undefined;
+  return makeAlert(mapped.platform, mapped.kind, user, amount, message);
+}
+
 export type StreamerbotLog = (line: string) => void;
 
 export type StreamerbotStatus = "connecting" | "connected" | "disconnected";
@@ -112,9 +234,28 @@ export interface StreamerbotHooks {
   onListen?(): void;
   onStreamStart?(startedAt: unknown): void;
   onStreamOffline?(): void;
+  onAlert?(alert: Alert): void;
 }
 
 const CHAT_EVENTS = ["Twitch.ChatMessage", "YouTube.Message", "Kick.ChatMessage"] as const;
+
+const ALERT_EVENTS = [
+  "Twitch.Follow",
+  "Twitch.Sub",
+  "Twitch.ReSub",
+  "Twitch.GiftSub",
+  "Twitch.GiftBomb",
+  "Twitch.Cheer",
+  "Twitch.Raid",
+  "YouTube.SuperChat",
+  "YouTube.NewSponsor",
+  "YouTube.MembershipGift",
+  "Kick.Follow",
+  "Kick.Subscription",
+  "Kick.Resubscription",
+  "Kick.GiftSubscription",
+  "Kick.MassGiftSubscription",
+] as const;
 
 export function listenActionMatches(name: unknown, listenAction: string): boolean {
   return typeof name === "string" && listenAction !== "" && name === listenAction;
@@ -176,6 +317,16 @@ export function connectStreamerbot(
         const msg = normalize(payload?.event?.source ?? "", payload?.data);
         if (msg) onMessage(msg);
       });
+    }
+
+    if (hooks.onAlert) {
+      const onAlert = hooks.onAlert;
+      for (const eventName of ALERT_EVENTS) {
+        void client.on(eventName, (payload: unknown) => {
+          const alert = normalizeAlert(eventName, payload, log);
+          if (alert) onAlert(alert);
+        });
+      }
     }
 
     const listenAction = hooks.listenAction ?? "";

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extractStreamStart, listenActionMatches, normalize, nextStatus } from "./streamerbot.ts";
+import { extractStreamStart, listenActionMatches, normalize, normalizeAlert, nextStatus } from "./streamerbot.ts";
 
 // Shapes follow the payload types documented for the Streamer.bot WebSocket events.
 // Twitch matches TwitchChatMessage in @streamerbot/client index.d.ts;
@@ -196,4 +196,199 @@ test("nextStatus follows connecting/connected/disconnected transitions", () => {
   assert.equal(nextStatus("disconnected", "error"), "disconnected");
   assert.equal(nextStatus("disconnected", "connect"), "connected");
   assert.equal(nextStatus("connected", "error"), "connected");
+});
+
+const alertLogs = () => {
+  const lines: string[] = [];
+  return { lines, log: (line: string) => lines.push(line) };
+};
+
+test("normalizeAlert maps typed Twitch payloads for follow, sub, resub, giftsub, cheer and raid", () => {
+  assert.deepEqual(
+    normalizeAlert("Twitch.Follow", {
+      data: { user_id: "1", user_login: "ana", user_name: "Ana", followed_at: "2026-01-01T00:00:00Z" },
+    }),
+    { platform: "twitch", kind: "follow", user: "Ana" },
+  );
+  assert.deepEqual(
+    normalizeAlert("Twitch.Sub", {
+      data: { subTier: 1, emotes: [], badges: [], message: "oi!", userId: "2", userName: "bia", displayName: "Bia", role: 1, isTest: false },
+    }),
+    { platform: "twitch", kind: "sub", user: "Bia", message: "oi!" },
+  );
+  assert.deepEqual(
+    normalizeAlert("Twitch.ReSub", {
+      data: {
+        cumulativeMonths: 6,
+        shareStreak: false,
+        streakMonths: 6,
+        subTier: 1,
+        emotes: [],
+        badges: [],
+        message: "sexto mês",
+        userId: "3",
+        userName: "cida",
+        displayName: "Cida",
+        role: 1,
+        isTest: false,
+      },
+    }),
+    { platform: "twitch", kind: "resub", user: "Cida", amount: 6, message: "sexto mês" },
+  );
+  assert.deepEqual(
+    normalizeAlert("Twitch.Cheer", {
+      data: {
+        internal: false,
+        msgId: "m1",
+        userId: "4",
+        username: "duda",
+        role: 1,
+        subscriber: false,
+        displayName: "Duda",
+        channel: "canal",
+        message: "vai!",
+        isHighlighted: false,
+        isMe: false,
+        isCustomReward: false,
+        isAnonymous: false,
+        isReply: false,
+        bits: 150,
+        firstMessage: false,
+        hasBits: true,
+        emotes: [],
+        cheerEmotes: [],
+        badges: [],
+        monthsSubscribed: 0,
+        isTest: false,
+      },
+    }),
+    { platform: "twitch", kind: "bits", user: "Duda", amount: 150, message: "vai!" },
+  );
+  assert.deepEqual(
+    normalizeAlert("Twitch.Raid", {
+      data: {
+        from_broadcaster_user_id: "9",
+        from_broadcaster_user_login: "edu",
+        from_broadcaster_user_name: "Edu",
+        to_broadcaster_user_id: "10",
+        to_broadcaster_user_login: "canal",
+        to_broadcaster_user_name: "Canal",
+        viewers: 42,
+      },
+    }),
+    { platform: "twitch", kind: "raid", user: "Edu", amount: 42 },
+  );
+});
+
+test("normalizeAlert Twitch.GiftSub uses alguém when anonymous and ignores sub bomb children", () => {
+  const base = {
+    totalSubsGifted: 1,
+    cumulativeMonths: 0,
+    monthsGifted: 1,
+    fromSubBomb: false,
+    subBombCount: 0,
+    recipientUserId: "r1",
+    recipientUsername: "rec",
+    recipientDisplayName: "Rec",
+    subTier: 1,
+    emotes: [],
+    badges: [],
+    userId: "5",
+    userName: "fabio",
+    displayName: "Fábio",
+    role: 1,
+    isTest: false,
+  };
+  assert.deepEqual(
+    normalizeAlert("Twitch.GiftSub", { data: { ...base, isAnonymous: false } }),
+    { platform: "twitch", kind: "giftsub", user: "Fábio", amount: 1 },
+  );
+  assert.deepEqual(
+    normalizeAlert("Twitch.GiftSub", { data: { ...base, isAnonymous: true } }),
+    { platform: "twitch", kind: "giftsub", user: "alguém", amount: 1 },
+  );
+  assert.equal(normalizeAlert("Twitch.GiftSub", { data: { ...base, fromSubBomb: true } }), null);
+  assert.deepEqual(
+    normalizeAlert("Twitch.Cheer", {
+      data: { displayName: "Duda", isAnonymous: true, bits: 50, message: "" },
+    }),
+    { platform: "twitch", kind: "bits", user: "alguém", amount: 50 },
+  );
+});
+
+test("normalizeAlert Twitch.GiftBomb reads user via generic extractor and gifts as amount", () => {
+  assert.deepEqual(
+    normalizeAlert("Twitch.GiftBomb", { data: { user: { name: "Gabi" }, gifts: 5 } }),
+    { platform: "twitch", kind: "giftbomb", user: "Gabi", amount: 5 },
+  );
+  assert.deepEqual(
+    normalizeAlert("Twitch.GiftBomb", { data: { displayName: "Gabi", gifts: 0 } }),
+    { platform: "twitch", kind: "giftbomb", user: "Gabi" },
+  );
+});
+
+test("normalizeAlert maps YouTube and Kick generic payloads", () => {
+  assert.deepEqual(
+    normalizeAlert("YouTube.SuperChat", {
+      data: { user: { id: "u1", name: "Yt Viewer" }, message: "muito bom" },
+    }),
+    { platform: "youtube", kind: "superchat", user: "Yt Viewer", message: "muito bom" },
+  );
+  assert.deepEqual(
+    normalizeAlert("YouTube.NewSponsor", { data: { displayName: "Membro YT" } }),
+    { platform: "youtube", kind: "member", user: "Membro YT" },
+  );
+  assert.deepEqual(
+    normalizeAlert("YouTube.MembershipGift", { data: { user: { login: "gift" }, count: 3 } }),
+    { platform: "youtube", kind: "giftmember", user: "gift", amount: 3 },
+  );
+  assert.deepEqual(
+    normalizeAlert("Kick.Follow", { data: { user: { name: "Kick User" } } }),
+    { platform: "kick", kind: "follow", user: "Kick User" },
+  );
+  assert.deepEqual(
+    normalizeAlert("Kick.Subscription", { data: { user: { login: "kicklogin" } } }),
+    { platform: "kick", kind: "sub", user: "kicklogin" },
+  );
+  assert.deepEqual(
+    normalizeAlert("Kick.Resubscription", { data: { userName: "Kick Name" } }),
+    { platform: "kick", kind: "resub", user: "Kick Name" },
+  );
+  assert.deepEqual(
+    normalizeAlert("Kick.GiftSubscription", { data: { user_name: "Kick Gift" } }),
+    { platform: "kick", kind: "giftsub", user: "Kick Gift" },
+  );
+  assert.deepEqual(
+    normalizeAlert("Kick.MassGiftSubscription", { data: { username: "Kick Mass" } }),
+    { platform: "kick", kind: "giftbomb", user: "Kick Mass" },
+  );
+});
+
+test("normalizeAlert cuts names to 50 chars, drops invalid numbers and logs key names when a name is missing", () => {
+  assert.deepEqual(
+    normalizeAlert("Twitch.Follow", { data: { user_name: "n".repeat(80) } }),
+    { platform: "twitch", kind: "follow", user: "n".repeat(50) },
+  );
+  for (const viewers of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, "42"]) {
+    assert.deepEqual(
+      normalizeAlert("Twitch.Raid", { data: { from_broadcaster_user_name: "Edu", viewers } }),
+      { platform: "twitch", kind: "raid", user: "Edu" },
+    );
+  }
+  const { lines, log } = alertLogs();
+  const result = normalizeAlert("Kick.Follow", { data: { secretValue: "nao-pode-vazar", nested: { x: 1 } } }, log);
+  assert.equal(result, null);
+  assert.equal(lines.length, 1);
+  assert.ok(lines[0].includes("Kick.Follow"));
+  assert.ok(lines[0].includes("secretValue"));
+  assert.ok(lines[0].includes("nested"));
+  assert.equal(lines[0].includes("nao-pode-vazar"), false);
+});
+
+test("normalizeAlert returns null without logging for unknown events or missing data", () => {
+  const { lines, log } = alertLogs();
+  assert.equal(normalizeAlert("Twitch.StreamOnline", { data: { startedAt: "x" } }, log), null);
+  assert.equal(normalizeAlert("Twitch.Follow", null, log), null);
+  assert.equal(normalizeAlert("Twitch.Follow", { data: null }, log), null);
+  assert.equal(lines.length, 0);
 });
