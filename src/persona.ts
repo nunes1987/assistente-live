@@ -1,0 +1,46 @@
+import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+
+export const MAX_PERSONA_CHARS = 8000;
+
+function normalize(text: string): string {
+  return text.replace(/\r\n/g, "\n");
+}
+
+export function validatePersona(text: unknown): string {
+  if (typeof text !== "string") throw new Error("Personalidade inválida: o texto deve ser uma string");
+  const normalized = normalize(text);
+  if (normalized.trim() === "") throw new Error("Personalidade inválida: o texto não pode ficar vazio");
+  if (normalized.length > MAX_PERSONA_CHARS) {
+    throw new Error(`Personalidade inválida: o texto deve ter no máximo ${MAX_PERSONA_CHARS} caracteres`);
+  }
+  return normalized;
+}
+
+export function fallbackPersona(botName: string): string {
+  return `Você é o ${botName}, o assistente simpático e brincalhão da live.`;
+}
+
+export function loadPersona(
+  path: string,
+  templatePath: string,
+  botName: string,
+  warn: (message: string) => void = (message) => console.warn(message),
+): string {
+  try {
+    if (!existsSync(path)) copyFileSync(templatePath, path);
+    const text = normalize(readFileSync(path, "utf8"));
+    if (text.trim() === "") throw new Error("o arquivo está vazio");
+    return text;
+  } catch (err) {
+    warn(`Não foi possível carregar a personalidade de ${path}: ${err instanceof Error ? err.message : String(err)}. Usando a personalidade padrão.`);
+    return fallbackPersona(botName);
+  }
+}
+
+export function savePersona(path: string, text: unknown): string {
+  const normalized = validatePersona(text);
+  const tmp = `${path}.tmp`;
+  writeFileSync(tmp, normalized, "utf8");
+  renameSync(tmp, path);
+  return normalized;
+}
