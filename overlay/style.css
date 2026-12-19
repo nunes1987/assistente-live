@@ -1,3 +1,42 @@
+/* Fontes locais (OFL) */
+@font-face {
+  font-family: "Pixelify Sans";
+  src: url("/fonts/pixelify-sans.ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Press Start 2P";
+  src: url("/fonts/press-start-2p.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "VT323";
+  src: url("/fonts/vt323.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Nunito";
+  src: url("/fonts/nunito.ttf") format("truetype");
+  font-weight: 200 1000;
+  font-display: swap;
+}
+
+:root {
+  --bubble-bg: #fffdf5;
+  --bubble-fg: #1b1f2a;
+  --bubble-border: #2b3a2e;
+  --bubble-font-size: 20px;
+  --bubble-font: "Pixelify Sans", "Segoe UI", system-ui, sans-serif;
+  --mascot-w: 303px;
+  --mascot-h: 510px;
+}
+
 /* Overlay (fundo transparente para o OBS) */
 html.overlay-html,
 body.overlay-body {
@@ -22,8 +61,9 @@ body.overlay-body {
 }
 
 .mascot {
-  width: 220px;
-  height: 220px;
+  width: var(--mascot-w);
+  height: var(--mascot-h);
+  image-rendering: pixelated;
   display: block;
   user-select: none;
   transform-origin: 50% 100%;
@@ -60,34 +100,102 @@ body.overlay-body {
 
 .balloon {
   position: relative;
-  max-width: 420px;
+  box-sizing: border-box;
+  max-width: 360px;
   min-width: 44px;
   min-height: 1.4em;
   padding: 12px 16px;
-  border-radius: 16px;
-  background: #ffffff;
-  color: #1b1b1f;
-  font-size: 20px;
+  background: var(--bubble-bg);
+  color: var(--bubble-fg);
+  font-family: var(--bubble-font);
+  font-size: var(--bubble-font-size);
   line-height: 1.35;
   white-space: pre-wrap;
   word-break: break-word;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
-}
-
-.balloon::after {
-  content: "";
-  position: absolute;
-  left: 48px;
-  bottom: -10px;
-  width: 0;
-  height: 0;
-  border-left: 10px solid transparent;
-  border-right: 10px solid transparent;
-  border-top: 10px solid #ffffff;
 }
 
 .balloon.hidden {
   display: none;
+}
+
+/* pixel: caixa de diálogo retrô, cantos retos e seta em degraus */
+.balloon--pixel {
+  border: 4px solid var(--bubble-border);
+  border-radius: 0;
+  box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.25);
+}
+
+.balloon--pixel::after {
+  content: "";
+  position: absolute;
+  left: 44px;
+  bottom: -12px;
+  width: 20px;
+  height: 12px;
+  background: var(--bubble-border);
+  clip-path: polygon(0 0, 100% 0, 100% 33%, 75% 33%, 75% 66%, 50% 66%, 50% 100%, 0 100%);
+}
+
+/* nuvem: bem arredondado com seta suave */
+.balloon--nuvem {
+  border: 3px solid var(--bubble-border);
+  border-radius: 28px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.2);
+}
+
+.balloon--nuvem::after {
+  content: "";
+  position: absolute;
+  left: 46px;
+  bottom: -11px;
+  width: 18px;
+  height: 18px;
+  background: var(--bubble-bg);
+  border-right: 3px solid var(--bubble-border);
+  border-bottom: 3px solid var(--bubble-border);
+  border-radius: 0 0 50% 0;
+  transform: rotate(45deg);
+}
+
+/* quadrinho: contorno grosso de HQ com seta pontuda */
+.balloon--quadrinho {
+  border: 4px solid var(--bubble-border);
+  border-radius: 18px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
+}
+
+.balloon--quadrinho::before {
+  content: "";
+  position: absolute;
+  left: 49px;
+  bottom: -15px;
+  z-index: 1;
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 12px solid transparent;
+  border-top: 16px solid var(--bubble-bg);
+}
+
+.balloon--quadrinho::after {
+  content: "";
+  position: absolute;
+  left: 42px;
+  bottom: -22px;
+  width: 0;
+  height: 0;
+  border-left: 10px solid transparent;
+  border-right: 16px solid transparent;
+  border-top: 22px solid var(--bubble-border);
+}
+
+/* minimalista: caixa arredondada translúcida, sem seta */
+.balloon--minimalista {
+  background: color-mix(in srgb, var(--bubble-bg) 85%, transparent);
+  border: 0;
+  border-radius: 14px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(4px);
 }
 
 /* Painel */
