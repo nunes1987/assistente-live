@@ -7,8 +7,10 @@ import { connectStreamerbot } from "./streamerbot.ts";
 import type { StreamerbotConnection } from "./streamerbot.ts";
 import { startServer } from "./server.ts";
 import type { ServerAdmin, StartedServer } from "./server.ts";
+import { createAudioStore, createTts } from "./tts.ts";
 
 const CONFIG_PATH = "config.json";
+const TTS_TEST_TEXT = "Oi, tripulação! Essa é a minha voz.";
 
 function fileHasApiKey(path: string): boolean {
   try {
@@ -23,6 +25,8 @@ async function main(): Promise<void> {
   const { config, configured } = loadConfigOrDefault(CONFIG_PATH);
   const llm = createLlm(config.llm);
   const moderation = createModeration(config.moderation);
+  const tts = createTts();
+  const audioStore = createAudioStore();
 
   let server: StartedServer | null = null;
   let streamerbot: StreamerbotConnection | null = null;
@@ -31,6 +35,8 @@ async function main(): Promise<void> {
     config,
     llm,
     moderation,
+    tts,
+    audioStore,
     overlay: { broadcast: (msg) => server?.broadcast(msg) },
     reply: async (platform, text, user) => {
       if (!streamerbot) throw new Error("Streamer.bot desabilitado na configuração");
@@ -76,12 +82,20 @@ async function main(): Promise<void> {
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
       }
     },
+    testTts: async (preset) => {
+      try {
+        const audio = await tts.synthesize(TTS_TEST_TEXT, preset ?? config.tts.preset);
+        return { ok: true, audio: `/audio/${audioStore.put(audio)}.mp3` };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    },
     onSaved: () => {
       setTimeout(() => void shutdown(75), 300);
     },
   };
 
-  server = await startServer({ port: config.server.port, pipeline, admin });
+  server = await startServer({ port: config.server.port, pipeline, admin, audio: audioStore });
 
   if (config.streamerbot.enabled) {
     streamerbot = connectStreamerbot(config.streamerbot, (msg) => pipeline.handle(msg));
