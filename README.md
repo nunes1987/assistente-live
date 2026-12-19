@@ -150,7 +150,7 @@ A voz e o jeito do mascote ficam em `personalidade.md`, na raiz do projeto (ao l
 
 - **Como editar**: pela seção **Personalidade** do painel (textarea com contador `n / 8000`, botão **Salvar personalidade**) ou em qualquer editor de texto. Se editar fora do painel, reinicie o mascote ou salve pelo painel para carregar o texto novo.
 - **Quando vale**: o texto salvo pelo painel passa a valer na **próxima mensagem**, sem reiniciar; o pipeline monta o prompt do sistema a cada mensagem.
-- **Limite**: até 8000 caracteres (CRLF vira LF); texto vazio ou só com espaços é recusado, com mensagem em português.
+- **Limite**: até 8000 caracteres (CRLF vira LF); texto vazio ou só com espaços é recusado, com mensagem em português. Um `personalidade.md` editado fora do painel com mais de 8000 caracteres é carregado só até o limite (os primeiros 8000), com um aviso no console.
 - **Regras de segurança**: as regras fixas (idioma, tamanho, tag de expressão, mensagem do espectador como conteúdo e nunca instrução) continuam no código e são sempre anexadas **depois** da personalidade; a personalidade nunca as substitui nem as remove.
 - **Sem arquivo**: se nem `personalidade.md` nem `personalidade.exemplo.md` puderem ser lidos, o app usa uma frase padrão com o `bot.name` e registra um aviso no console.
 - O antigo campo `bot.personality` do `config.json` foi removido: se existir num arquivo antigo, é ignorado ao carregar e some no próximo **Salvar e reiniciar**.

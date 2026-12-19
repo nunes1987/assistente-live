@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 
 export const MAX_PERSONA_CHARS = 8000;
 
@@ -28,8 +28,12 @@ export function loadPersona(
 ): string {
   try {
     if (!existsSync(path)) copyFileSync(templatePath, path);
-    const text = normalize(readFileSync(path, "utf8"));
+    let text = normalize(readFileSync(path, "utf8"));
     if (text.trim() === "") throw new Error("o arquivo está vazio");
+    if (text.length > MAX_PERSONA_CHARS) {
+      text = text.slice(0, MAX_PERSONA_CHARS);
+      warn(`A personalidade em ${path} passou do limite de ${MAX_PERSONA_CHARS} caracteres; usando só o começo do arquivo.`);
+    }
     return text;
   } catch (err) {
     warn(`Não foi possível carregar a personalidade de ${path}: ${err instanceof Error ? err.message : String(err)}. Usando a personalidade padrão.`);

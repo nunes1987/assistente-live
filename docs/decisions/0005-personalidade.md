@@ -33,7 +33,7 @@ A personalidade do mascote era uma única frase em `bot.personality`, dentro do 
 
 - `bot.personality` deixa de existir; quem tinha uma frase personalizada no `config.json` deve copiá-la para `personalidade.md` (ela é ignorada e some no próximo salvamento).
 - Editar `personalidade.md` fora do painel só passa a valer depois de reiniciar o app ou de salvar pelo painel; pelo painel vale na próxima mensagem.
-- A persona é limitada a 8000 caracteres; textos maiores são recusados com erro em português.
+- A persona é limitada a 8000 caracteres; textos maiores são recusados com erro em português. Um `personalidade.md` editado fora do painel com mais de 8000 caracteres é carregado truncado nos primeiros 8000, com um aviso no console.
 - O arquivo `personalidade.md` fica fora do Git, como `config.json`; o modelo `personalidade.exemplo.md` é versionado.
 
 ## Valores ajustáveis

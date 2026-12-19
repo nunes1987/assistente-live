@@ -60,6 +60,30 @@ test("loadPersona normalizes CRLF and trims nothing from the user text", () => {
   });
 });
 
+test("loadPersona truncates an over-limit file to 8000 chars and warns once", () => {
+  withTempDir((dir) => {
+    const userPath = join(dir, "personalidade.md");
+    writeFileSync(userPath, "x".repeat(MAX_PERSONA_CHARS + 1), "utf8");
+    const warnings: string[] = [];
+    const persona = loadPersona(userPath, join(dir, "nao-existe.md"), "Mascote", (msg) => warnings.push(msg));
+    assert.equal(persona, "x".repeat(MAX_PERSONA_CHARS));
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /8000/);
+  });
+});
+
+test("loadPersona keeps exactly 8000 chars intact with no warning", () => {
+  withTempDir((dir) => {
+    const userPath = join(dir, "personalidade.md");
+    const text = "x".repeat(MAX_PERSONA_CHARS);
+    writeFileSync(userPath, text, "utf8");
+    const warnings: string[] = [];
+    const persona = loadPersona(userPath, join(dir, "nao-existe.md"), "Mascote", (msg) => warnings.push(msg));
+    assert.equal(persona, text);
+    assert.deepEqual(warnings, []);
+  });
+});
+
 test("validatePersona accepts 8000 chars and rejects 8001", () => {
   assert.equal(validatePersona("x".repeat(MAX_PERSONA_CHARS)), "x".repeat(8000));
   assert.throws(
