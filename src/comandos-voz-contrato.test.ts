@@ -1086,4 +1086,3 @@ test("página temporária de teste de voz removida; iniciar.bat sem teste-voz e 
   const gitignore = readFileSync(join(root, ".gitignore"), "utf8");
   assert.equal(gitignore.split(/\r?\n/).some((line) => line.trim() === "anotacoes/"), true);
 });
-
