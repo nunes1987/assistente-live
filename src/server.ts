@@ -7,9 +7,11 @@ import { WebSocketServer } from "ws";
 import type { Config } from "./config.ts";
 import type { Expression } from "./llm.ts";
 import type { ChatMessage, LogEntry, OverlayMessage } from "./pipeline.ts";
+import { TTS_PRESETS } from "./tts.ts";
 
 const DEFAULT_OVERLAY_ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..", "overlay");
 const MAX_BODY_BYTES = 16 * 1024;
+const AUDIO_PATH = /^\/audio\/([0-9a-f-]{36})\.mp3$/;
 
 const CONTENT_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -34,6 +36,7 @@ export interface ServerAdmin {
   getConfig(): { config: Config; hasApiKey: boolean; apiKeyFromEnv: boolean; configured: boolean };
   saveConfig(input: unknown, clearApiKey: boolean): { panelUrl: string };
   testLlm(): Promise<{ ok: true; text: string; expression: Expression } | { ok: false; error: string }>;
+  testTts?(preset?: string): Promise<{ ok: true; audio: string } | { ok: false; error: string }>;
   onSaved(): void;
 }
 
@@ -42,6 +45,7 @@ export interface ServerOptions {
   pipeline: ServerPipeline;
   overlayRoot?: string;
   admin?: ServerAdmin;
+  audio?: { get(id: string): Buffer | undefined };
 }
 
 export interface StartedServer {
@@ -127,11 +131,12 @@ function readJsonBody(req: IncomingMessage): Promise<BodyResult> {
 }
 
 export async function startServer(options: ServerOptions): Promise<StartedServer> {
-  const { pipeline, admin } = options;
+  const { pipeline, admin, audio } = options;
   const overlayRoot = resolve(options.overlayRoot ?? DEFAULT_OVERLAY_ROOT);
   const wss = new WebSocketServer({ noServer: true });
   let actualPort = options.port;
   let llmTestRunning = false;
+  let ttsTestRunning = false;
 
   function hostAllowed(req: IncomingMessage): boolean {
     const host = (req.headers.host ?? "").toLowerCase();
@@ -183,6 +188,22 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
       pathname = new URL(req.url ?? "/", "http://localhost").pathname;
     } catch {
       sendText(res, 400, "URL inválida");
+      return;
+    }
+
+    if (method === "GET" && pathname.startsWith("/audio/")) {
+      const match = AUDIO_PATH.exec(pathname);
+      const data = match ? audio?.get(match[1]) : undefined;
+      if (!data) {
+        sendText(res, 404, "Não encontrado");
+        return;
+      }
+      res.writeHead(200, {
+        "Content-Type": "audio/mpeg",
+        "Content-Length": data.length,
+        "Cache-Control": "no-store",
+      });
+      res.end(data);
       return;
     }
 
@@ -252,6 +273,40 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
         sendJson(res, 200, { ok: false, error: err instanceof Error ? err.message : String(err) });
       } finally {
         llmTestRunning = false;
+      }
+      return;
+    }
+
+    if (admin && method === "POST" && pathname === "/api/tts-test") {
+      const body = await readJsonBody(req);
+      if (!body.ok) {
+        sendText(res, body.status, body.message);
+        return;
+      }
+      if (!admin.testTts) {
+        sendText(res, 404, "Não encontrado");
+        return;
+      }
+      const fields = body.value as Record<string, unknown>;
+      const rawPreset = fields.preset;
+      if (rawPreset !== undefined && (typeof rawPreset !== "string" || !Object.hasOwn(TTS_PRESETS, rawPreset))) {
+        sendJson(res, 400, {
+          error: `tts.preset deve ser um dos presets de voz: ${Object.keys(TTS_PRESETS).join(", ")}`,
+        });
+        return;
+      }
+      if (ttsTestRunning) {
+        sendJson(res, 409, { error: "teste em andamento" });
+        return;
+      }
+      ttsTestRunning = true;
+      try {
+        const result = await admin.testTts(typeof rawPreset === "string" ? rawPreset : undefined);
+        sendJson(res, 200, result);
+      } catch (err) {
+        sendJson(res, 200, { ok: false, error: err instanceof Error ? err.message : String(err) });
+      } finally {
+        ttsTestRunning = false;
       }
       return;
     }

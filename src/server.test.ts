@@ -15,14 +15,28 @@ import type { ServerAdmin, StartedServer } from "./server.ts";
 
 interface FakeAdmin {
   admin: ServerAdmin;
-  state: { savedInput: unknown; savedClear: boolean | null; savedCalls: number; onSavedCalls: number };
+  state: {
+    savedInput: unknown;
+    savedClear: boolean | null;
+    savedCalls: number;
+    onSavedCalls: number;
+    ttsCalls: Array<string | undefined>;
+  };
   config: Config;
 }
+
+const TTS_AUDIO_PATH = "/audio/11111111-2222-4333-8444-555555555555.mp3";
 
 function makeAdmin(overrides: Partial<ServerAdmin> = {}): FakeAdmin {
   const config = structuredClone(DEFAULT_CONFIG);
   config.llm.apiKey = "file-secret-key";
-  const state = { savedInput: null as unknown, savedClear: null as boolean | null, savedCalls: 0, onSavedCalls: 0 };
+  const state = {
+    savedInput: null as unknown,
+    savedClear: null as boolean | null,
+    savedCalls: 0,
+    onSavedCalls: 0,
+    ttsCalls: [] as Array<string | undefined>,
+  };
   const admin: ServerAdmin = {
     configured: () => true,
     streamerbotStatus: () => "connected",
@@ -41,6 +55,10 @@ function makeAdmin(overrides: Partial<ServerAdmin> = {}): FakeAdmin {
       return { panelUrl: `http://127.0.0.1:${typeof port === "number" ? port : 3737}/panel` };
     },
     testLlm: async () => ({ ok: true, text: "Oi!", expression: "feliz" }),
+    testTts: async (preset) => {
+      state.ttsCalls.push(preset);
+      return { ok: true, audio: TTS_AUDIO_PATH };
+    },
     onSaved: () => {
       state.onSavedCalls++;
     },
@@ -102,6 +120,7 @@ function makeOverlayRoot(): string {
 
 async function setup(
   admin?: ServerAdmin,
+  audio?: { get(id: string): Buffer | undefined },
 ): Promise<{ server: StartedServer; port: number; cleanup: () => Promise<void> }> {
   const overlayRoot = makeOverlayRoot();
   const config = structuredClone(DEFAULT_CONFIG);
@@ -116,7 +135,7 @@ async function setup(
     reply: async () => {},
     now: () => 0,
   });
-  server = await startServer({ port: 0, pipeline, overlayRoot, admin });
+  server = await startServer({ port: 0, pipeline, overlayRoot, admin, audio });
   const port = server.port;
   return {
     server,
@@ -349,6 +368,12 @@ test("without admin, new routes return 404 and /api/state gets configured and st
       body: "{}",
     });
     assert.equal(llmTest.status, 404);
+    const ttsTest = await httpRequest(port, "/api/tts-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(ttsTest.status, 404);
   } finally {
     await cleanup();
   }
@@ -532,6 +557,157 @@ test("POST /api/llm-test returns ok result, ok false error and rejects non-JSON"
     assert.deepEqual(JSON.parse(res.body), { ok: false, error: "LLM HTTP 401" });
   } finally {
     await second.cleanup();
+  }
+});
+
+test("GET /audio/<uuid>.mp3 serves stored bytes with audio/mpeg and no-store, else 404/403", async () => {
+  const id = "11111111-2222-4333-8444-555555555555";
+  const audio = { get: (candidate: string) => (candidate === id ? Buffer.from("ID3fake-mp3") : undefined) };
+  const { port, cleanup } = await setup(undefined, audio);
+  try {
+    const res = await httpRequest(port, `/audio/${id}.mp3`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers["content-type"], "audio/mpeg");
+    assert.equal(res.headers["cache-control"], "no-store");
+    assert.equal(res.body, "ID3fake-mp3");
+
+    const unknown = await httpRequest(port, "/audio/00000000-0000-4000-8000-000000000000.mp3");
+    assert.equal(unknown.status, 404);
+
+    const badHost = await httpRequest(port, `/audio/${id}.mp3`, { headers: { Host: "evil.example" } });
+    assert.equal(badHost.status, 403);
+
+    for (const path of [
+      "/audio/../package.json",
+      "/audio/..%2fpackage.json",
+      "/audio/%2e%2e%2fpackage.json",
+      "/audio/abc.mp3",
+      `/audio/${id}.wav`,
+      `/audio/${id}.mp3/../../package.json`,
+    ]) {
+      const bad = await httpRequest(port, path);
+      assert.equal(bad.status, 404, path);
+      assert.ok(!bad.body.includes("secret"), path);
+    }
+  } finally {
+    await cleanup();
+  }
+});
+
+test("POST /api/tts-test returns ok result, error result, 400 unknown preset and enforces body rules", async () => {
+  const fake = makeAdmin();
+  const { port, cleanup } = await setup(fake.admin);
+  try {
+    const ok = await httpRequest(port, "/api/tts-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(ok.status, 200);
+    assert.deepEqual(JSON.parse(ok.body), { ok: true, audio: TTS_AUDIO_PATH });
+    assert.deepEqual(fake.state.ttsCalls, [undefined]);
+
+    const withPreset = await httpRequest(port, "/api/tts-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ preset: "francisca-fofinha" }),
+    });
+    assert.equal(withPreset.status, 200);
+    assert.deepEqual(fake.state.ttsCalls, [undefined, "francisca-fofinha"]);
+
+    for (const body of [{ preset: "voz-x" }, { preset: 123 }, { preset: null }]) {
+      const bad = await httpRequest(port, "/api/tts-test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      assert.equal(bad.status, 400, JSON.stringify(body));
+      const parsed = JSON.parse(bad.body) as { error?: string };
+      assert.ok(typeof parsed.error === "string" && parsed.error.includes("preset"));
+    }
+    assert.equal(fake.state.ttsCalls.length, 2);
+
+    const textPlain = await httpRequest(port, "/api/tts-test", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: "{}",
+    });
+    assert.equal(textPlain.status, 415);
+
+    const big = await httpRequest(port, "/api/tts-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pad: "x".repeat(17 * 1024) }),
+    });
+    assert.equal(big.status, 413);
+
+    const badHost = await httpRequest(port, "/api/tts-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Host: "evil.example" },
+      body: "{}",
+    });
+    assert.equal(badHost.status, 403);
+  } finally {
+    await cleanup();
+  }
+
+  const errorFake = makeAdmin({ testTts: async () => ({ ok: false, error: "Edge TTS caiu" }) });
+  const second = await setup(errorFake.admin);
+  try {
+    const res = await httpRequest(second.port, "/api/tts-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(res.status, 200);
+    assert.deepEqual(JSON.parse(res.body), { ok: false, error: "Edge TTS caiu" });
+  } finally {
+    await second.cleanup();
+  }
+});
+
+test("POST /api/tts-test while one is running gets 409 and frees the slot afterwards", async () => {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let calls = 0;
+  const fake = makeAdmin({
+    testTts: async () => {
+      calls++;
+      await gate;
+      return { ok: true, audio: TTS_AUDIO_PATH };
+    },
+  });
+  const { port, cleanup } = await setup(fake.admin);
+  try {
+    const first = httpRequest(port, "/api/tts-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    await settle(40);
+    const second = await httpRequest(port, "/api/tts-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(second.status, 409);
+    assert.deepEqual(JSON.parse(second.body), { error: "teste em andamento" });
+    release();
+    const firstRes = await first;
+    assert.equal(firstRes.status, 200);
+
+    const third = await httpRequest(port, "/api/tts-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(third.status, 200);
+    assert.equal(calls, 2);
+  } finally {
+    release();
+    await cleanup();
   }
 });
 
