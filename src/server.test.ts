@@ -10,6 +10,7 @@ import { DEFAULT_CONFIG } from "./config.ts";
 import type { Appearance, Config } from "./config.ts";
 import { createModeration } from "./moderation.ts";
 import { createPipeline } from "./pipeline.ts";
+import { validatePersona } from "./persona.ts";
 import { startServer } from "./server.ts";
 import type { ServerAdmin, StartedServer } from "./server.ts";
 
@@ -21,6 +22,7 @@ interface FakeAdmin {
     savedCalls: number;
     onSavedCalls: number;
     ttsCalls: Array<string | undefined>;
+    persona: string;
   };
   config: Config;
 }
@@ -36,6 +38,7 @@ function makeAdmin(overrides: Partial<ServerAdmin> = {}): FakeAdmin {
     savedCalls: 0,
     onSavedCalls: 0,
     ttsCalls: [] as Array<string | undefined>,
+    persona: "Você é o Mascote.",
   };
   const admin: ServerAdmin = {
     configured: () => true,
@@ -61,6 +64,10 @@ function makeAdmin(overrides: Partial<ServerAdmin> = {}): FakeAdmin {
     },
     onSaved: () => {
       state.onSavedCalls++;
+    },
+    getPersona: () => state.persona,
+    savePersona: (text) => {
+      state.persona = validatePersona(text);
     },
     ...overrides,
   };
@@ -443,6 +450,13 @@ test("without admin, new routes return 404 and /api/state gets configured and st
       body: "{}",
     });
     assert.equal(ttsTest.status, 404);
+    assert.equal((await httpRequest(port, "/api/persona")).status, 404);
+    const personaPost = await httpRequest(port, "/api/persona", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "oi" }),
+    });
+    assert.equal(personaPost.status, 404);
   } finally {
     await cleanup();
   }
@@ -776,6 +790,92 @@ test("POST /api/tts-test while one is running gets 409 and frees the slot afterw
     assert.equal(calls, 2);
   } finally {
     release();
+    await cleanup();
+  }
+});
+
+test("GET /api/persona returns the current text", async () => {
+  const fake = makeAdmin();
+  const { port, cleanup } = await setup(fake.admin);
+  try {
+    const res = await httpRequest(port, "/api/persona");
+    assert.equal(res.status, 200);
+    assert.ok(res.headers["content-type"]?.includes("application/json"));
+    assert.deepEqual(JSON.parse(res.body), { text: "Você é o Mascote." });
+  } finally {
+    await cleanup();
+  }
+});
+
+test("POST /api/persona valid saves and the next GET returns the normalized text", async () => {
+  const fake = makeAdmin();
+  const { port, cleanup } = await setup(fake.admin);
+  try {
+    const res = await httpRequest(port, "/api/persona", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "Sou o Bolinha.\r\nFalo com a tripulação." }),
+    });
+    assert.equal(res.status, 200);
+    assert.deepEqual(JSON.parse(res.body), { ok: true });
+    const get = await httpRequest(port, "/api/persona");
+    assert.equal(get.status, 200);
+    assert.deepEqual(JSON.parse(get.body), { text: "Sou o Bolinha.\nFalo com a tripulação." });
+    assert.equal(fake.state.onSavedCalls, 0, "salvar personalidade não pode reiniciar o app");
+  } finally {
+    await cleanup();
+  }
+});
+
+test("POST /api/persona invalid text returns 400 and does not save", async () => {
+  const fake = makeAdmin();
+  const { port, cleanup } = await setup(fake.admin);
+  try {
+    for (const body of [{ text: "x".repeat(8001) }, { text: 5 }, { text: "" }, { text: "   " }, {}]) {
+      const res = await httpRequest(port, "/api/persona", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      assert.equal(res.status, 400, Object.keys(body).join(","));
+      assert.ok(res.headers["content-type"]?.includes("application/json"));
+      const parsed = JSON.parse(res.body) as { error?: unknown };
+      assert.ok(typeof parsed.error === "string" && parsed.error.length > 0);
+    }
+    assert.equal(fake.state.persona, "Você é o Mascote.");
+    assert.equal(fake.state.onSavedCalls, 0);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("POST /api/persona enforces JSON content type, body limit and Host", async () => {
+  const fake = makeAdmin();
+  const { port, cleanup } = await setup(fake.admin);
+  try {
+    const textPlain = await httpRequest(port, "/api/persona", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify({ text: "oi" }),
+    });
+    assert.equal(textPlain.status, 415);
+
+    const big = await httpRequest(port, "/api/persona", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "oi", pad: "x".repeat(17 * 1024) }),
+    });
+    assert.equal(big.status, 413);
+
+    const badHost = await httpRequest(port, "/api/persona", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Host: "evil.example" },
+      body: JSON.stringify({ text: "oi" }),
+    });
+    assert.equal(badHost.status, 403);
+    assert.equal((await httpRequest(port, "/api/persona", { headers: { Host: "evil.example" } })).status, 403);
+    assert.equal(fake.state.persona, "Você é o Mascote.");
+  } finally {
     await cleanup();
   }
 });

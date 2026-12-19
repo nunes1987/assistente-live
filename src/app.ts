@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { loadConfigOrDefault, saveConfig as writeConfig } from "./config.ts";
 import { buildSystemPrompt, createLlm } from "./llm.ts";
 import { createModeration } from "./moderation.ts";
+import { loadPersona, savePersona as writePersona } from "./persona.ts";
 import { createPipeline } from "./pipeline.ts";
 import { connectStreamerbot } from "./streamerbot.ts";
 import type { StreamerbotConnection } from "./streamerbot.ts";
@@ -10,6 +11,8 @@ import type { ServerAdmin, StartedServer } from "./server.ts";
 import { createAudioStore, createTts } from "./tts.ts";
 
 const CONFIG_PATH = "config.json";
+const PERSONA_PATH = "personalidade.md";
+const PERSONA_TEMPLATE_PATH = "personalidade.exemplo.md";
 const TTS_TEST_TEXT = "Oi, tripulação! Essa é a minha voz.";
 
 function fileHasApiKey(path: string): boolean {
@@ -23,6 +26,7 @@ function fileHasApiKey(path: string): boolean {
 
 async function main(): Promise<void> {
   const { config, configured } = loadConfigOrDefault(CONFIG_PATH);
+  let persona = loadPersona(PERSONA_PATH, PERSONA_TEMPLATE_PATH, config.bot.name);
   const llm = createLlm(config.llm);
   const moderation = createModeration(config.moderation);
   const tts = createTts();
@@ -37,6 +41,7 @@ async function main(): Promise<void> {
     moderation,
     tts,
     audioStore,
+    getPersona: () => persona,
     overlay: { broadcast: (msg) => server?.broadcast(msg) },
     reply: async (platform, text, user) => {
       if (!streamerbot) throw new Error("Streamer.bot desabilitado na configuração");
@@ -75,7 +80,7 @@ async function main(): Promise<void> {
     },
     testLlm: async () => {
       try {
-        const reply = await llm.ask(buildSystemPrompt(config.bot), "Painel (teste) disse: diga oi em uma frase");
+        const reply = await llm.ask(buildSystemPrompt(config.bot, persona), "Painel (teste) disse: diga oi em uma frase");
         if (reply === null) return { ok: false, error: "LLM não retornou resposta" };
         return { ok: true, text: reply.text, expression: reply.expression };
       } catch (err) {
@@ -89,6 +94,10 @@ async function main(): Promise<void> {
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
       }
+    },
+    getPersona: () => persona,
+    savePersona: (text) => {
+      persona = writePersona(PERSONA_PATH, text);
     },
     onSaved: () => {
       setTimeout(() => void shutdown(75), 300);

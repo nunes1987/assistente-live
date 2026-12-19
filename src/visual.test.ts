@@ -200,6 +200,8 @@ function makeAdmin(configPath: string, state: { savedCalls: number }): ServerAdm
       return { panelUrl: `http://127.0.0.1:${saved.server.port}/panel` };
     },
     testLlm: async () => ({ ok: true, text: "Oi!", expression: "feliz" }),
+    getPersona: () => "",
+    savePersona: () => {},
     onSaved: () => {},
   };
 }

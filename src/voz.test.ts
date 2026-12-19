@@ -114,6 +114,8 @@ function makeAdmin(overrides: Partial<ServerAdmin> = {}): { admin: ServerAdmin; 
     },
     testLlm: async () => ({ ok: true, text: "Oi!", expression: "feliz" }),
     testTts: async () => ({ ok: false, error: "tts não configurado no fake" }),
+    getPersona: () => "",
+    savePersona: () => {},
     onSaved: () => {},
     ...overrides,
   };
@@ -794,6 +796,8 @@ test("POST /api/config grava e devolve a seção tts (round-trip por arquivo rea
       return { panelUrl: "http://127.0.0.1:4444/panel" };
     },
     testLlm: async () => ({ ok: true, text: "Oi!", expression: "neutro" }),
+    getPersona: () => "",
+    savePersona: () => {},
     onSaved: () => {},
   };
   const { port, cleanup } = await startTestServer({ admin });

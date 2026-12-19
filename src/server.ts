@@ -40,6 +40,8 @@ export interface ServerAdmin {
   saveConfig(input: unknown, clearApiKey: boolean): { panelUrl: string };
   testLlm(): Promise<{ ok: true; text: string; expression: Expression } | { ok: false; error: string }>;
   testTts?(preset?: string): Promise<{ ok: true; audio: string } | { ok: false; error: string }>;
+  getPersona(): string;
+  savePersona(text: unknown): void;
   onSaved(): void;
 }
 
@@ -259,6 +261,28 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
       }
       res.on("finish", () => admin.onSaved());
       sendJson(res, 200, { restarting: true, panelUrl: result.panelUrl });
+      return;
+    }
+
+    if (admin && method === "GET" && pathname === "/api/persona") {
+      sendJson(res, 200, { text: admin.getPersona() });
+      return;
+    }
+
+    if (admin && method === "POST" && pathname === "/api/persona") {
+      const body = await readJsonBody(req);
+      if (!body.ok) {
+        sendText(res, body.status, body.message);
+        return;
+      }
+      const fields = body.value as Record<string, unknown>;
+      try {
+        admin.savePersona(fields.text);
+      } catch (err) {
+        sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+        return;
+      }
+      sendJson(res, 200, { ok: true });
       return;
     }
 

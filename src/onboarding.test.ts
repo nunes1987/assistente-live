@@ -17,6 +17,7 @@ import { nextStatus } from "./streamerbot.ts";
 import { startServer } from "./server.ts";
 import type { AdminStreamerbotStatus, ServerAdmin, ServerPipeline, StartedServer } from "./server.ts";
 import { buildSystemPrompt } from "./llm.ts";
+import { fallbackPersona } from "./persona.ts";
 import type { Expression } from "./llm.ts";
 import type { ChatMessage, LogEntry } from "./pipeline.ts";
 
@@ -255,6 +256,8 @@ function buildAdmin(options: {
       return { panelUrl: `http://127.0.0.1:${saved.server.port}/panel` };
     },
     testLlm: options.testLlm ?? (async () => ({ ok: true, text: "oi", expression: "feliz" as const })),
+    getPersona: () => "",
+    savePersona: () => {},
     onSaved() {},
   };
 }
@@ -1055,7 +1058,7 @@ test("app real: llm-test usa prompt do sistema, texto do contrato, chave do ambi
       assert.ok(!auth.includes(FILE_KEY), "não deveria usar a chave do arquivo quando há env");
       const sent = JSON.parse(call.body) as { model: string; messages: Array<{ role: string; content: string }> };
       assert.equal(sent.model, "modelo-fake");
-      assert.equal(sent.messages[0].content, buildSystemPrompt(config.bot));
+      assert.equal(sent.messages[0].content, buildSystemPrompt(config.bot, fallbackPersona(config.bot.name)));
       assert.equal(sent.messages[1].content, "Painel (teste) disse: diga oi em uma frase");
 
       fake.setMode("hold");
