@@ -44,7 +44,16 @@ export function loadPersona(
 export function savePersona(path: string, text: unknown): string {
   const normalized = validatePersona(text);
   const tmp = `${path}.tmp`;
-  writeFileSync(tmp, normalized, "utf8");
-  renameSync(tmp, path);
+  try {
+    writeFileSync(tmp, normalized, "utf8");
+    renameSync(tmp, path);
+  } catch (err) {
+    try {
+      rmSync(tmp, { force: true });
+    } catch {
+      // ignora erro da limpeza e relança a falha original
+    }
+    throw err;
+  }
   return normalized;
 }

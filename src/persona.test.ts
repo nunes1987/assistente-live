@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_PERSONA_CHARS, loadPersona, savePersona, validatePersona } from "./persona.ts";
@@ -134,5 +134,16 @@ test("savePersona rejects invalid text leaving the existing file byte-equal", ()
     assert.throws(() => savePersona(path, 5));
     assert.equal(readFileSync(path, "utf8"), original);
     assert.equal(existsSync(path + ".tmp"), false);
+  });
+});
+
+test("savePersona removes the tmp file and rethrows when rename fails", () => {
+  withTempDir((dir) => {
+    const path = join(dir, "personalidade.md");
+    mkdirSync(path);
+    assert.throws(() => savePersona(path, "persona nova"));
+    assert.equal(existsSync(path + ".tmp"), false);
+    assert.equal(existsSync(path), true);
+    assert.equal(statSync(path).isDirectory(), true);
   });
 });
