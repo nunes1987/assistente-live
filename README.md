@@ -194,7 +194,7 @@ A chave fica **só** na variável de ambiente `TAVILY_API_KEY`: nunca vai para o
 
 - **No chat**: o mascote só chama `pesquisar_web` quando não sabe a resposta ou quando a pergunta depende de fatos recentes. Entre uma pesquisa e outra há um intervalo (`search.cooldownSeconds`, padrão 30 s, de 5 a 600).
   - Se alguém pedir uma pesquisa dentro do intervalo, o mascote responde na hora que já vai ver ("Espera aí um pouquinho, Fulano…") e guarda o pedido numa **lista de espera de até 3**.
-  - Quando o intervalo acaba, o primeiro da lista é pesquisado e respondido pelo nome; os próximos entram na vez conforme o intervalo passa.
+  - Quando o intervalo acaba, o primeiro da lista é pesquisado e respondido pelo nome; os próximos entram na vez conforme o intervalo passa. Se uma pesquisa pela voz acontecer enquanto alguém espera, o pedido guardado só roda depois do novo intervalo.
   - Se a lista estiver cheia, o mascote avisa ("Tô com muita coisa pra pesquisar agora…") e não guarda o pedido.
   - Se o mascote for silenciado antes de um pedido guardado rodar, ele é descartado (aparece como `descartado` no registro).
 - **Na voz**: o comando de voz também pode pesquisar, mas **não espera o intervalo**; uma pesquisa pela voz reinicia a contagem do intervalo do chat.

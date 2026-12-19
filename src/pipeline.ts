@@ -173,6 +173,10 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     const delay = Math.max(0, searchAccess.gate.msUntilFree());
     setTimer(() => {
       timerPending = false;
+      if (!searchAccess.gate.isFree()) {
+        scheduleWaiting(searchAccess);
+        return;
+      }
       const item = waiting.shift();
       if (!item) return;
       deferredPending++;
@@ -314,6 +318,10 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
   }
 
   async function runDeferred(searchAccess: SearchAccess, job: QueueJob, consulta: string): Promise<void> {
+    if (!searchAccess.gate.isFree()) {
+      waiting.unshift({ msg: job.msg, prompt: job.prompt, consulta });
+      return;
+    }
     searchAccess.gate.mark();
     const result = await runSearchSafe(searchAccess, consulta);
     const answer = await answerWithSearch({

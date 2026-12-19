@@ -262,6 +262,86 @@ test("muted deferred job is dropped and logged, and the next waiting item is sti
   assert.equal(last.text, "Ok!");
 });
 
+test("waiting timer rechecks the gate and waits for the new cooldown after a voice search", async () => {
+  const ctx = setup({
+    chat: (_call, messages) => {
+      if (messages.some((m) => m.role === "tool")) return { content: "[feliz] Ok!", toolCalls: [] };
+      if (messages.some((m) => m.role === "user" && m.content.includes("Ana"))) return toolCall("c_ana", "segunda pergunta");
+      return toolCall("c", "primeira pergunta");
+    },
+  });
+  ctx.pipeline.handle(makeMessage());
+  await flush();
+  assert.deepEqual(ctx.searchCalls, ["primeira pergunta"]);
+
+  ctx.advance(1000);
+  ctx.pipeline.handle(makeMessage({ userId: "u2", user: "Ana", text: "!mascote segunda pergunta" }));
+  await flush();
+  assert.equal(ctx.timers.length, 1);
+  assert.equal(ctx.timers[0].ms, 29000);
+
+  ctx.advance(20000);
+  ctx.gate.mark();
+  ctx.fireNextTimer();
+  await flush();
+  assert.deepEqual(ctx.searchCalls, ["primeira pergunta"]);
+  assert.equal(ctx.timers.length, 1, "timer must be rescheduled for the remaining cooldown");
+  assert.equal(ctx.timers[0].ms, 1000);
+  assert.equal(ctx.replies[ctx.replies.length - 1].user, "Ana");
+
+  ctx.fireNextTimer();
+  await flush();
+  assert.deepEqual(ctx.searchCalls, ["primeira pergunta", "segunda pergunta"]);
+  const last = ctx.replies[ctx.replies.length - 1];
+  assert.equal(last.user, "Ana");
+  assert.equal(last.text, "Ok!");
+  assert.equal(ctx.timers.length, 0);
+});
+
+test("deferred job that finds the gate busy returns the item to the front and reschedules", async () => {
+  let releaseRegular: (() => void) | null = null;
+  const ctx = setup({
+    chat: (_call, messages) => {
+      if (messages.some((m) => m.role === "tool")) return { content: "[feliz] Ok!", toolCalls: [] };
+      if (messages.some((m) => m.role === "user" && m.content.includes("Ana"))) return toolCall("c_ana", "pergunta da Ana");
+      if (messages.some((m) => m.role === "user" && m.content.includes("Regular1"))) {
+        return new Promise<LlmChatResult>((resolve) => {
+          releaseRegular = () => resolve({ content: "[neutro] Regular.", toolCalls: [] });
+        });
+      }
+      if (messages.some((m) => m.role === "user" && m.content.includes("Regular"))) {
+        return { content: "[neutro] Regular.", toolCalls: [] };
+      }
+      return toolCall("c", "primeira pergunta");
+    },
+  });
+  ctx.pipeline.handle(makeMessage());
+  await flush();
+  ctx.advance(1000);
+  ctx.pipeline.handle(makeMessage({ userId: "u2", user: "Ana", text: "!mascote pergunta da Ana" }));
+  await flush();
+  ctx.pipeline.handle(makeMessage({ userId: "u3", user: "Regular1", text: "!mascote oi" }));
+  await flush(2);
+  ctx.fireNextTimer();
+  await flush(2);
+  assert.equal(ctx.searchCalls.length, 1, "deferred waits for the running job");
+
+  ctx.advance(1000);
+  ctx.gate.mark();
+  releaseRegular!();
+  await flush();
+  assert.deepEqual(ctx.searchCalls, ["primeira pergunta"]);
+  assert.equal(ctx.timers.length, 1);
+  assert.equal(ctx.timers[0].ms, 30000);
+
+  ctx.fireNextTimer();
+  await flush();
+  assert.deepEqual(ctx.searchCalls, ["primeira pergunta", "pergunta da Ana"]);
+  const last = ctx.replies[ctx.replies.length - 1];
+  assert.equal(last.user, "Ana");
+  assert.equal(last.text, "Ok!");
+});
+
 test("Tavily failure still marks cooldown and tells the model the search failed", async () => {
   const ctx = setup({
     results: [{ ok: false, erro: "indisponivel" }],
