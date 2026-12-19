@@ -60,13 +60,13 @@ export function createChatters(options: ChattersOptions = {}): ChatterDirectory 
 
     const key = `${msg.platform}:${msg.userId}`;
     const index = entries.findIndex((e) => `${e.platform}:${e.userId}` === key);
-    if (index !== -1) entries.splice(index, 1);
+    const previous = index !== -1 ? entries.splice(index, 1)[0] : undefined;
     const entry: Chatter = {
       platform: msg.platform,
       userId: msg.userId,
       user: msg.user,
-      isMod: msg.isMod,
-      isBroadcaster: msg.isBroadcaster,
+      isMod: msg.isMod || (previous?.isMod ?? false),
+      isBroadcaster: msg.isBroadcaster || (previous?.isBroadcaster ?? false),
     };
     if (msg.login !== undefined && msg.login !== "") entry.login = msg.login;
     entries.unshift(entry);

@@ -189,6 +189,50 @@ test("dar_timeout returns protected, ambiguous (up to 3 names) and not found wit
   assert.equal(ctx.actions.length, 0);
 });
 
+test("dar_timeout never calls doAction for a user protected by an earlier mod or broadcaster event", async () => {
+  const chatters = createChatters({ botName: DEFAULT_CONFIG.bot.name, ignoreUsers: DEFAULT_CONFIG.bot.ignoreUsers });
+  chatters.record({
+    platform: "twitch",
+    userId: "m1",
+    user: "Mod",
+    login: "mod",
+    text: "oi",
+    isMod: true,
+    isBroadcaster: false,
+  });
+  chatters.record({
+    platform: "twitch",
+    userId: "m1",
+    user: "Mod",
+    login: "mod",
+    text: "oi",
+    isMod: false,
+    isBroadcaster: false,
+  });
+  chatters.record({
+    platform: "twitch",
+    userId: "b1",
+    user: "Dono",
+    login: "dono",
+    text: "oi",
+    isMod: false,
+    isBroadcaster: true,
+  });
+  chatters.record({
+    platform: "twitch",
+    userId: "b1",
+    user: "Dono",
+    login: "dono",
+    text: "oi",
+    isMod: false,
+    isBroadcaster: false,
+  });
+  const ctx = makeTools({ chatters });
+  assert.deepEqual(await ctx.tools.execute("dar_timeout", { usuario: "Mod" }), { ok: false, motivo: "protegido" });
+  assert.deepEqual(await ctx.tools.execute("dar_timeout", { usuario: "Dono" }), { ok: false, motivo: "protegido" });
+  assert.equal(ctx.actions.length, 0);
+});
+
 test("dar_timeout reports failure when doAction throws and logs without leaking secrets", async () => {
   const ctx = makeTools();
   ctx.setActionError(new Error("Cliente do Streamer.bot não iniciado"));

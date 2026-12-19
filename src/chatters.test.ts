@@ -141,3 +141,17 @@ test("resolve never matches protected users: broadcaster, moderator, bot or igno
   const ok = chatters.resolve("Bia");
   assert.equal(ok.ok, true);
 });
+
+test("protection is sticky: a later event without mod or broadcaster flags keeps the user protected", () => {
+  const chatters = createChatters({ botName: "Mascote", ignoreUsers: [] });
+  chatters.record(msg({ userId: "1", user: "Moderadora", login: "mod", isMod: true }));
+  chatters.record(msg({ userId: "1", user: "Moderadora Nova", login: "mod", isMod: false }));
+  assert.deepEqual(chatters.resolve("Moderadora Nova"), { ok: false, motivo: "protegido" });
+  chatters.record(msg({ userId: "2", user: "Streamer", login: "dono", isBroadcaster: true }));
+  chatters.record(msg({ userId: "2", user: "Streamer", login: "dono", isBroadcaster: false }));
+  assert.deepEqual(chatters.resolve("Streamer"), { ok: false, motivo: "protegido" });
+  const listed = chatters.list();
+  assert.equal(listed.find((c) => c.userId === "1")?.isMod, true);
+  assert.equal(listed.find((c) => c.userId === "1")?.user, "Moderadora Nova");
+  assert.equal(listed.find((c) => c.userId === "2")?.isBroadcaster, true);
+});
