@@ -481,6 +481,13 @@ button:disabled {
   cursor: default;
 }
 
+.persona-text {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.45;
+  min-height: 18em;
+}
+
 .field input[type="color"] {
   padding: 2px;
   height: 38px;

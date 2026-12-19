@@ -77,6 +77,27 @@
       </section>
 
       <section class="card">
+        <h2>Personalidade</h2>
+        <p class="hint">
+          A voz do mascote vem do arquivo <code>personalidade.md</code>. As regras de segurança ficam fixas no código e
+          não estão neste arquivo.
+        </p>
+        <form id="persona-form" class="form" novalidate>
+          <fieldset>
+            <legend>Personalidade</legend>
+            <label class="field" for="persona-text">
+              <span>Texto da personalidade (personalidade.md)</span>
+              <textarea id="persona-text" class="persona-text" rows="18" spellcheck="false"></textarea>
+            </label>
+            <p id="persona-count" class="hint" aria-live="off">0 / 8000</p>
+            <button type="submit" id="save-persona">Salvar personalidade</button>
+            <p class="hint">Vale a partir da próxima mensagem, sem reiniciar.</p>
+            <p id="persona-status" class="status" role="status"></p>
+          </fieldset>
+        </form>
+      </section>
+
+      <section class="card">
         <h2>Configuração</h2>
         <form id="config-form" class="form" novalidate>
           <fieldset>
@@ -169,10 +190,6 @@
             <label class="field" for="bot-triggers">
               <span>Gatilhos (separados por vírgula)</span>
               <input id="bot-triggers" type="text" />
-            </label>
-            <label class="field" for="bot-personality">
-              <span>Personalidade</span>
-              <textarea id="bot-personality" rows="3"></textarea>
             </label>
             <label class="field" for="bot-ignore">
               <span>Usuários ignorados (separados por vírgula)</span>

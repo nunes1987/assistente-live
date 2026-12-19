@@ -35,7 +35,6 @@ interface ConfigData {
   bot: {
     name: string;
     triggers: string[];
-    personality: string;
     ignoreUsers: string[];
   };
   moderation: {
@@ -105,6 +104,7 @@ const SB_DOT_CLASS: Record<SbStatus, string> = {
 };
 
 const TTS_AUDIO_PATH = /^\/audio\/[0-9a-f-]{36}\.mp3$/;
+const MAX_PERSONA_CHARS = 8000;
 const REFRESH_MS = 2000;
 const RESTART_POLL_MS = 1000;
 const RESTART_POLL_ATTEMPTS = 30;
@@ -150,8 +150,12 @@ const llmMaxTokens = byId<HTMLInputElement>("llm-max-tokens");
 const llmTemperature = byId<HTMLInputElement>("llm-temperature");
 const botName = byId<HTMLInputElement>("bot-name");
 const botTriggers = byId<HTMLInputElement>("bot-triggers");
-const botPersonality = byId<HTMLTextAreaElement>("bot-personality");
 const botIgnore = byId<HTMLInputElement>("bot-ignore");
+const personaForm = byId<HTMLFormElement>("persona-form");
+const personaText = byId<HTMLTextAreaElement>("persona-text");
+const personaCount = byId<HTMLParagraphElement>("persona-count");
+const savePersonaButton = byId<HTMLButtonElement>("save-persona");
+const personaStatus = byId<HTMLParagraphElement>("persona-status");
 const modMaxChars = byId<HTMLInputElement>("mod-max-chars");
 const modUserCooldown = byId<HTMLInputElement>("mod-user-cooldown");
 const modGlobalCooldown = byId<HTMLInputElement>("mod-global-cooldown");
@@ -281,7 +285,6 @@ function fillForm(data: ConfigResponse): void {
 
   botName.value = c.bot.name;
   botTriggers.value = c.bot.triggers.join(", ");
-  botPersonality.value = c.bot.personality;
   botIgnore.value = c.bot.ignoreUsers.join(", ");
 
   modMaxChars.value = String(c.moderation.maxInputChars);
@@ -357,7 +360,6 @@ function buildConfig(): ConfigData {
     bot: {
       name: botName.value.trim(),
       triggers: csv(botTriggers),
-      personality: botPersonality.value.trim(),
       ignoreUsers: csv(botIgnore),
     },
     moderation: {
@@ -663,6 +665,50 @@ configForm.addEventListener("submit", async (event) => {
   location.href = panelUrl;
 });
 
+function renderPersonaCount(): void {
+  personaCount.textContent = `${personaText.value.length} / ${MAX_PERSONA_CHARS}`;
+}
+
+async function loadPersona(): Promise<void> {
+  try {
+    const response = await fetch("/api/persona");
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = (await response.json()) as { text?: unknown };
+    if (typeof data.text !== "string") throw new Error("resposta inválida");
+    personaText.value = data.text;
+    renderPersonaCount();
+  } catch {
+    setStatus(personaStatus, "Não foi possível carregar a personalidade.", "error");
+  }
+}
+
+personaText.addEventListener("input", renderPersonaCount);
+
+personaForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  setStatus(personaStatus, "Salvando…");
+  savePersonaButton.disabled = true;
+  try {
+    const response = await fetch("/api/persona", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: personaText.value }),
+    });
+    if (response.status === 400) {
+      const data = (await response.json()) as { error?: string };
+      setStatus(personaStatus, data.error ?? "Personalidade inválida.", "error");
+      return;
+    }
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    setStatus(personaStatus, "Personalidade salva; vale na próxima mensagem.", "ok");
+  } catch {
+    setStatus(personaStatus, "Não foi possível salvar a personalidade.", "error");
+  } finally {
+    savePersonaButton.disabled = false;
+  }
+});
+
 void refresh();
 void loadConfig();
+void loadPersona();
 setInterval(() => void refresh(), REFRESH_MS);
