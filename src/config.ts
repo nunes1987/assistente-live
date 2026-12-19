@@ -10,9 +10,11 @@ export interface ReplyActions {
 
 export type BubbleStyle = "pixel" | "nuvem" | "quadrinho" | "minimalista";
 export type AppearanceFont = "pixelify" | "press-start" | "vt323" | "nunito";
+export type BubbleSide = "direita" | "esquerda";
 
 export interface Appearance {
   bubbleStyle: BubbleStyle;
+  bubbleSide: BubbleSide;
   font: AppearanceFont;
   fontSize: number;
   textColor: string;
@@ -98,6 +100,7 @@ export const DEFAULT_CONFIG: Config = {
   },
   appearance: {
     bubbleStyle: "pixel",
+    bubbleSide: "direita",
     font: "pixelify",
     fontSize: 20,
     textColor: "#1b1f2a",
@@ -242,6 +245,7 @@ function validate(raw: Config): void {
     "quadrinho",
     "minimalista",
   ]);
+  requireEnum(raw.appearance.bubbleSide, "appearance.bubbleSide", ["direita", "esquerda"]);
   requireEnum(raw.appearance.font, "appearance.font", ["pixelify", "press-start", "vt323", "nunito"]);
   requireInt(raw.appearance.fontSize, "appearance.fontSize", 12, 48);
   requireColor(raw.appearance.textColor, "appearance.textColor");

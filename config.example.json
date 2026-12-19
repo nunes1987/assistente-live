@@ -30,6 +30,7 @@
   },
   "appearance": {
     "bubbleStyle": "pixel",
+    "bubbleSide": "direita",
     "font": "pixelify",
     "fontSize": 20,
     "textColor": "#1b1f2a",

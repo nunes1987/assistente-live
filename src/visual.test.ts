@@ -19,6 +19,7 @@ const FONTS_DIR = join(OVERLAY_ROOT, "fonts");
 
 const DEFAULT_APPEARANCE: Appearance = {
   bubbleStyle: "pixel",
+  bubbleSide: "direita",
   font: "pixelify",
   fontSize: 20,
   textColor: "#1b1f2a",
@@ -394,6 +395,7 @@ test("API: GET /api/config devolve appearance e POST faz round-trip", async () =
 
     const custom: Appearance = {
       bubbleStyle: "quadrinho",
+      bubbleSide: "esquerda",
       font: "vt323",
       fontSize: 34,
       textColor: "#AbCdEf",
@@ -492,6 +494,7 @@ function openWs(port: number): Promise<WsClient> {
 test("WS: primeira mensagem de toda conexão é appearance com os valores atuais", async () => {
   let current: Appearance = {
     bubbleStyle: "nuvem",
+    bubbleSide: "direita",
     font: "press-start",
     fontSize: 28,
     textColor: "#112233",

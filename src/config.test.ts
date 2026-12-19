@@ -235,8 +235,23 @@ test("appearance section defaults when the file lacks it", () => {
       typingSpeed: 30,
       holdSeconds: 4,
       mascotScale: 3,
+      bubbleSide: "direita",
     });
   });
+});
+
+test("appearance bubbleSide accepts direita/esquerda and rejects the rest naming the field", () => {
+  assert.equal(parseConfig({}).appearance.bubbleSide, "direita");
+  assert.equal(parseConfig({ appearance: { bubbleSide: "direita" } }).appearance.bubbleSide, "direita");
+  assert.equal(parseConfig({ appearance: { bubbleSide: "esquerda" } }).appearance.bubbleSide, "esquerda");
+  for (const bad of ["left", "", 5, null, "ESQUERDA"]) {
+    withTempConfig(JSON.stringify({ appearance: { bubbleSide: bad } }), (path) => {
+      assert.throws(
+        () => loadConfig(path),
+        (err: unknown) => err instanceof Error && err.message.includes("appearance.bubbleSide"),
+      );
+    });
+  }
 });
 
 test("appearance enums reject unknown values naming the field", () => {
