@@ -478,3 +478,51 @@ button:disabled {
   opacity: 0.6;
   cursor: default;
 }
+
+.field input[type="color"] {
+  padding: 2px;
+  height: 38px;
+  width: 64px;
+  cursor: pointer;
+}
+
+.field input[type="range"] {
+  padding: 0;
+  accent-color: #4f7cff;
+}
+
+/* Prévia no painel: mesma aparência do overlay, isolada no contêiner */
+.preview-stage {
+  --bubble-bg: #fffdf5;
+  --bubble-fg: #1b1f2a;
+  --bubble-border: #2b3a2e;
+  --bubble-font-size: 20px;
+  --bubble-font: "Pixelify Sans", "Segoe UI", system-ui, sans-serif;
+  --mascot-w: 303px;
+  --mascot-h: 510px;
+  margin-top: 8px;
+  padding: 20px 20px 24px;
+  border-radius: 10px;
+  border: 1px solid #2a3243;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 14px;
+  background-color: #141924;
+  background-image:
+    linear-gradient(45deg, #1c2331 25%, transparent 25%),
+    linear-gradient(-45deg, #1c2331 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #1c2331 75%),
+    linear-gradient(-45deg, transparent 75%, #1c2331 75%);
+  background-size: 24px 24px;
+  background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+}
+
+.preview-stage .mascot {
+  animation: none;
+}
+
+.preview-stage .balloon {
+  max-width: min(360px, 100%);
+}

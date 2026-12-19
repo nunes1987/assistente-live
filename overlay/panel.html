@@ -198,6 +198,75 @@
           </fieldset>
 
           <fieldset>
+            <legend>Aparência</legend>
+            <div class="field-row">
+              <label class="field" for="app-bubble-style">
+                <span>Estilo do balão</span>
+                <select id="app-bubble-style">
+                  <option value="pixel">Pixel (RPG retrô)</option>
+                  <option value="nuvem">Nuvem</option>
+                  <option value="quadrinho">Quadrinho</option>
+                  <option value="minimalista">Minimalista</option>
+                </select>
+              </label>
+              <label class="field" for="app-font">
+                <span>Fonte</span>
+                <select id="app-font">
+                  <option value="pixelify">Pixelify Sans</option>
+                  <option value="press-start">Press Start 2P</option>
+                  <option value="vt323">VT323</option>
+                  <option value="nunito">Nunito</option>
+                </select>
+              </label>
+              <label class="field" for="app-font-size">
+                <span>Tamanho da fonte (px)</span>
+                <input id="app-font-size" type="number" min="12" max="48" step="1" />
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field" for="app-text-color">
+                <span>Cor do texto</span>
+                <input id="app-text-color" type="color" />
+              </label>
+              <label class="field" for="app-bubble-color">
+                <span>Cor do balão</span>
+                <input id="app-bubble-color" type="color" />
+              </label>
+              <label class="field" for="app-border-color">
+                <span>Cor da borda</span>
+                <input id="app-border-color" type="color" />
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field" for="app-typing-speed">
+                <span>Velocidade da digitação (caracteres/s)</span>
+                <input id="app-typing-speed" type="number" min="5" max="120" step="1" />
+              </label>
+              <label class="field" for="app-typing-speed-range">
+                <span>Ajuste rápido da velocidade</span>
+                <input id="app-typing-speed-range" type="range" min="5" max="120" step="1" />
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field" for="app-hold-seconds">
+                <span>Tempo do balão na tela (s)</span>
+                <input id="app-hold-seconds" type="number" min="1" max="30" step="any" />
+              </label>
+              <label class="field" for="app-mascot-scale">
+                <span>Escala do mascote (1–6)</span>
+                <input id="app-mascot-scale" type="number" min="1" max="6" step="1" />
+              </label>
+            </div>
+            <div>
+              <p class="hint">Prévia ao vivo (ainda não salva):</p>
+              <div id="app-preview" class="preview-stage" role="img" aria-label="Prévia do mascote e do balão">
+                <div id="app-preview-balloon" class="balloon balloon--pixel hidden" aria-hidden="true"></div>
+                <img id="app-preview-mascot" class="mascot" src="/sprites/idle-0.png" alt="" />
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset>
             <legend>Moderação</legend>
             <div class="field-row">
               <label class="field" for="mod-max-chars">

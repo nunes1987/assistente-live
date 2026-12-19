@@ -49,6 +49,19 @@ interface ConfigData {
     enabled: boolean;
     preset: string;
   };
+  appearance: PanelAppearance;
+}
+
+interface PanelAppearance {
+  bubbleStyle: string;
+  font: string;
+  fontSize: number;
+  textColor: string;
+  bubbleColor: string;
+  borderColor: string;
+  typingSpeed: number;
+  holdSeconds: number;
+  mascotScale: number;
 }
 
 interface ConfigResponse {
@@ -149,6 +162,18 @@ const ttsPreset = byId<HTMLSelectElement>("tts-preset");
 const ttsTestButton = byId<HTMLButtonElement>("test-tts");
 const ttsTestResult = byId<HTMLParagraphElement>("tts-test-result");
 const serverPort = byId<HTMLInputElement>("server-port");
+const appBubbleStyle = byId<HTMLSelectElement>("app-bubble-style");
+const appFont = byId<HTMLSelectElement>("app-font");
+const appFontSize = byId<HTMLInputElement>("app-font-size");
+const appTextColor = byId<HTMLInputElement>("app-text-color");
+const appBubbleColor = byId<HTMLInputElement>("app-bubble-color");
+const appBorderColor = byId<HTMLInputElement>("app-border-color");
+const appTypingSpeed = byId<HTMLInputElement>("app-typing-speed");
+const appTypingSpeedRange = byId<HTMLInputElement>("app-typing-speed-range");
+const appHoldSeconds = byId<HTMLInputElement>("app-hold-seconds");
+const appMascotScale = byId<HTMLInputElement>("app-mascot-scale");
+const previewStage = byId<HTMLDivElement>("app-preview");
+const previewBalloon = byId<HTMLDivElement>("app-preview-balloon");
 const testLlmButton = byId<HTMLButtonElement>("test-llm");
 const saveButton = byId<HTMLButtonElement>("save-config");
 const llmTestResult = byId<HTMLParagraphElement>("llm-test-result");
@@ -270,6 +295,18 @@ function fillForm(data: ConfigResponse): void {
 
   serverPort.value = String(c.server.port);
 
+  appBubbleStyle.value = c.appearance.bubbleStyle;
+  appFont.value = c.appearance.font;
+  appFontSize.value = String(c.appearance.fontSize);
+  appTextColor.value = c.appearance.textColor;
+  appBubbleColor.value = c.appearance.bubbleColor;
+  appBorderColor.value = c.appearance.borderColor;
+  appTypingSpeed.value = String(c.appearance.typingSpeed);
+  appTypingSpeedRange.value = String(c.appearance.typingSpeed);
+  appHoldSeconds.value = String(c.appearance.holdSeconds);
+  appMascotScale.value = String(c.appearance.mascotScale);
+  renderPreview();
+
   modelName = c.llm.model;
   configuredFlag = data.configured;
   welcomeCard.hidden = configuredFlag;
@@ -334,7 +371,99 @@ function buildConfig(): ConfigData {
       enabled: ttsEnabled.checked,
       preset: ttsPreset.value,
     },
+    appearance: {
+      bubbleStyle: appBubbleStyle.value,
+      font: appFont.value,
+      fontSize: num(appFontSize),
+      textColor: appTextColor.value,
+      bubbleColor: appBubbleColor.value,
+      borderColor: appBorderColor.value,
+      typingSpeed: num(appTypingSpeed),
+      holdSeconds: num(appHoldSeconds),
+      mascotScale: num(appMascotScale),
+    },
   };
+}
+
+const PREVIEW_TEXT = "Oi, tripulação! Eu sou o Bolinha 🌱";
+const PREVIEW_STYLES = ["pixel", "nuvem", "quadrinho", "minimalista"];
+const PREVIEW_FONTS: Record<string, string> = {
+  pixelify: '"Pixelify Sans", "Segoe UI", system-ui, sans-serif',
+  "press-start": '"Press Start 2P", monospace',
+  vt323: '"VT323", monospace',
+  nunito: '"Nunito", "Segoe UI", system-ui, sans-serif',
+};
+const PREVIEW_DEFAULTS = {
+  fontSize: 20,
+  typingSpeed: 30,
+  mascotScale: 3,
+};
+let previewTimer: ReturnType<typeof setTimeout> | null = null;
+
+function previewNumber(value: string, min: number, max: number, fallback: number): number {
+  const parsed = Number(value.trim());
+  if (value.trim() === "" || !Number.isFinite(parsed) || parsed < min || parsed > max) return fallback;
+  return parsed;
+}
+
+function restartPreviewTyping(speed: number): void {
+  if (previewTimer !== null) {
+    clearTimeout(previewTimer);
+    previewTimer = null;
+  }
+  const chars = Array.from(PREVIEW_TEXT);
+  let index = 0;
+  previewBalloon.textContent = "";
+  previewBalloon.classList.remove("hidden");
+  const interval = 1000 / speed;
+  const typeNext = (): void => {
+    index++;
+    previewBalloon.textContent = chars.slice(0, index).join("");
+    if (index < chars.length) previewTimer = setTimeout(typeNext, interval);
+  };
+  previewTimer = setTimeout(typeNext, interval);
+}
+
+function renderPreview(): void {
+  const bubbleStyle = PREVIEW_STYLES.includes(appBubbleStyle.value) ? appBubbleStyle.value : "pixel";
+  const fontFamily = PREVIEW_FONTS[appFont.value] ?? PREVIEW_FONTS.pixelify;
+  const fontSize = previewNumber(appFontSize.value, 12, 48, PREVIEW_DEFAULTS.fontSize);
+  const typingSpeed = previewNumber(appTypingSpeed.value, 5, 120, PREVIEW_DEFAULTS.typingSpeed);
+  const mascotScale = previewNumber(appMascotScale.value, 1, 6, PREVIEW_DEFAULTS.mascotScale);
+
+  previewStage.style.setProperty("--bubble-bg", appBubbleColor.value || "#fffdf5");
+  previewStage.style.setProperty("--bubble-fg", appTextColor.value || "#1b1f2a");
+  previewStage.style.setProperty("--bubble-border", appBorderColor.value || "#2b3a2e");
+  previewStage.style.setProperty("--bubble-font-size", `${fontSize}px`);
+  previewStage.style.setProperty("--bubble-font", fontFamily);
+  previewStage.style.setProperty("--mascot-w", `${101 * mascotScale}px`);
+  previewStage.style.setProperty("--mascot-h", `${170 * mascotScale}px`);
+  for (const name of PREVIEW_STYLES) {
+    previewBalloon.classList.toggle(`balloon--${name}`, name === bubbleStyle);
+  }
+  restartPreviewTyping(typingSpeed);
+}
+
+appTypingSpeedRange.addEventListener("input", () => {
+  appTypingSpeed.value = appTypingSpeedRange.value;
+  renderPreview();
+});
+appTypingSpeed.addEventListener("input", () => {
+  if (appTypingSpeed.value.trim() !== "") appTypingSpeedRange.value = appTypingSpeed.value;
+  renderPreview();
+});
+for (const input of [
+  appBubbleStyle,
+  appFont,
+  appFontSize,
+  appTextColor,
+  appBubbleColor,
+  appBorderColor,
+  appHoldSeconds,
+  appMascotScale,
+]) {
+  input.addEventListener("input", renderPreview);
+  input.addEventListener("change", renderPreview);
 }
 
 async function waitForServer(panelUrl: string): Promise<void> {
