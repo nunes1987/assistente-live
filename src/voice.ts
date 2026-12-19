@@ -71,6 +71,12 @@ export function fallbackResultLine(toolName: string, result: Record<string, unkn
       ? "[pensando] Achei umas coisas, mas não consegui resumir agora."
       : "[neutro] Não consegui pesquisar agora.";
   }
+  if (toolName === "modo_afk") {
+    if (!ok) return "[neutro] Não consegui mudar o modo AFK agora.";
+    return result.ligado === true
+      ? "[feliz] Modo AFK ligado! Agora eu cuido do chat."
+      : "[feliz] Bem-vindo de volta!";
+  }
   return FALLBACK_RESULT_GENERIC;
 }
 

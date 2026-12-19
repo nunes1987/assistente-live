@@ -7,7 +7,7 @@ import {
   fallbackResultLine,
   VOICE_RULES,
 } from "./voice.ts";
-import { TOOL_DEFINITIONS } from "./tools.ts";
+import { FALLBACK_REACTIONS, TOOL_DEFINITIONS } from "./tools.ts";
 import { SEARCH_TOOL } from "./search.ts";
 import { createLlm, SEARCH_VOICE_RULE } from "./llm.ts";
 import { createPipeline } from "./pipeline.ts";
@@ -229,6 +229,19 @@ test("fallbackResultLine covers ambiguous, not found, timeout success, note and 
   assert.equal(
     fallbackResultLine("pesquisar_web", { ok: false, erro: "indisponivel" }),
     "[neutro] Não consegui pesquisar agora.",
+  );
+});
+
+test("modo_afk fallback reaction and result lines", () => {
+  assert.equal(FALLBACK_REACTIONS.modo_afk, "[feliz] Beleza!");
+  assert.equal(
+    fallbackResultLine("modo_afk", { ok: true, ligado: true }),
+    "[feliz] Modo AFK ligado! Agora eu cuido do chat.",
+  );
+  assert.equal(fallbackResultLine("modo_afk", { ok: true, ligado: false }), "[feliz] Bem-vindo de volta!");
+  assert.equal(
+    fallbackResultLine("modo_afk", { ok: false, motivo: "argumento_invalido" }),
+    "[neutro] Não consegui mudar o modo AFK agora.",
   );
 });
 

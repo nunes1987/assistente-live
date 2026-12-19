@@ -29,11 +29,11 @@ function entry(overrides: Partial<AfkEntry> & { text: string }): AfkEntry {
   return {
     platform: "twitch",
     user,
-    text,
     msg,
     candidate: true,
     answered: false,
     ...overrides,
+    text,
   };
 }
 

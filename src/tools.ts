@@ -62,11 +62,28 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   },
 ];
 
+export const AFK_TOOL: ToolDefinition = {
+  type: "function",
+  function: {
+    name: "modo_afk",
+    description:
+      "Liga ou desliga o modo AFK (o mascote cuida do chat sozinho enquanto o streamer está ausente); use só quando o streamer disser claramente que vai ficar AFK/ausente (ligado: true) ou que voltou (ligado: false).",
+    parameters: {
+      type: "object",
+      properties: {
+        ligado: { type: "boolean", description: "true para ligar o modo AFK, false para desligar." },
+      },
+      required: ["ligado"],
+    },
+  },
+};
+
 export const FALLBACK_REACTIONS: Record<string, string> = {
   criar_clipe: "[feliz] Já tô clipando!",
   dar_timeout: "[bravo] Deixa comigo!",
   anotar_momento: "[feliz] Anotando!",
   pesquisar_web: "[pensando] Deixa eu ver...",
+  modo_afk: "[feliz] Beleza!",
 };
 
 const MAX_CLIP_TITLE = 100;
@@ -88,6 +105,7 @@ export interface ToolDeps {
   liveStart: LiveStartStore;
   appendNote(fileName: string, line: string): void;
   search?: SearchAccess;
+  setAfk?: (on: boolean) => void;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -223,6 +241,13 @@ export function createTools(deps: ToolDeps) {
     }
   }
 
+  async function modoAfk(args: Record<string, unknown>): Promise<ToolResult> {
+    if (!deps.setAfk) return { ok: false, motivo: "ferramenta_desconhecida" };
+    if (typeof args.ligado !== "boolean") return { ok: false, motivo: "argumento_invalido" };
+    deps.setAfk(args.ligado);
+    return { ok: true, ligado: args.ligado };
+  }
+
   async function execute(name: string, args: Record<string, unknown>): Promise<ToolResult> {
     const safeArgs = asRecord(args) ?? {};
     switch (name) {
@@ -234,12 +259,16 @@ export function createTools(deps: ToolDeps) {
         return anotarMomento(safeArgs);
       case "pesquisar_web":
         return pesquisarWeb(safeArgs);
+      case "modo_afk":
+        return modoAfk(safeArgs);
       default:
         return { ok: false, motivo: "ferramenta_desconhecida" };
     }
   }
 
-  const definitions = deps.search ? [...TOOL_DEFINITIONS, SEARCH_TOOL] : TOOL_DEFINITIONS;
+  let definitions = TOOL_DEFINITIONS;
+  if (deps.search) definitions = [...definitions, SEARCH_TOOL];
+  if (deps.setAfk) definitions = [...definitions, AFK_TOOL];
   return { definitions, execute };
 }
 

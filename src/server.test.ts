@@ -149,6 +149,7 @@ async function setup(
     reply: async () => {},
     getPersona: () => "Você é o Mascote, o assistente simpático e brincalhão da live.",
     now: () => 0,
+    setTimer: () => 0,
   });
   server = await startServer({ port: 0, pipeline, overlayRoot, admin, audio, appearance, voice });
   const port = server.port;
@@ -370,6 +371,7 @@ test("/api/mute then /api/state reflects it", async () => {
     const before = await httpRequest(port, "/api/state");
     assert.deepEqual(JSON.parse(before.body), {
       muted: false,
+      afk: false,
       log: [],
       configured: true,
       streamerbot: "disabled",
@@ -385,6 +387,47 @@ test("/api/mute then /api/state reflects it", async () => {
 
     const after = await httpRequest(port, "/api/state");
     assert.equal(JSON.parse(after.body).muted, true);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("/api/afk validates boolean, reflects in /api/state and rejects non-JSON", async () => {
+  const { port, cleanup } = await setup();
+  try {
+    const before = JSON.parse((await httpRequest(port, "/api/state")).body);
+    assert.equal(before.afk, false);
+
+    const on = await httpRequest(port, "/api/afk", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ afk: true }),
+    });
+    assert.equal(on.status, 200);
+    assert.deepEqual(JSON.parse(on.body), { afk: true });
+    assert.equal(JSON.parse((await httpRequest(port, "/api/state")).body).afk, true);
+
+    const off = await httpRequest(port, "/api/afk", {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify({ afk: false }),
+    });
+    assert.equal(off.status, 200);
+    assert.deepEqual(JSON.parse(off.body), { afk: false });
+    assert.equal(JSON.parse((await httpRequest(port, "/api/state")).body).afk, false);
+
+    for (const body of [{ afk: "sim" }, { afk: 1 }, {}, { afk: null }]) {
+      const bad = await httpRequest(port, "/api/afk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      assert.equal(bad.status, 400, `corpo inválido: ${JSON.stringify(body)}`);
+      assert.equal(bad.body, "Campo afk deve ser booleano");
+    }
+
+    const noType = await httpRequest(port, "/api/afk", { method: "POST", body: '{"afk":true}' });
+    assert.equal(noType.status, 415);
   } finally {
     await cleanup();
   }

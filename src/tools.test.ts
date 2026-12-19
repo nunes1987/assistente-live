@@ -307,6 +307,48 @@ test("unknown tool name returns a failure object without throwing", async () => 
   assert.equal(ctx.actions.length, 0);
 });
 
+test("modo_afk is absent and unknown without setAfk", async () => {
+  const ctx = makeTools();
+  assert.equal(ctx.tools.definitions.some((tool) => tool.function.name === "modo_afk"), false);
+  assert.deepEqual(await ctx.tools.execute("modo_afk", { ligado: true }), {
+    ok: false,
+    motivo: "ferramenta_desconhecida",
+  });
+});
+
+test("modo_afk is listed with setAfk and only accepts boolean ligado", async () => {
+  const calls: boolean[] = [];
+  const ctx = makeTools({ setAfk: (on) => calls.push(on) });
+  assert.deepEqual(
+    ctx.tools.definitions.map((tool) => tool.function.name),
+    ["criar_clipe", "dar_timeout", "anotar_momento", "modo_afk"],
+  );
+  const def = ctx.tools.definitions[3];
+  assert.equal(def.type, "function");
+  assert.deepEqual(def.function.parameters.required, ["ligado"]);
+  const props = def.function.parameters.properties as Record<string, { type?: string }>;
+  assert.equal(props.ligado.type, "boolean");
+  assert.deepEqual(await ctx.tools.execute("modo_afk", { ligado: true }), { ok: true, ligado: true });
+  assert.deepEqual(await ctx.tools.execute("modo_afk", { ligado: false }), { ok: true, ligado: false });
+  assert.deepEqual(calls, [true, false]);
+  for (const args of [{ ligado: "sim" }, { ligado: 1 }, {}, { ligado: null }]) {
+    assert.deepEqual(await ctx.tools.execute("modo_afk", args), { ok: false, motivo: "argumento_invalido" });
+  }
+  assert.deepEqual(calls, [true, false]);
+});
+
+test("with search and setAfk the tool list appends pesquisar_web then modo_afk", () => {
+  const search: SearchAccess = {
+    gate: { isFree: () => true, msUntilFree: () => 0, mark: () => {} },
+    search: async () => ({ ok: false, erro: "indisponivel" }),
+  };
+  const ctx = makeTools({ search, setAfk: () => {} });
+  assert.deepEqual(
+    ctx.tools.definitions.map((tool) => tool.function.name),
+    ["criar_clipe", "dar_timeout", "anotar_momento", "pesquisar_web", "modo_afk"],
+  );
+});
+
 test("without search the voice tool list is exactly today's three tools", async () => {
   const ctx = makeTools();
   assert.equal(ctx.tools.definitions, TOOL_DEFINITIONS);

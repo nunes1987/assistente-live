@@ -189,6 +189,7 @@ function makePipelineHarness(config: Config, llm: Llm) {
 async function startBareServer() {
   const handled: ChatMessage[] = [];
   let muted = false;
+  let afk = false;
   const pipeline = {
     handle(msg: ChatMessage): void {
       handled.push(msg);
@@ -196,8 +197,11 @@ async function startBareServer() {
     setMuted(value: boolean): void {
       muted = value;
     },
-    state(): { muted: boolean; log: LogEntry[] } {
-      return { muted, log: [] };
+    setAfk(value: boolean): void {
+      afk = value;
+    },
+    state(): { muted: boolean; afk: boolean; log: LogEntry[] } {
+      return { muted, afk, log: [] };
     },
   };
   const server = await startServer({ port: 0, pipeline });

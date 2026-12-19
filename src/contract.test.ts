@@ -105,6 +105,7 @@ function assertNoCors(headers: Headers | Record<string, string | string[] | unde
 function makeFakePipeline(initialLog: LogEntry[] = []) {
   const handled: ChatMessage[] = [];
   let muted = false;
+  let afk = false;
   const log = [...initialLog];
   return {
     handled,
@@ -115,8 +116,11 @@ function makeFakePipeline(initialLog: LogEntry[] = []) {
       setMuted(value: boolean): void {
         muted = value;
       },
-      state(): { muted: boolean; log: LogEntry[] } {
-        return { muted, log: [...log] };
+      setAfk(value: boolean): void {
+        afk = value;
+      },
+      state(): { muted: boolean; afk: boolean; log: LogEntry[] } {
+        return { muted, afk, log: [...log] };
       },
     },
   };
@@ -186,7 +190,7 @@ async function openWs(port: number) {
   return { ws, messages };
 }
 
-test("GET /api/state devolve a forma exata { muted, log }", async () => {
+test("GET /api/state devolve a forma exata { muted, afk, log }", async () => {
   const entry: LogEntry = {
     time: "2026-01-01T00:00:00.000Z",
     kind: "in",
@@ -200,8 +204,9 @@ test("GET /api/state devolve a forma exata { muted, log }", async () => {
     const response = await fetch(`http://127.0.0.1:${server.port}/api/state`);
     assert.equal(response.status, 200);
     const body = (await response.json()) as Record<string, unknown>;
-    assert.deepEqual(Object.keys(body).sort(), ["configured", "log", "muted", "streamerbot"]);
+    assert.deepEqual(Object.keys(body).sort(), ["afk", "configured", "log", "muted", "streamerbot"]);
     assert.equal(body.muted, false);
+    assert.equal(body.afk, false);
     assert.deepEqual(body.log, [entry]);
     assert.equal(body.configured, true);
     assert.equal(body.streamerbot, "disabled");
@@ -289,7 +294,13 @@ test("POST /api/mute valida booleano e reflete em GET /api/state", async () => {
     assert.deepEqual(await mute.json(), { muted: true });
 
     const state = await fetch(`${base}/api/state`);
-    assert.deepEqual(await state.json(), { muted: true, log: [], configured: true, streamerbot: "disabled" });
+    assert.deepEqual(await state.json(), {
+      muted: true,
+      afk: false,
+      log: [],
+      configured: true,
+      streamerbot: "disabled",
+    });
 
     const unmute = await fetch(`${base}/api/mute`, {
       method: "POST",

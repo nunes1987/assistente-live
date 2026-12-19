@@ -189,6 +189,7 @@ interface FakePipeline extends ServerPipeline {
 
 function createFakePipeline(): FakePipeline {
   let muted = false;
+  let afk = false;
   const log: LogEntry[] = [];
   const handled: ChatMessage[] = [];
   return {
@@ -206,8 +207,11 @@ function createFakePipeline(): FakePipeline {
     setMuted(value) {
       muted = value;
     },
+    setAfk(value) {
+      afk = value;
+    },
     state() {
-      return { muted, log: log.slice() };
+      return { muted, afk, log: log.slice() };
     },
   };
 }

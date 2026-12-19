@@ -29,7 +29,8 @@ const CONTENT_TYPES: Record<string, string> = {
 export interface ServerPipeline {
   handle(msg: ChatMessage): void;
   setMuted(muted: boolean): void;
-  state(): { muted: boolean; log: LogEntry[] };
+  setAfk(on: boolean): void;
+  state(): { muted: boolean; afk: boolean; log: LogEntry[] };
 }
 
 export type AdminStreamerbotStatus = "disabled" | "connecting" | "connected" | "disconnected";
@@ -254,6 +255,7 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
       const state = pipeline.state();
       sendJson(res, 200, {
         muted: state.muted,
+        afk: state.afk,
         log: state.log.slice(-50),
         configured: admin ? admin.configured() : true,
         streamerbot: admin ? admin.streamerbotStatus() : "disabled",
@@ -415,7 +417,7 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
       return;
     }
 
-    if (method === "POST" && (pathname === "/api/mute" || pathname === "/api/test")) {
+    if (method === "POST" && (pathname === "/api/mute" || pathname === "/api/afk" || pathname === "/api/test")) {
       const body = await readJsonBody(req);
       if (!body.ok) {
         sendText(res, body.status, body.message);
@@ -430,6 +432,16 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
         }
         pipeline.setMuted(fields.muted);
         sendJson(res, 200, { muted: fields.muted });
+        return;
+      }
+
+      if (pathname === "/api/afk") {
+        if (typeof fields.afk !== "boolean") {
+          sendText(res, 400, "Campo afk deve ser booleano");
+          return;
+        }
+        pipeline.setAfk(fields.afk);
+        sendJson(res, 200, { afk: fields.afk });
         return;
       }
 

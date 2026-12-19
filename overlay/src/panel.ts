@@ -10,6 +10,7 @@ type SbStatus = "disabled" | "connecting" | "connected" | "disconnected";
 
 interface StateResponse {
   muted: boolean;
+  afk?: boolean;
   log: LogEntry[];
   configured?: boolean;
   streamerbot?: SbStatus;
@@ -131,6 +132,8 @@ function byId<T extends HTMLElement>(id: string): T {
 
 const muteInput = byId<HTMLInputElement>("mute");
 const muteStatus = byId<HTMLParagraphElement>("mute-state");
+const afkInput = byId<HTMLInputElement>("afk");
+const afkStatus = byId<HTMLParagraphElement>("afk-state");
 const testForm = byId<HTMLFormElement>("test-form");
 const userInput = byId<HTMLInputElement>("test-user");
 const textInput = byId<HTMLTextAreaElement>("test-text");
@@ -225,6 +228,11 @@ function setStatus(el: HTMLElement, text: string, kind: "ok" | "error" | "" = ""
 function renderMute(muted: boolean): void {
   muteInput.checked = muted;
   muteStatus.textContent = muted ? "Estado: silenciado" : "Estado: ativo";
+}
+
+function renderAfk(afk: boolean): void {
+  afkInput.checked = afk;
+  afkStatus.textContent = afk ? "Estado AFK: ligado" : "Estado AFK: desligado";
 }
 
 function formatTime(iso: string): string {
@@ -550,6 +558,7 @@ async function refresh(): Promise<void> {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const state = (await response.json()) as StateResponse;
     renderMute(Boolean(state.muted));
+    renderAfk(Boolean(state.afk));
     const entries = state.log ?? [];
     renderLog(entries);
     const lastVoice = [...entries].reverse().find((entry) => entry.kind === "voice");
@@ -616,6 +625,23 @@ muteInput.addEventListener("change", async () => {
     renderMute(data.muted);
   } catch {
     setStatus(muteStatus, "Não foi possível alterar o mudo.", "error");
+    void refresh();
+  }
+});
+
+afkInput.addEventListener("change", async () => {
+  const afk = afkInput.checked;
+  try {
+    const response = await fetch("/api/afk", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ afk }),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = (await response.json()) as { afk: boolean };
+    renderAfk(data.afk);
+  } catch {
+    setStatus(afkStatus, "Não foi possível alterar o modo AFK.", "error");
     void refresh();
   }
 });

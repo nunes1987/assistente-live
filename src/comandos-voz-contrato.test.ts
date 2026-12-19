@@ -759,7 +759,12 @@ test("POST /api/voice: um comando por vez (409 enquanto processa, 202 depois de 
 // ---------------------------------------------------------------- server / panel routing
 
 function stubPipeline(): ServerPipeline {
-  return { handle: () => {}, setMuted: () => {}, state: () => ({ muted: false, log: [] }) };
+  return {
+    handle: () => {},
+    setMuted: () => {},
+    setAfk: () => {},
+    state: () => ({ muted: false, afk: false, log: [] }),
+  };
 }
 
 function makeAdmin(overrides: Partial<ServerAdmin> = {}): ServerAdmin {

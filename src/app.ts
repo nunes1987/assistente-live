@@ -89,6 +89,7 @@ async function main(): Promise<void> {
     liveStart,
     appendNote: createNoteAppender(ANOTACOES_DIR),
     search,
+    setAfk: (on) => pipeline.setAfk(on),
   });
 
   const voice = createVoice({

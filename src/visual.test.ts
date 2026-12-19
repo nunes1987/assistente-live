@@ -179,7 +179,8 @@ function httpRequest(
 const fakePipeline: ServerPipeline = {
   handle: () => {},
   setMuted: () => {},
-  state: () => ({ muted: false, log: [] }),
+  setAfk: () => {},
+  state: () => ({ muted: false, afk: false, log: [] }),
 };
 
 function makeAdmin(configPath: string, state: { savedCalls: number }): ServerAdmin {
