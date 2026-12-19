@@ -331,6 +331,97 @@ test("legacy bot.personality is ignored on load and disappears on the next save"
   });
 });
 
+test("voice section defaults when the file lacks it", () => {
+  withTempConfig(JSON.stringify({ server: { port: 4000 } }), (path) => {
+    const cfg = loadConfig(path);
+    assert.deepEqual(cfg.voice, {
+      enabled: true,
+      listenAction: "Mascote: Ouvir",
+      clipAction: "Mascote: Clipe",
+      timeoutActions: {
+        twitch: "Mascote: Timeout Twitch",
+        youtube: "Mascote: Timeout YouTube",
+        kick: "Mascote: Timeout Kick",
+      },
+      timeoutSeconds: 600,
+    });
+  });
+});
+
+test("voice.timeoutSeconds accepts 1 and 1209600 and rejects 0, 1209601, 1.5 and strings naming the field", () => {
+  assert.equal(parseConfig({ voice: { timeoutSeconds: 1 } }).voice.timeoutSeconds, 1);
+  assert.equal(parseConfig({ voice: { timeoutSeconds: 1209600 } }).voice.timeoutSeconds, 1209600);
+  for (const bad of [0, -5, 1209601, 1.5, "600", null]) {
+    withTempConfig(JSON.stringify({ voice: { timeoutSeconds: bad } }), (path) => {
+      assert.throws(
+        () => loadConfig(path),
+        (err: unknown) =>
+          err instanceof Error &&
+          err.message.includes("voice.timeoutSeconds") &&
+          /inválid/i.test(err.message),
+      );
+    });
+  }
+});
+
+test("voice action names must be non-empty and enabled must be boolean naming the field", () => {
+  for (const field of ["listenAction", "clipAction"]) {
+    for (const bad of ["", "   ", 5, null]) {
+      withTempConfig(JSON.stringify({ voice: { [field]: bad } }), (path) => {
+        assert.throws(
+          () => loadConfig(path),
+          (err: unknown) => err instanceof Error && err.message.includes(`voice.${field}`),
+        );
+      });
+    }
+  }
+  for (const platform of ["twitch", "youtube", "kick"]) {
+    for (const bad of ["", "  ", 5, null]) {
+      withTempConfig(JSON.stringify({ voice: { timeoutActions: { [platform]: bad } } }), (path) => {
+        assert.throws(
+          () => loadConfig(path),
+          (err: unknown) => err instanceof Error && err.message.includes(`voice.timeoutActions.${platform}`),
+        );
+      });
+    }
+  }
+  for (const bad of ["sim", 1, null]) {
+    withTempConfig(JSON.stringify({ voice: { enabled: bad } }), (path) => {
+      assert.throws(
+        () => loadConfig(path),
+        (err: unknown) => err instanceof Error && err.message.includes("voice.enabled"),
+      );
+    });
+  }
+  const custom = parseConfig({
+    voice: {
+      enabled: false,
+      listenAction: "Ouvir",
+      clipAction: "Clipe",
+      timeoutActions: { twitch: "T1", youtube: "T2", kick: "T3" },
+      timeoutSeconds: 300,
+    },
+  });
+  assert.equal(custom.voice.enabled, false);
+  assert.equal(custom.voice.timeoutActions.kick, "T3");
+  assert.equal(custom.voice.timeoutSeconds, 300);
+});
+
+test("voice section rejects non-object and merges partial timeoutActions over defaults", () => {
+  withTempConfig(JSON.stringify({ voice: "sim" }), (path) => {
+    assert.throws(
+      () => loadConfig(path),
+      (err: unknown) => err instanceof Error && err.message.includes("voice"),
+    );
+  });
+  const partial = parseConfig({ voice: { timeoutActions: { twitch: "Só Twitch" } } });
+  assert.deepEqual(partial.voice.timeoutActions, {
+    twitch: "Só Twitch",
+    youtube: "Mascote: Timeout YouTube",
+    kick: "Mascote: Timeout Kick",
+  });
+});
+
 test("saveConfig never writes the env key to the file", () => {
   const previous = process.env.LLM_API_KEY;
   try {

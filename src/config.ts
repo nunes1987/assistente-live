@@ -25,6 +25,14 @@ export interface Appearance {
   mascotScale: number;
 }
 
+export interface Voice {
+  enabled: boolean;
+  listenAction: string;
+  clipAction: string;
+  timeoutActions: ReplyActions;
+  timeoutSeconds: number;
+}
+
 export interface Config {
   server: { port: number };
   streamerbot: {
@@ -59,6 +67,7 @@ export interface Config {
     preset: TtsPreset;
   };
   appearance: Appearance;
+  voice: Voice;
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -109,6 +118,17 @@ export const DEFAULT_CONFIG: Config = {
     typingSpeed: 30,
     holdSeconds: 4,
     mascotScale: 3,
+  },
+  voice: {
+    enabled: true,
+    listenAction: "Mascote: Ouvir",
+    clipAction: "Mascote: Clipe",
+    timeoutActions: {
+      twitch: "Mascote: Timeout Twitch",
+      youtube: "Mascote: Timeout YouTube",
+      kick: "Mascote: Timeout Kick",
+    },
+    timeoutSeconds: 600,
   },
 };
 
@@ -254,6 +274,16 @@ function validate(raw: Config): void {
   requireInt(raw.appearance.typingSpeed, "appearance.typingSpeed", 5, 120);
   requireNumber(raw.appearance.holdSeconds, "appearance.holdSeconds", 1, 30);
   requireInt(raw.appearance.mascotScale, "appearance.mascotScale", 1, 6);
+
+  if (typeof raw.voice.enabled !== "boolean") {
+    fail("voice.enabled deve ser true ou false");
+  }
+  requireString(raw.voice.listenAction, "voice.listenAction");
+  requireString(raw.voice.clipAction, "voice.clipAction");
+  requireString(raw.voice.timeoutActions.twitch, "voice.timeoutActions.twitch");
+  requireString(raw.voice.timeoutActions.youtube, "voice.timeoutActions.youtube");
+  requireString(raw.voice.timeoutActions.kick, "voice.timeoutActions.kick");
+  requireInt(raw.voice.timeoutSeconds, "voice.timeoutSeconds", 1, 1209600);
 }
 
 function mergeRaw(raw: Record<string, unknown>): Config {
@@ -265,7 +295,15 @@ function mergeRaw(raw: Record<string, unknown>): Config {
     moderation: mergeSection(DEFAULT_CONFIG.moderation, raw.moderation, "moderation"),
     tts: mergeSection(DEFAULT_CONFIG.tts, raw.tts, "tts"),
     appearance: mergeSection(DEFAULT_CONFIG.appearance, raw.appearance, "appearance"),
+    voice: mergeSection(DEFAULT_CONFIG.voice, raw.voice, "voice"),
   };
+  if (isObject(raw.voice) && raw.voice.timeoutActions !== undefined) {
+    merged.voice.timeoutActions = mergeSection(
+      DEFAULT_CONFIG.voice.timeoutActions,
+      raw.voice.timeoutActions,
+      "voice.timeoutActions",
+    );
+  }
   if (isObject(raw.streamerbot)) {
     merged.streamerbot.replyActions = mergeSection(
       DEFAULT_CONFIG.streamerbot.replyActions,

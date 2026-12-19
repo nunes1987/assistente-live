@@ -46,5 +46,16 @@
     "globalCooldownSec": 5,
     "maxQueue": 3,
     "blocklist": []
+  },
+  "voice": {
+    "enabled": true,
+    "listenAction": "Mascote: Ouvir",
+    "clipAction": "Mascote: Clipe",
+    "timeoutActions": {
+      "twitch": "Mascote: Timeout Twitch",
+      "youtube": "Mascote: Timeout YouTube",
+      "kick": "Mascote: Timeout Kick"
+    },
+    "timeoutSeconds": 600
   }
 }
