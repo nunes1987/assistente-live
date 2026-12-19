@@ -62,9 +62,10 @@ export function sanitizeAlert(alert: Alert, moderation: Moderation, maxInputChar
     result.amount = alert.amount;
   }
   if (typeof alert.message === "string") {
-    const cleanedMessage = cleanText(alert.message).slice(0, maxInputChars).trim();
+    const cleanedMessage = cleanText(alert.message);
     if (cleanedMessage !== "" && moderation.checkOutput(cleanedMessage).ok) {
-      result.message = cleanedMessage;
+      const truncated = cleanedMessage.slice(0, maxInputChars).trim();
+      if (truncated !== "") result.message = truncated;
     }
   }
   return result;

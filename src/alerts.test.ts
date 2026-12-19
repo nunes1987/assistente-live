@@ -130,3 +130,13 @@ test("sanitizeAlert cuts the message to maxInputChars and drops non-positive amo
   const emptyMsg = sanitizeAlert({ platform: "twitch", kind: "sub", user: "Ana", message: "   " }, mod, 300);
   assert.equal("message" in emptyMsg, false);
 });
+
+test("sanitizeAlert omits a message whose blocklist hit lies past maxInputChars", () => {
+  const mod = moderation(["segredo"]);
+  const res = sanitizeAlert(
+    { platform: "twitch", kind: "bits", user: "Ana", message: "1234567890segredo" },
+    mod,
+    10,
+  );
+  assert.equal("message" in res, false);
+});
