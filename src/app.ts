@@ -95,7 +95,13 @@ async function main(): Promise<void> {
     },
   };
 
-  server = await startServer({ port: config.server.port, pipeline, admin, audio: audioStore });
+  server = await startServer({
+    port: config.server.port,
+    pipeline,
+    admin,
+    audio: audioStore,
+    appearance: () => config.appearance,
+  });
 
   if (config.streamerbot.enabled) {
     streamerbot = connectStreamerbot(config.streamerbot, (msg) => pipeline.handle(msg));

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import WebSocket from "ws";
 import { DEFAULT_CONFIG } from "./config.ts";
-import type { Config } from "./config.ts";
+import type { Appearance, Config } from "./config.ts";
 import { createModeration } from "./moderation.ts";
 import { createPipeline } from "./pipeline.ts";
 import { startServer } from "./server.ts";
@@ -107,11 +107,15 @@ function makeOverlayRoot(): string {
   const root = join(base, "overlay");
   mkdirSync(join(root, "dist"), { recursive: true });
   mkdirSync(join(root, "sprites"), { recursive: true });
+  mkdirSync(join(root, "fonts"), { recursive: true });
   writeFileSync(join(root, "index.html"), "<!doctype html><html><body>overlay</body></html>");
   writeFileSync(join(root, "panel.html"), "<!doctype html><html><body>painel</body></html>");
   writeFileSync(join(root, "style.css"), "body{margin:0}");
   writeFileSync(join(root, "dist", "overlay.js"), "console.log('ok');");
   writeFileSync(join(root, "sprites", "neutro-0.svg"), "<svg></svg>");
+  writeFileSync(join(root, "sprites", "idle-0.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  writeFileSync(join(root, "fonts", "test.ttf"), Buffer.from([0x00, 0x01, 0x00, 0x00]));
+  writeFileSync(join(root, "fonts", "OFL.txt"), "licenca");
   writeFileSync(join(root, "config.json"), "{}");
   writeFileSync(join(base, "package.json"), '{"secret":true}');
   writeFileSync(join(base, "notes.txt"), "fora");
@@ -121,6 +125,7 @@ function makeOverlayRoot(): string {
 async function setup(
   admin?: ServerAdmin,
   audio?: { get(id: string): Buffer | undefined },
+  appearance?: () => Appearance,
 ): Promise<{ server: StartedServer; port: number; cleanup: () => Promise<void> }> {
   const overlayRoot = makeOverlayRoot();
   const config = structuredClone(DEFAULT_CONFIG);
@@ -135,7 +140,7 @@ async function setup(
     reply: async () => {},
     now: () => 0,
   });
-  server = await startServer({ port: 0, pipeline, overlayRoot, admin, audio });
+  server = await startServer({ port: 0, pipeline, overlayRoot, admin, audio, appearance });
   const port = server.port;
   return {
     server,
@@ -175,6 +180,69 @@ test("GET /overlay, /panel and static files are served", async () => {
     assert.equal(svg.status, 200);
     assert.ok(svg.headers["content-type"]?.includes("image/svg+xml"));
   } finally {
+    await cleanup();
+  }
+});
+
+test("static files .ttf, .txt and .png are served with the right content type", async () => {
+  const { port, cleanup } = await setup();
+  try {
+    const ttf = await httpRequest(port, "/fonts/test.ttf");
+    assert.equal(ttf.status, 200);
+    assert.equal(ttf.headers["content-type"], "font/ttf");
+
+    const txt = await httpRequest(port, "/fonts/OFL.txt");
+    assert.equal(txt.status, 200);
+    assert.equal(txt.headers["content-type"], "text/plain; charset=utf-8");
+    assert.equal(txt.body, "licenca");
+
+    const png = await httpRequest(port, "/sprites/idle-0.png");
+    assert.equal(png.status, 200);
+    assert.equal(png.headers["content-type"], "image/png");
+  } finally {
+    await cleanup();
+  }
+});
+
+test("WS sends the appearance message first when the option is provided", async () => {
+  const appearance = { ...DEFAULT_CONFIG.appearance, bubbleStyle: "nuvem" as const, mascotScale: 5 };
+  const { port, cleanup } = await setup(undefined, undefined, () => appearance);
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  try {
+    const first = await new Promise<any>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("timeout waiting for appearance")), 2000);
+      ws.on("message", (data) => {
+        clearTimeout(timer);
+        resolve(JSON.parse(String(data)));
+      });
+      ws.once("error", reject);
+    });
+    assert.deepEqual(first, { type: "appearance", appearance });
+  } finally {
+    ws.close();
+    await cleanup();
+  }
+});
+
+test("WS sends no appearance message when the option is omitted", async () => {
+  const { server, port, cleanup } = await setup();
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      ws.once("open", () => resolve());
+      ws.once("error", reject);
+    });
+    const received = new Promise<any>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("timeout waiting for message")), 2000);
+      ws.on("message", (data) => {
+        clearTimeout(timer);
+        resolve(JSON.parse(String(data)));
+      });
+    });
+    server.broadcast({ type: "idle" });
+    assert.deepEqual(await received, { type: "idle" });
+  } finally {
+    ws.close();
     await cleanup();
   }
 });

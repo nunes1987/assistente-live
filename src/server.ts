@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
-import type { Config } from "./config.ts";
+import type { Appearance, Config } from "./config.ts";
 import type { Expression } from "./llm.ts";
 import type { ChatMessage, LogEntry, OverlayMessage } from "./pipeline.ts";
 import { TTS_PRESETS } from "./tts.ts";
@@ -19,6 +19,9 @@ const CONTENT_TYPES: Record<string, string> = {
   ".js": "text/javascript; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".ttf": "font/ttf",
+  ".woff2": "font/woff2",
+  ".txt": "text/plain; charset=utf-8",
   ".json": "application/json; charset=utf-8",
 };
 
@@ -46,6 +49,7 @@ export interface ServerOptions {
   overlayRoot?: string;
   admin?: ServerAdmin;
   audio?: { get(id: string): Buffer | undefined };
+  appearance?: () => Appearance;
 }
 
 export interface StartedServer {
@@ -134,6 +138,9 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
   const { pipeline, admin, audio } = options;
   const overlayRoot = resolve(options.overlayRoot ?? DEFAULT_OVERLAY_ROOT);
   const wss = new WebSocketServer({ noServer: true });
+  wss.on("connection", (ws) => {
+    if (options.appearance) ws.send(JSON.stringify({ type: "appearance", appearance: options.appearance() }));
+  });
   let actualPort = options.port;
   let llmTestRunning = false;
   let ttsTestRunning = false;
