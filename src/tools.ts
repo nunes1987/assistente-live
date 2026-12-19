@@ -213,6 +213,7 @@ export function createTools(deps: ToolDeps) {
   async function pesquisarWeb(args: Record<string, unknown>): Promise<ToolResult> {
     if (!deps.search) return { ok: false, motivo: "ferramenta_desconhecida" };
     const consulta = typeof args.consulta === "string" ? args.consulta : "";
+    if (consulta.trim() === "") return { ok: false, erro: "consulta_vazia" };
     deps.search.gate.mark();
     try {
       return { ...(await deps.search.search(consulta)) };

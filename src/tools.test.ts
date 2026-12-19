@@ -351,7 +351,8 @@ test("with search the voice tool list adds pesquisar_web, marks the gate and ign
   assert.deepEqual(calls, ["quem ganhou?"]);
   assert.equal(marked, 1);
 
-  await ctx.tools.execute("pesquisar_web", {});
-  assert.deepEqual(calls, ["quem ganhou?", ""]);
-  assert.equal(marked, 2);
+  assert.deepEqual(await ctx.tools.execute("pesquisar_web", {}), { ok: false, erro: "consulta_vazia" });
+  assert.deepEqual(await ctx.tools.execute("pesquisar_web", { consulta: "   " }), { ok: false, erro: "consulta_vazia" });
+  assert.deepEqual(calls, ["quem ganhou?"]);
+  assert.equal(marked, 1, "empty consulta must not mark the gate");
 });

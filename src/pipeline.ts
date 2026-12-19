@@ -298,7 +298,8 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       return;
     }
 
-    const consulta = typeof toolCall.arguments.consulta === "string" ? toolCall.arguments.consulta : "";
+    const rawConsulta = typeof toolCall.arguments.consulta === "string" ? toolCall.arguments.consulta : "";
+    const consulta = rawConsulta.trim() === "" ? prompt : rawConsulta;
     if (!searchAccess.gate.isFree()) {
       await handleBusy(searchAccess, msg, prompt, consulta);
       return;
@@ -310,7 +311,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       msg,
       prompt,
       toolCallId: toolCall.id,
-      toolArgs: toolCall.arguments,
+      toolArgs: { ...toolCall.arguments, consulta },
       result,
       deferred: false,
     });

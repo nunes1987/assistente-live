@@ -155,6 +155,21 @@ test("tool call with cooldown free: one search, second call has the tool message
   assert.equal(ctx.pipeline.state().log.some((e) => e.kind === "out"), true);
 });
 
+test("chat tool call with empty consulta searches the viewer's prompt instead", async () => {
+  const ctx = setup({
+    chat: (_call, messages) => {
+      if (messages.some((m) => m.role === "tool")) return { content: "[feliz] Ok!", toolCalls: [] };
+      return toolCall("c1", "   ");
+    },
+  });
+  ctx.pipeline.handle(makeMessage());
+  await flush();
+  assert.deepEqual(ctx.searchCalls, ["quem ganhou a copa?"]);
+  assert.equal(ctx.gate.isFree(), false);
+  assert.equal(ctx.chatCalls.length, 2);
+  assert.equal(ctx.replies[0].text, "Ok!");
+});
+
 test("question inside cooldown waits, only one timer is pending, and the timer runs the search and answer", async () => {
   const ctx = setup({
     chat: (_call, messages) => {
