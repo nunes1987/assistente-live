@@ -868,6 +868,7 @@ function startListening(): void {
   recognition.onerror = (event) => {
     errorMessage = describeSpeechError(event.error);
     setStatus(voiceStatus, errorMessage, "error");
+    stopListeningState(recognition);
   };
   recognition.onend = () => {
     stopListeningState(recognition);
