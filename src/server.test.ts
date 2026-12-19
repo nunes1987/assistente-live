@@ -12,7 +12,7 @@ import { createModeration } from "./moderation.ts";
 import { createPipeline } from "./pipeline.ts";
 import { validatePersona } from "./persona.ts";
 import { startServer } from "./server.ts";
-import type { ServerAdmin, StartedServer } from "./server.ts";
+import type { ServerAdmin, ServerVoice, StartedServer } from "./server.ts";
 
 interface FakeAdmin {
   admin: ServerAdmin;
@@ -133,6 +133,7 @@ async function setup(
   admin?: ServerAdmin,
   audio?: { get(id: string): Buffer | undefined },
   appearance?: () => Appearance,
+  voice?: ServerVoice,
 ): Promise<{ server: StartedServer; port: number; cleanup: () => Promise<void> }> {
   const overlayRoot = makeOverlayRoot();
   const config = structuredClone(DEFAULT_CONFIG);
@@ -148,7 +149,7 @@ async function setup(
     getPersona: () => "Você é o Mascote, o assistente simpático e brincalhão da live.",
     now: () => 0,
   });
-  server = await startServer({ port: 0, pipeline, overlayRoot, admin, audio, appearance });
+  server = await startServer({ port: 0, pipeline, overlayRoot, admin, audio, appearance, voice });
   const port = server.port;
   return {
     server,
@@ -162,6 +163,17 @@ async function setup(
 
 function settle(ms = 30): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function openSocket(url: string): Promise<{ ws: WebSocket; received: any[] }> {
+  const ws = new WebSocket(url);
+  const received: any[] = [];
+  ws.on("message", (data) => received.push(JSON.parse(String(data))));
+  await new Promise<void>((resolve, reject) => {
+    ws.once("open", () => resolve());
+    ws.once("error", reject);
+  });
+  return { ws, received };
 }
 
 test("GET /overlay, /panel and static files are served", async () => {
@@ -876,6 +888,224 @@ test("POST /api/persona enforces JSON content type, body limit and Host", async 
     assert.equal((await httpRequest(port, "/api/persona", { headers: { Host: "evil.example" } })).status, 403);
     assert.equal(fake.state.persona, "Você é o Mascote.");
   } finally {
+    await cleanup();
+  }
+});
+
+test("listen goes only to the newest panel, falls back when it closes, and never reaches overlays", async () => {
+  const { server, port, cleanup } = await setup();
+  const overlay = await openSocket(`ws://127.0.0.1:${port}/ws`);
+  const other = await openSocket(`ws://127.0.0.1:${port}/ws?client=outro`);
+  const panel1 = await openSocket(`ws://127.0.0.1:${port}/ws?client=panel`);
+  const panel2 = await openSocket(`ws://127.0.0.1:${port}/ws?client=panel`);
+  try {
+    await settle(40);
+    assert.equal(server.listen(), true);
+    await settle(40);
+    assert.deepEqual(panel2.received, [{ type: "listen" }]);
+    assert.deepEqual(panel1.received, []);
+    assert.deepEqual(overlay.received, []);
+    assert.deepEqual(other.received, []);
+
+    panel2.ws.close();
+    await settle(60);
+    assert.equal(server.listen(), true);
+    await settle(40);
+    assert.deepEqual(panel1.received, [{ type: "listen" }]);
+    assert.deepEqual(overlay.received, []);
+    assert.deepEqual(other.received, []);
+
+    panel1.ws.close();
+    await settle(60);
+    assert.equal(server.listen(), false);
+    assert.deepEqual(overlay.received, []);
+    assert.deepEqual(other.received, []);
+
+    server.broadcast({ type: "idle" });
+    await settle(40);
+    assert.deepEqual(overlay.received, [{ type: "idle" }]);
+    assert.deepEqual(other.received, [{ type: "idle" }]);
+    assert.deepEqual(panel1.received, [{ type: "listen" }]);
+    assert.deepEqual(panel2.received, [{ type: "listen" }]);
+  } finally {
+    overlay.ws.close();
+    other.ws.close();
+    panel1.ws.close();
+    panel2.ws.close();
+    await cleanup();
+  }
+});
+
+test("POST /api/voice guards: 404 without admin or disabled, 415, 413, 400, 202 trimmed, 409 busy, 202 after", async () => {
+  const noAdmin = await setup(undefined, undefined, undefined, {
+    enabled: () => true,
+    start: () => Promise.resolve(),
+  });
+  try {
+    const res = await httpRequest(noAdmin.port, "/api/voice", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "oi" }),
+    });
+    assert.equal(res.status, 404);
+  } finally {
+    await noAdmin.cleanup();
+  }
+
+  let release: () => void = () => {};
+  let gate: Promise<void> | null = null;
+  let mode: "ok" | "busy" | "reject" = "ok";
+  const starts: string[] = [];
+  const voice: ServerVoice = {
+    enabled: () => true,
+    start: (text) => {
+      starts.push(text);
+      if (mode === "busy") return null;
+      if (mode === "reject") return Promise.reject(new Error("falhou"));
+      if (gate) return gate.then(() => {});
+      return Promise.resolve();
+    },
+  };
+  const fake = makeAdmin();
+  const { port, cleanup } = await setup(fake.admin, undefined, undefined, voice);
+  try {
+    const send = (body: unknown, headers: Record<string, string> = { "Content-Type": "application/json" }) =>
+      httpRequest(port, "/api/voice", {
+        method: "POST",
+        headers,
+        body: typeof body === "string" ? body : JSON.stringify(body),
+      });
+
+    assert.equal((await send({ text: "oi" }, { "Content-Type": "text/plain" })).status, 415);
+    const big = await send({ text: "oi", pad: "x".repeat(17 * 1024) });
+    assert.equal(big.status, 413);
+    assert.equal((await send("{oops")).status, 400);
+
+    for (const bad of [{}, { text: "" }, { text: "   " }, { text: "x".repeat(501) }, { text: 5 }, { text: null }]) {
+      const res = await send(bad);
+      assert.equal(res.status, 400, JSON.stringify(bad));
+      const parsed = JSON.parse(res.body) as { error?: unknown };
+      assert.ok(typeof parsed.error === "string" && parsed.error.length > 0);
+    }
+    assert.equal(starts.length, 0);
+
+    const accepted = await send({ text: `  ${"a".repeat(500)}  ` });
+    assert.equal(accepted.status, 202);
+    assert.deepEqual(JSON.parse(accepted.body), { ok: true });
+    assert.equal(starts[0].length, 500);
+    assert.equal(starts[0].startsWith(" "), false);
+
+    const trimmed = await send({ text: "  cria um clipe  " });
+    assert.equal(trimmed.status, 202);
+    assert.equal(starts[1], "cria um clipe");
+
+    mode = "busy";
+    const busy = await send({ text: "denovo" });
+    assert.equal(busy.status, 409);
+    const busyBody = JSON.parse(busy.body) as { error?: unknown };
+    assert.ok(typeof busyBody.error === "string" && busyBody.error.length > 0);
+
+    mode = "ok";
+    gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const first = await send({ text: "primeiro" });
+    assert.equal(first.status, 202);
+    release();
+    gate = null;
+    const after = await send({ text: "segundo" });
+    assert.equal(after.status, 202);
+
+    mode = "reject";
+    const rejected = await send({ text: "erro" });
+    assert.equal(rejected.status, 202);
+    await settle(40);
+    const stillAlive = await httpRequest(port, "/api/state");
+    assert.equal(stillAlive.status, 200);
+  } finally {
+    release();
+    await cleanup();
+  }
+
+  const disabledFake = makeAdmin();
+  const disabled = await setup(disabledFake.admin, undefined, undefined, {
+    enabled: () => false,
+    start: () => Promise.resolve(),
+  });
+  try {
+    const res = await httpRequest(disabled.port, "/api/voice", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "oi" }),
+    });
+    assert.equal(res.status, 404);
+    const listening = await httpRequest(disabled.port, "/api/voice/listening", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ on: true }),
+    });
+    assert.equal(listening.status, 404);
+  } finally {
+    await disabled.cleanup();
+  }
+});
+
+test("POST /api/voice/listening validates on and broadcasts only to overlays", async () => {
+  const fake = makeAdmin();
+  const { port, cleanup } = await setup(fake.admin, undefined, undefined, {
+    enabled: () => true,
+    start: () => Promise.resolve(),
+  });
+  const overlay = await openSocket(`ws://127.0.0.1:${port}/ws`);
+  const panel = await openSocket(`ws://127.0.0.1:${port}/ws?client=panel`);
+  try {
+    await settle(40);
+    const on = await httpRequest(port, "/api/voice/listening", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ on: true }),
+    });
+    assert.equal(on.status, 200);
+    assert.deepEqual(JSON.parse(on.body), { ok: true });
+    await settle(40);
+    assert.deepEqual(overlay.received, [{ type: "listening", on: true }]);
+    assert.deepEqual(panel.received, []);
+
+    const off = await httpRequest(port, "/api/voice/listening", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ on: false }),
+    });
+    assert.equal(off.status, 200);
+    await settle(40);
+    assert.deepEqual(overlay.received, [
+      { type: "listening", on: true },
+      { type: "listening", on: false },
+    ]);
+
+    for (const body of [{}, { on: "sim" }, { on: 1 }, { on: null }]) {
+      const bad = await httpRequest(port, "/api/voice/listening", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      assert.equal(bad.status, 400, JSON.stringify(body));
+    }
+    const textPlain = await httpRequest(port, "/api/voice/listening", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify({ on: true }),
+    });
+    assert.equal(textPlain.status, 415);
+    const badHost = await httpRequest(port, "/api/voice/listening", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Host: "evil.example" },
+      body: JSON.stringify({ on: true }),
+    });
+    assert.equal(badHost.status, 403);
+  } finally {
+    overlay.ws.close();
+    panel.ws.close();
     await cleanup();
   }
 });

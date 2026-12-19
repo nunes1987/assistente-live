@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
+import type { WebSocket } from "ws";
 import type { Appearance, Config } from "./config.ts";
 import type { Expression } from "./llm.ts";
 import type { ChatMessage, LogEntry, OverlayMessage } from "./pipeline.ts";
@@ -45,6 +46,12 @@ export interface ServerAdmin {
   onSaved(): void;
 }
 
+export interface ServerVoice {
+  enabled(): boolean;
+  /** Starts a voice command; returns null when another one is already running. */
+  start(text: string): Promise<void> | null;
+}
+
 export interface ServerOptions {
   port: number;
   pipeline: ServerPipeline;
@@ -52,10 +59,13 @@ export interface ServerOptions {
   admin?: ServerAdmin;
   audio?: { get(id: string): Buffer | undefined };
   appearance?: () => Appearance;
+  voice?: ServerVoice;
 }
 
 export interface StartedServer {
   broadcast(msg: OverlayMessage): void;
+  /** Sends { type: "listen" } to the most recently connected open panel socket. */
+  listen(): boolean;
   close(): Promise<void>;
   port: number;
 }
@@ -140,8 +150,19 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
   const { pipeline, admin, audio } = options;
   const overlayRoot = resolve(options.overlayRoot ?? DEFAULT_OVERLAY_ROOT);
   const wss = new WebSocketServer({ noServer: true });
-  wss.on("connection", (ws) => {
+  const panels = new Set<WebSocket>();
+  wss.on("connection", (ws, req) => {
     if (options.appearance) ws.send(JSON.stringify({ type: "appearance", appearance: options.appearance() }));
+    let isPanel = false;
+    try {
+      isPanel = new URL(req.url ?? "/", "http://localhost").searchParams.get("client") === "panel";
+    } catch {
+      isPanel = false;
+    }
+    if (isPanel) {
+      panels.add(ws);
+      ws.on("close", () => panels.delete(ws));
+    }
   });
   let actualPort = options.port;
   let llmTestRunning = false;
@@ -342,6 +363,44 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
       return;
     }
 
+    if (method === "POST" && (pathname === "/api/voice" || pathname === "/api/voice/listening")) {
+      const voice = options.voice;
+      if (!admin || !voice || !voice.enabled()) {
+        sendText(res, 404, "Não encontrado");
+        return;
+      }
+      const body = await readJsonBody(req);
+      if (!body.ok) {
+        sendText(res, body.status, body.message);
+        return;
+      }
+      const fields = body.value as Record<string, unknown>;
+      if (pathname === "/api/voice/listening") {
+        if (typeof fields.on !== "boolean") {
+          sendJson(res, 400, { error: "Campo on deve ser booleano" });
+          return;
+        }
+        broadcast({ type: "listening", on: fields.on });
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+      const text = typeof fields.text === "string" ? fields.text.trim() : "";
+      if (text.length < 1 || text.length > 500) {
+        sendJson(res, 400, { error: "Campo text deve ser um texto de 1 a 500 caracteres" });
+        return;
+      }
+      const started = voice.start(text);
+      if (started === null) {
+        sendJson(res, 409, { error: "Já existe um comando de voz em andamento" });
+        return;
+      }
+      void started.catch((err) => {
+        console.error(`Falha no comando de voz: ${err instanceof Error ? err.message : String(err)}`);
+      });
+      sendJson(res, 202, { ok: true });
+      return;
+    }
+
     if (method === "POST" && (pathname === "/api/mute" || pathname === "/api/test")) {
       const body = await readJsonBody(req);
       if (!body.ok) {
@@ -436,8 +495,21 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
   function broadcast(msg: OverlayMessage): void {
     const data = JSON.stringify(msg);
     for (const client of wss.clients) {
+      if (panels.has(client)) continue;
       if (client.readyState === client.OPEN) client.send(data);
     }
+  }
+
+  function listen(): boolean {
+    const ordered = Array.from(panels);
+    for (let i = ordered.length - 1; i >= 0; i--) {
+      const ws = ordered[i];
+      if (ws.readyState === ws.OPEN) {
+        ws.send(JSON.stringify({ type: "listen" }));
+        return true;
+      }
+    }
+    return false;
   }
 
   async function close(): Promise<void> {
@@ -449,5 +521,5 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
     });
   }
 
-  return { broadcast, close, port: actualPort };
+  return { broadcast, listen, close, port: actualPort };
 }

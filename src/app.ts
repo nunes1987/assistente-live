@@ -1,5 +1,8 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createChatters } from "./chatters.ts";
 import { loadConfigOrDefault, saveConfig as writeConfig } from "./config.ts";
+import { createLiveStart } from "./live-start.ts";
 import { buildSystemPrompt, createLlm } from "./llm.ts";
 import { createModeration } from "./moderation.ts";
 import { loadPersona, savePersona as writePersona } from "./persona.ts";
@@ -8,11 +11,14 @@ import { connectStreamerbot } from "./streamerbot.ts";
 import type { StreamerbotConnection } from "./streamerbot.ts";
 import { startServer } from "./server.ts";
 import type { ServerAdmin, StartedServer } from "./server.ts";
+import { createNoteAppender, createTools } from "./tools.ts";
 import { createAudioStore, createTts } from "./tts.ts";
+import { createVoice } from "./voice.ts";
 
 const CONFIG_PATH = "config.json";
 const PERSONA_PATH = "personalidade.md";
 const PERSONA_TEMPLATE_PATH = "personalidade.exemplo.md";
+const ANOTACOES_DIR = "anotacoes";
 const TTS_TEST_TEXT = "Oi, tripulação! Essa é a minha voz.";
 
 function fileHasApiKey(path: string): boolean {
@@ -34,6 +40,8 @@ async function main(): Promise<void> {
 
   let server: StartedServer | null = null;
   let streamerbot: StreamerbotConnection | null = null;
+  const chatters = createChatters({ botName: config.bot.name, ignoreUsers: config.bot.ignoreUsers });
+  const liveStart = createLiveStart(join(ANOTACOES_DIR, ".inicio-live.json"));
 
   const pipeline = createPipeline({
     config,
@@ -41,12 +49,39 @@ async function main(): Promise<void> {
     moderation,
     tts,
     audioStore,
+    chatters,
     getPersona: () => persona,
     overlay: { broadcast: (msg) => server?.broadcast(msg) },
     reply: async (platform, text, user) => {
       if (!streamerbot) throw new Error("Streamer.bot desabilitado na configuração");
       await streamerbot.reply(platform, text, user);
     },
+  });
+
+  function requireStreamerbot(): StreamerbotConnection {
+    if (!streamerbot) throw new Error("Streamer.bot desabilitado na configuração");
+    return streamerbot;
+  }
+
+  const tools = createTools({
+    voice: config.voice,
+    doAction: (name, args, options) => requireStreamerbot().doAction(name, args, options),
+    postTwitchChat: async (text) => {
+      const actionName = config.streamerbot.replyActions.twitch;
+      await requireStreamerbot().doAction(actionName, { message: text });
+    },
+    chatters,
+    liveStart,
+    appendNote: createNoteAppender(ANOTACOES_DIR),
+  });
+
+  const voice = createVoice({
+    llm,
+    tools,
+    getPersona: () => persona,
+    chatters,
+    speak: (text, expression) => pipeline.speak(text, expression),
+    record: (text) => pipeline.record("voice", "voz", "Streamer", text),
   });
 
   let closing = false;
@@ -110,10 +145,22 @@ async function main(): Promise<void> {
     admin,
     audio: audioStore,
     appearance: () => config.appearance,
+    voice: {
+      enabled: () => config.voice.enabled,
+      start: (text) => voice.start(text),
+    },
   });
 
   if (config.streamerbot.enabled) {
-    streamerbot = connectStreamerbot(config.streamerbot, (msg) => pipeline.handle(msg));
+    streamerbot = connectStreamerbot(config.streamerbot, (msg) => pipeline.handle(msg), (line) => console.error(line), {
+      listenAction: config.voice.listenAction,
+      onListen: () => {
+        if (!config.voice.enabled) return;
+        if (!server?.listen()) console.error("Nenhum painel conectado para ouvir o comando de voz.");
+      },
+      onStreamStart: (startedAt) => liveStart.set(startedAt),
+      onStreamOffline: () => liveStart.clear(),
+    });
   } else {
     console.log("Streamer.bot desabilitado (streamerbot.enabled = false); use o painel para testar.");
   }

@@ -98,16 +98,52 @@ export function nextStatus(current: StreamerbotStatus, event: StreamerbotStatusE
 
 export interface StreamerbotConnection {
   reply(platform: "twitch" | "youtube" | "kick", text: string, user: string): Promise<void>;
+  doAction(
+    name: string,
+    args: Record<string, unknown>,
+    options?: { customEventResponse?: boolean },
+  ): Promise<unknown>;
   disconnect(): Promise<void>;
   status(): StreamerbotStatus;
 }
 
+export interface StreamerbotHooks {
+  listenAction?: string;
+  onListen?(): void;
+  onStreamStart?(startedAt: unknown): void;
+  onStreamOffline?(): void;
+}
+
 const CHAT_EVENTS = ["Twitch.ChatMessage", "YouTube.Message", "Kick.ChatMessage"] as const;
+
+export function listenActionMatches(name: unknown, listenAction: string): boolean {
+  return typeof name === "string" && listenAction !== "" && name === listenAction;
+}
+
+export function extractStreamStart(source: string, payload: unknown): string | number | null {
+  const data = asRecord(asRecord(payload)?.data);
+  if (!data) return null;
+  switch (source.toLowerCase()) {
+    case "twitch": {
+      const started = data.startedAt;
+      if (typeof started === "string" && started.trim() !== "") return started;
+      if (typeof started === "number" && Number.isFinite(started)) return started;
+      return null;
+    }
+    case "youtube": {
+      const started = asRecord(data.broadcast)?.actualStartTime;
+      return typeof started === "string" && started.trim() !== "" ? started : null;
+    }
+    default:
+      return null;
+  }
+}
 
 export function connectStreamerbot(
   config: Config["streamerbot"],
   onMessage: (msg: ChatMessage) => void,
   log: StreamerbotLog = (line) => console.error(line),
+  hooks: StreamerbotHooks = {},
 ): StreamerbotConnection {
   let client: StreamerbotClient | null = null;
   let currentStatus: StreamerbotStatus = "connecting";
@@ -141,6 +177,25 @@ export function connectStreamerbot(
         if (msg) onMessage(msg);
       });
     }
+
+    const listenAction = hooks.listenAction ?? "";
+    if (listenAction !== "") {
+      void client.on("Raw.Action", (payload: unknown) => {
+        const data = asRecord(asRecord(payload)?.data);
+        if (data && listenActionMatches(data.name, listenAction)) hooks.onListen?.();
+      });
+    }
+    void client.on("Twitch.StreamOnline", (payload: unknown) => {
+      const startedAt = extractStreamStart("Twitch", payload);
+      if (startedAt !== null) hooks.onStreamStart?.(startedAt);
+    });
+    void client.on("Twitch.StreamOffline", () => {
+      hooks.onStreamOffline?.();
+    });
+    void client.on("YouTube.BroadcastStarted", (payload: unknown) => {
+      const startedAt = extractStreamStart("YouTube", payload);
+      if (startedAt !== null) hooks.onStreamStart?.(startedAt);
+    });
   } catch (err) {
     currentStatus = nextStatus(currentStatus, "disconnect");
     log(`Não foi possível iniciar o cliente do Streamer.bot: ${err instanceof Error ? err.message : String(err)}`);
@@ -154,6 +209,19 @@ export function connectStreamerbot(
     await client.doAction({ name: actionName }, { message: text, user });
   }
 
+  async function doAction(
+    name: string,
+    args: Record<string, unknown>,
+    options?: { customEventResponse?: boolean },
+  ): Promise<unknown> {
+    if (!client) throw new Error("Cliente do Streamer.bot não iniciado");
+    if (!name) throw new Error("Ação do Streamer.bot não configurada");
+    if (options?.customEventResponse) {
+      return client.doAction({ name }, args, { customEventResponse: true });
+    }
+    return client.doAction({ name }, args);
+  }
+
   async function disconnect(): Promise<void> {
     try {
       await client?.disconnect();
@@ -162,5 +230,5 @@ export function connectStreamerbot(
     }
   }
 
-  return { reply, disconnect, status: () => currentStatus };
+  return { reply, doAction, disconnect, status: () => currentStatus };
 }

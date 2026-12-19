@@ -30,7 +30,8 @@ export interface LogEntry {
 export type OverlayMessage =
   | { type: "thinking" }
   | { type: "say"; text: string; expression: Expression; audio?: string }
-  | { type: "idle" };
+  | { type: "idle" }
+  | { type: "listening"; on: boolean };
 
 export interface PipelineDeps {
   config: Config;

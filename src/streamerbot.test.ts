@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { normalize, nextStatus } from "./streamerbot.ts";
+import { extractStreamStart, listenActionMatches, normalize, nextStatus } from "./streamerbot.ts";
 
 // Shapes follow the payload types documented for the Streamer.bot WebSocket events.
 // Twitch matches TwitchChatMessage in @streamerbot/client index.d.ts;
@@ -156,6 +156,36 @@ test("normalize returns null for unknown source or empty payload", () => {
   assert.equal(normalize("Trovo", twitchPayload), null);
   assert.equal(normalize("Twitch", null), null);
   assert.equal(normalize("Twitch", {}), null);
+});
+
+test("listenActionMatches requires an exact action name, so reply actions never trigger listening", () => {
+  assert.equal(listenActionMatches("Mascote: Ouvir", "Mascote: Ouvir"), true);
+  assert.equal(listenActionMatches("mascote: ouvir", "Mascote: Ouvir"), false);
+  assert.equal(listenActionMatches("Mascote: Ouvir 2", "Mascote: Ouvir"), false);
+  assert.equal(listenActionMatches("Mascote: Clipe", "Mascote: Ouvir"), false);
+  assert.equal(listenActionMatches("Mascote: Ouvir", "Mascote: Ouvir "), false);
+  assert.equal(listenActionMatches(undefined, "Mascote: Ouvir"), false);
+  assert.equal(listenActionMatches({}, "Mascote: Ouvir"), false);
+  assert.equal(listenActionMatches("Mascote: Ouvir", ""), false);
+});
+
+test("extractStreamStart reads Twitch startedAt and YouTube broadcast.actualStartTime", () => {
+  assert.equal(
+    extractStreamStart("Twitch", { data: { startedAt: "2026-12-19T11:00:00Z" } }),
+    "2026-12-19T11:00:00Z",
+  );
+  assert.equal(extractStreamStart("Twitch", { data: { startedAt: 1766142000000 } }), 1766142000000);
+  assert.equal(extractStreamStart("Twitch", { data: { startedAt: "" } }), null);
+  assert.equal(extractStreamStart("Twitch", { data: {} }), null);
+  assert.equal(
+    extractStreamStart("YouTube", { data: { broadcast: { actualStartTime: "2026-12-19T12:00:00Z" } } }),
+    "2026-12-19T12:00:00Z",
+  );
+  assert.equal(extractStreamStart("YouTube", { data: { broadcast: null } }), null);
+  assert.equal(extractStreamStart("YouTube", { data: { broadcast: { actualStartTime: 5 } } }), null);
+  assert.equal(extractStreamStart("Kick", { data: { startedAt: "2026-12-19T11:00:00Z" } }), null);
+  assert.equal(extractStreamStart("Twitch", null), null);
+  assert.equal(extractStreamStart("Twitch", {}), null);
 });
 
 test("nextStatus follows connecting/connected/disconnected transitions", () => {
