@@ -162,6 +162,7 @@ Tudo de visual do mascote e do balão fica na seção `appearance` do `config.js
 | Opção | Valores | Padrão | O que faz |
 | --- | --- | --- | --- |
 | `bubbleStyle` | `pixel`, `nuvem`, `quadrinho`, `minimalista` | `pixel` | Estilo do balão: caixa retrô com seta em degraus, balão bem arredondado com seta suave, contorno grosso de HQ com seta pontuda ou caixa translúcida sem seta. No minimalista a cor de fundo é a `bubbleColor` com 85% de opacidade e a borda não aparece. |
+| `bubbleSide` | `direita`, `esquerda` | `direita` | Lado do balão em relação ao mascote: `direita` (mascote na borda esquerda, padrão) ou `esquerda` (mascote na borda direita, balão e seta espelhados). |
 | `font` | `pixelify`, `press-start`, `vt323`, `nunito` | `pixelify` | Fonte do balão: Pixelify Sans, Press Start 2P, VT323 ou Nunito. |
 | `fontSize` | inteiro 12–48 | `20` | Tamanho da fonte do balão em px. |
 | `textColor` | `#rrggbb` | `#1b1f2a` | Cor do texto do balão. |

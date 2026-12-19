@@ -20,6 +20,7 @@ O mascote usava 12 sprites SVG placeholder e o balão tinha um estilo fixo no CS
    | Campo | Tipo / faixa | Padrão |
    | --- | --- | --- |
    | `bubbleStyle` | `pixel`, `nuvem`, `quadrinho`, `minimalista` | `pixel` |
+   | `bubbleSide` | `direita`, `esquerda` (lado do balão em relação ao mascote) | `direita` |
    | `font` | `pixelify`, `press-start`, `vt323`, `nunito` | `pixelify` |
    | `fontSize` | inteiro 12–48 | `20` |
    | `textColor` | `#rrggbb` (hex de 6 dígitos, maiúsculas ou minúsculas) | `#1b1f2a` |
