@@ -55,10 +55,20 @@ interface ConfigData {
     clipAction: string;
     timeoutActions: { twitch: string; youtube: string; kick: string };
     timeoutSeconds: number;
+    sceneAction: string;
+    scenes: string[];
+    sourceAction: string;
+    sources: string[];
+    replayAction: string;
   };
   search: {
     enabled: boolean;
     cooldownSeconds: number;
+  };
+  alerts: {
+    enabled: boolean;
+    follows: boolean;
+    minBits: number;
   };
   appearance: PanelAppearance;
 }
@@ -189,6 +199,16 @@ const voiceTimeoutTwitch = byId<HTMLInputElement>("voice-timeout-twitch");
 const voiceTimeoutYoutube = byId<HTMLInputElement>("voice-timeout-youtube");
 const voiceTimeoutKick = byId<HTMLInputElement>("voice-timeout-kick");
 const voiceTimeoutSeconds = byId<HTMLInputElement>("voice-timeout-seconds");
+const voiceSceneAction = byId<HTMLInputElement>("voice-scene-action");
+const voiceSourceAction = byId<HTMLInputElement>("voice-source-action");
+const voiceReplayAction = byId<HTMLInputElement>("voice-replay-action");
+const voiceScenes = byId<HTMLTextAreaElement>("voice-scenes");
+const voiceSources = byId<HTMLTextAreaElement>("voice-sources");
+const alertsEnabled = byId<HTMLInputElement>("alerts-enabled");
+const alertsFollows = byId<HTMLInputElement>("alerts-follows");
+const alertsMinBits = byId<HTMLInputElement>("alerts-min-bits");
+const testAlertButton = byId<HTMLButtonElement>("test-alert");
+const alertTestResult = byId<HTMLParagraphElement>("alert-test-result");
 const searchEnabled = byId<HTMLInputElement>("search-enabled");
 const searchCooldown = byId<HTMLInputElement>("search-cooldown");
 const searchKeyStatus = byId<HTMLParagraphElement>("search-key-status");
@@ -340,6 +360,15 @@ function fillForm(data: ConfigResponse): void {
   voiceTimeoutYoutube.value = c.voice.timeoutActions.youtube;
   voiceTimeoutKick.value = c.voice.timeoutActions.kick;
   voiceTimeoutSeconds.value = String(c.voice.timeoutSeconds);
+  voiceSceneAction.value = c.voice.sceneAction;
+  voiceSourceAction.value = c.voice.sourceAction;
+  voiceReplayAction.value = c.voice.replayAction;
+  voiceScenes.value = c.voice.scenes.join("\n");
+  voiceSources.value = c.voice.sources.join("\n");
+
+  alertsEnabled.checked = c.alerts.enabled;
+  alertsFollows.checked = c.alerts.follows;
+  alertsMinBits.value = String(c.alerts.minBits);
 
   searchEnabled.checked = c.search.enabled;
   searchCooldown.value = String(c.search.cooldownSeconds);
@@ -435,10 +464,20 @@ function buildConfig(): ConfigData {
         kick: voiceTimeoutKick.value.trim(),
       },
       timeoutSeconds: num(voiceTimeoutSeconds),
+      sceneAction: voiceSceneAction.value.trim(),
+      scenes: lines(voiceScenes),
+      sourceAction: voiceSourceAction.value.trim(),
+      sources: lines(voiceSources),
+      replayAction: voiceReplayAction.value.trim(),
     },
     search: {
       enabled: searchEnabled.checked,
       cooldownSeconds: num(searchCooldown),
+    },
+    alerts: {
+      enabled: alertsEnabled.checked,
+      follows: alertsFollows.checked,
+      minBits: num(alertsMinBits),
     },
     appearance: {
       bubbleStyle: appBubbleStyle.value,
@@ -727,6 +766,29 @@ ttsTestButton.addEventListener("click", async () => {
     setStatus(ttsTestResult, "Não foi possível gerar a amostra.", "error");
   } finally {
     ttsTestButton.disabled = false;
+  }
+});
+
+testAlertButton.addEventListener("click", async () => {
+  setStatus(alertTestResult, "Enviando…");
+  testAlertButton.disabled = true;
+  try {
+    const response = await fetch("/api/alert-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    if (response.status === 404) {
+      setStatus(alertTestResult, "Teste de alerta indisponível.", "error");
+      return;
+    }
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    setStatus(alertTestResult, "Alerta de teste enviado.", "ok");
+    void refresh();
+  } catch {
+    setStatus(alertTestResult, "Não foi possível enviar o alerta de teste.", "error");
+  } finally {
+    testAlertButton.disabled = false;
   }
 });
 

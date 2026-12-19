@@ -265,9 +265,51 @@
                 <input id="voice-timeout-kick" type="text" />
               </label>
             </div>
+            <div class="field-row">
+              <label class="field" for="voice-scene-action">
+                <span>Ação para trocar cena</span>
+                <input id="voice-scene-action" type="text" />
+              </label>
+              <label class="field" for="voice-source-action">
+                <span>Ação para mutar fonte</span>
+                <input id="voice-source-action" type="text" />
+              </label>
+              <label class="field" for="voice-replay-action">
+                <span>Ação para salvar replay</span>
+                <input id="voice-replay-action" type="text" />
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field" for="voice-scenes">
+                <span>Cenas do OBS (uma por linha)</span>
+                <textarea id="voice-scenes" rows="3"></textarea>
+              </label>
+              <label class="field" for="voice-sources">
+                <span>Fontes do OBS (uma por linha)</span>
+                <textarea id="voice-sources" rows="3"></textarea>
+              </label>
+            </div>
             <p class="hint">
               O timeout nunca é zero (zero seria banimento permanente); durações inválidas usam o padrão acima.
             </p>
+          </fieldset>
+
+          <fieldset>
+            <legend>Alertas</legend>
+            <label class="toggle" for="alerts-enabled">
+              <input id="alerts-enabled" type="checkbox" />
+              <span>Reagir aos alertas da live no overlay</span>
+            </label>
+            <label class="toggle" for="alerts-follows">
+              <input id="alerts-follows" type="checkbox" />
+              <span>Reagir aos follows (agrupados)</span>
+            </label>
+            <label class="field" for="alerts-min-bits">
+              <span>Mínimo de bits para reagir</span>
+              <input id="alerts-min-bits" type="number" min="1" max="1000000" step="1" />
+            </label>
+            <button type="button" id="test-alert" class="secondary">Testar alerta</button>
+            <p id="alert-test-result" class="status" role="status"></p>
           </fieldset>
 
           <fieldset>

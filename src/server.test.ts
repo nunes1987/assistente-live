@@ -1245,3 +1245,61 @@ test("POST /api/llm-test while one is running gets 409 and frees the slot afterw
     await cleanup();
   }
 });
+
+test("POST /api/alert-test returns 202 and sends the fixed test alert to the pipeline, with usual guards", async () => {
+  const alerts: Array<Record<string, unknown>> = [];
+  const overlayRoot = makeOverlayRoot();
+  const pipeline = {
+    handle: () => {},
+    alert: (alert: { platform: string; kind: string; user: string; amount?: number; message?: string }) => {
+      alerts.push({ ...alert });
+    },
+    setMuted: () => {},
+    setAfk: () => {},
+    state: () => ({ muted: false, afk: false, log: [] }),
+  };
+  const server = await startServer({ port: 0, pipeline, overlayRoot });
+  try {
+    const res = await httpRequest(server.port, "/api/alert-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(res.status, 202);
+    assert.deepEqual(JSON.parse(res.body), { ok: true });
+    assert.deepEqual(alerts, [
+      { platform: "twitch", kind: "sub", user: "Teste", message: "Testando os alertas!" },
+    ]);
+
+    const noType = await httpRequest(server.port, "/api/alert-test", { method: "POST", body: "{}" });
+    assert.equal(noType.status, 415);
+    const textType = await httpRequest(server.port, "/api/alert-test", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: "{}",
+    });
+    assert.equal(textType.status, 415);
+    const badJson = await httpRequest(server.port, "/api/alert-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{oops",
+    });
+    assert.equal(badJson.status, 400);
+    const big = await httpRequest(server.port, "/api/alert-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pad: "x".repeat(17 * 1024) }),
+    });
+    assert.equal(big.status, 413);
+    const badHost = await httpRequest(server.port, "/api/alert-test", {
+      method: "POST",
+      headers: { Host: "evil.example", "Content-Type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(badHost.status, 403);
+    assert.equal(alerts.length, 1);
+  } finally {
+    await server.close();
+    rmSync(dirname(overlayRoot), { recursive: true, force: true });
+  }
+});

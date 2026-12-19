@@ -5,6 +5,7 @@ import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
+import type { Alert } from "./alerts.ts";
 import type { Appearance, Config } from "./config.ts";
 import type { Expression } from "./llm.ts";
 import type { ChatMessage, LogEntry, OverlayMessage } from "./pipeline.ts";
@@ -28,6 +29,7 @@ const CONTENT_TYPES: Record<string, string> = {
 
 export interface ServerPipeline {
   handle(msg: ChatMessage): void;
+  alert?(alert: Alert): void;
   setMuted(muted: boolean): void;
   setAfk(on: boolean): void;
   state(): { muted: boolean; afk: boolean; log: LogEntry[] };
@@ -412,6 +414,26 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
       }
       void started.catch((err) => {
         console.error(`Falha no comando de voz: ${err instanceof Error ? err.message : String(err)}`);
+      });
+      sendJson(res, 202, { ok: true });
+      return;
+    }
+
+    if (method === "POST" && pathname === "/api/alert-test") {
+      const body = await readJsonBody(req);
+      if (!body.ok) {
+        sendText(res, body.status, body.message);
+        return;
+      }
+      if (!pipeline.alert) {
+        sendText(res, 404, "Não encontrado");
+        return;
+      }
+      pipeline.alert({
+        platform: "twitch",
+        kind: "sub",
+        user: "Teste",
+        message: "Testando os alertas!",
       });
       sendJson(res, 202, { ok: true });
       return;
