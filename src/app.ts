@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createChatters } from "./chatters.ts";
 import { loadConfigOrDefault, saveConfig as writeConfig } from "./config.ts";
-import { friendlyError } from "./erros.ts";
+import { friendlyError, redact } from "./erros.ts";
 import { createLiveStart } from "./live-start.ts";
 import { buildSystemPrompt, createLlm } from "./llm.ts";
 import { createModeration } from "./moderation.ts";
@@ -240,7 +240,7 @@ async function main(): Promise<void> {
         const raw = err instanceof Error ? err.message : String(err);
         return {
           ok: false,
-          error: raw,
+          error: redact(raw),
           friendly: friendlyError(raw, { baseUrl: config.llm.baseUrl, model: config.llm.model }),
         };
       }

@@ -1,4 +1,4 @@
-import { friendlyError } from "./erros.ts";
+import { friendlyError, redact } from "./erros.ts";
 import { buildSystemPrompt, parseReply } from "./llm.ts";
 import type { Config } from "./config.ts";
 import type { Expression, Llm, LlmMessage, LlmReply, ToolLlm } from "./llm.ts";
@@ -208,10 +208,11 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
   }
 
   function record(kind: LogKind, platform: string, user: string, text: string): void {
-    const entry: LogEntry = { time: new Date(now()).toISOString(), kind, platform, user, text };
+    const safeText = kind === "error" ? redact(text) : text;
+    const entry: LogEntry = { time: new Date(now()).toISOString(), kind, platform, user, text: safeText };
     if (kind === "error") {
-      const hint = friendlyError(text, { baseUrl: config.llm.baseUrl, model: config.llm.model });
-      if (hint !== text) entry.hint = hint;
+      const hint = friendlyError(safeText, { baseUrl: config.llm.baseUrl, model: config.llm.model });
+      if (hint !== safeText) entry.hint = hint;
     }
     log.push(entry);
     if (log.length > LOG_LIMIT) log.shift();

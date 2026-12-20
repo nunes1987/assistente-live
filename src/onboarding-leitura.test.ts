@@ -763,6 +763,95 @@ test("pipeline adds hint on error log entries only when friendlyError changes th
   assert.equal(errors[1].hint, undefined);
 });
 
+test("pipeline redige segredo no texto cru de entradas de erro sem mudar mensagens simples", async () => {
+  const config = structuredClone(DEFAULT_CONFIG);
+  config.moderation.userCooldownSec = 0;
+  config.moderation.globalCooldownSec = 0;
+  const segredo = "sk-HOSTILE-PIPELINE-1234567890";
+  const pipeline = createPipeline({
+    config,
+    llm: {
+      ask: async () => {
+        throw new Error(`falha Authorization: Bearer ${segredo}`);
+      },
+    },
+    moderation: createModeration(config.moderation, () => 0),
+    overlay: { broadcast: () => {} },
+    reply: async () => {},
+    getPersona: () => "",
+    now: () => 0,
+    setTimer: () => 0,
+  });
+  pipeline.handle({
+    platform: "twitch",
+    userId: "u1",
+    user: "Ana",
+    text: "!mascote oi",
+    isMod: false,
+    isBroadcaster: false,
+  });
+  const deadline = Date.now() + 2000;
+  while (!pipeline.state().log.some((entry) => entry.kind === "error") && Date.now() < deadline) await delay(5);
+  const entry = pipeline.state().log.find((e) => e.kind === "error");
+  assert.ok(entry);
+  assert.ok(entry.text.includes("[oculto]"), entry.text);
+  assert.ok(!entry.text.includes(segredo), entry.text);
+  assert.ok(!/bearer/i.test(entry.text), entry.text);
+  assert.ok(entry.hint === undefined || !entry.hint.includes(segredo), entry.hint);
+  assert.equal(entry.text, "falha [oculto]");
+});
+
+test("rotas test-reply e llm-test redigem segredo no campo error cru", async () => {
+  const segredo = "sk-HOSTILE-ROUTE-1234567890";
+  const hostil = `Request failed: Authorization: Bearer ${segredo}`;
+  const admin = makeAdmin({
+    testReply: async () => {
+      throw new Error(hostil);
+    },
+    testLlm: async () => ({ ok: false, error: hostil }),
+  });
+  const { server, port } = await startTestServer(admin);
+  try {
+    const reply = await postJson(port, "/api/streamerbot/test-reply", { platform: "twitch", confirm: true });
+    assert.equal(reply.status, 200);
+    assert.ok(!reply.body.includes(segredo), reply.body);
+    assert.ok(!/bearer/i.test(reply.body), reply.body);
+    const replyBody = JSON.parse(reply.body) as { ok: boolean; error: string; friendly: string };
+    assert.equal(replyBody.ok, false);
+    assert.ok(replyBody.error.includes("[oculto]"), replyBody.error);
+    assert.ok(replyBody.friendly.includes("EXATAMENTE"), replyBody.friendly);
+
+    const llm = await postJson(port, "/api/llm-test", {});
+    assert.equal(llm.status, 200);
+    assert.ok(!llm.body.includes(segredo), llm.body);
+    assert.ok(!/bearer/i.test(llm.body), llm.body);
+    const llmBody = JSON.parse(llm.body) as { ok: boolean; error: string; friendly: string };
+    assert.equal(llmBody.ok, false);
+    assert.ok(llmBody.error.includes("[oculto]"), llmBody.error);
+    assert.ok(!llmBody.friendly.includes(segredo), llmBody.friendly);
+  } finally {
+    await server.close();
+  }
+
+  const throwing = makeAdmin({
+    testLlm: async () => {
+      throw new Error(hostil);
+    },
+  });
+  const second = await startTestServer(throwing);
+  try {
+    const res = await postJson(second.port, "/api/llm-test", {});
+    assert.equal(res.status, 200);
+    assert.ok(!res.body.includes(segredo), res.body);
+    const body = JSON.parse(res.body) as { ok: boolean; error: string; friendly: string };
+    assert.equal(body.ok, false);
+    assert.ok(body.error.includes("[oculto]"), body.error);
+    assert.ok(!body.friendly.includes(segredo), body.friendly);
+  } finally {
+    await second.server.close();
+  }
+});
+
 test("app sai com codigo diferente de 75 e mensagem em pt-BR quando a porta esta em uso", async () => {
   const blocker = createNetServer();
   await new Promise<void>((resolve) => blocker.listen(0, "127.0.0.1", () => resolve()));

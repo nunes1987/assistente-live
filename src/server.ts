@@ -11,7 +11,7 @@ import type { Appearance, Config } from "./config.ts";
 import type { Expression } from "./llm.ts";
 import type { ObsStatus } from "./obs.ts";
 import type { ChatMessage, LogEntry, OverlayMessage } from "./pipeline.ts";
-import { friendlyError } from "./erros.ts";
+import { friendlyError, redact } from "./erros.ts";
 import { TTS_PRESETS } from "./tts.ts";
 import type { ViewerEntry } from "./viewers.ts";
 
@@ -472,7 +472,7 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
         sendJson(res, 200, await admin.testReply(platform));
       } catch (err) {
         const raw = err instanceof Error ? err.message : String(err);
-        sendJson(res, 200, { ok: false, error: raw, friendly: friendlyError(raw) });
+        sendJson(res, 200, { ok: false, error: redact(raw), friendly: friendlyError(raw) });
       }
       return;
     }
@@ -504,11 +504,11 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
         if (result.ok) {
           sendJson(res, 200, result);
         } else {
-          sendJson(res, 200, { ...result, friendly: friendlyError(result.error, llmContext()) });
+          sendJson(res, 200, { ...result, error: redact(result.error), friendly: friendlyError(result.error, llmContext()) });
         }
       } catch (err) {
         const raw = err instanceof Error ? err.message : String(err);
-        sendJson(res, 200, { ok: false, error: raw, friendly: friendlyError(raw, llmContext()) });
+        sendJson(res, 200, { ok: false, error: redact(raw), friendly: friendlyError(raw, llmContext()) });
       } finally {
         llmTestRunning = false;
       }
