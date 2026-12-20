@@ -1,4 +1,5 @@
 import { friendlyError, redact } from "./erros.ts";
+import { stripEmoji } from "./tts.ts";
 import { buildSystemPrompt, parseReply } from "./llm.ts";
 import type { Config } from "./config.ts";
 import type { Expression, Llm, LlmMessage, LlmReply, ToolLlm } from "./llm.ts";
@@ -237,9 +238,10 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       text,
       expression,
     };
-    if (config.tts.enabled && tts && audioStore) {
+    const spoken = stripEmoji(text);
+    if (config.tts.enabled && tts && audioStore && spoken) {
       try {
-        const audio = await tts.synthesize(text, config.tts.preset);
+        const audio = await tts.synthesize(spoken, config.tts.preset);
         say.audio = `/audio/${audioStore.put(audio)}.mp3`;
       } catch (err) {
         onTtsError(`tts: ${errorText(err)}`);

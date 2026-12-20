@@ -224,6 +224,7 @@ async function startHarness(
     overlayRoot: options.overlayRoot ?? OVERLAY_ROOT,
     admin: options.admin,
     appearance: options.appearance,
+    skinDir: join(tmpdir(), "assistente-sem-skin"), // isola o teste da skin local do usuário
   });
   return {
     server,

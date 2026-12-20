@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createAudioStore, createTts, TTS_PRESETS } from "./tts.ts";
+import { createAudioStore, createTts, stripEmoji, TTS_PRESETS } from "./tts.ts";
 
 test("presets fixos seguem o contrato", () => {
   assert.deepEqual(TTS_PRESETS["francisca-mascote"], {
@@ -113,4 +113,9 @@ test("store despeja o mais antigo ao passar do limite", () => {
   assert.equal(small.get(a), undefined);
   assert.notEqual(small.get(b), undefined);
   assert.notEqual(small.get(c), undefined);
+});
+
+test("stripEmoji remove emojis mas mantém texto, dígitos e acentos", () => {
+  assert.equal(stripEmoji("Oi 😀 tudo bem? 👍🏽 1 ❤️ ação 🇧🇷"), "Oi tudo bem? 1 ação");
+  assert.equal(stripEmoji("🎉🎉"), "");
 });
