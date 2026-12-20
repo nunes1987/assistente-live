@@ -89,25 +89,309 @@
             </span>
           </div>
 
-          <section id="welcome-card" class="card leaf welcome" aria-labelledby="welcome-title" hidden>
-            <h2 id="welcome-title" tabindex="-1">Primeira vez aqui? Configure em 3 passos</h2>
-            <ol class="welcome-steps">
-              <li>
-                <strong>Streamer.bot:</strong> abra <em>Servers/Clients → WebSocket Server</em> (confirme no seu
-                Streamer.bot), habilite o servidor e deixe a porta <code>8080</code>.
-              </li>
-              <li>
-                <strong>Ações de resposta:</strong> crie as 3 ações com os mesmos nomes do formulário abaixo, cada uma
-                com uma sub-ação "Send Message" usando <code>%message%</code> (confirme no seu Streamer.bot).
-              </li>
-              <li>
-                <strong>OBS:</strong> adicione uma Browser Source com a URL
-                <code id="overlay-url"></code>
-                <button type="button" id="copy-overlay-url" class="secondary">Copiar</button>
-                <span id="copy-status" class="hint" role="status"></span>
-              </li>
-            </ol>
-            <p class="hint">Preencha a configuração e clique em "Salvar e reiniciar" em Configurações.</p>
+          <section id="welcome-card" class="card leaf welcome onboarding" aria-labelledby="welcome-title" hidden>
+            <div class="onb-head">
+              <img id="onboarding-mascot" class="onb-mascot" src="/sprites/pensando-0.png" alt="" width="101" height="170" />
+              <div class="onb-head-text">
+                <h2 id="welcome-title" tabindex="-1">Vamos dar vida ao seu assistente</h2>
+                <p id="onboarding-sub" class="hint">Em 6 passos ele fica pronto para a sua live.</p>
+              </div>
+            </div>
+            <div
+              id="onboarding-progress"
+              class="onb-progress"
+              role="progressbar"
+              aria-label="Progresso do primeiro uso"
+              aria-valuemin="0"
+              aria-valuemax="6"
+              aria-valuenow="0"
+            >
+              <span class="onb-seg" data-onb-seg="1"></span>
+              <span class="onb-seg" data-onb-seg="2"></span>
+              <span class="onb-seg" data-onb-seg="3"></span>
+              <span class="onb-seg" data-onb-seg="4"></span>
+              <span class="onb-seg" data-onb-seg="5"></span>
+              <span class="onb-seg" data-onb-seg="6"></span>
+            </div>
+            <p id="onboarding-status" class="status" role="status" aria-live="polite"></p>
+            <div class="onb-steps" role="group" aria-label="Primeiro uso">
+              <section id="onb-step-1" class="onb-step" aria-labelledby="onb-step-1-title" data-onb-step="1">
+                <h3 id="onb-step-1-title" tabindex="-1">1. Nome e chamada no chat</h3>
+                <p class="hint">Os viewers vão digitar estas palavras para falar com o assistente.</p>
+                <label class="field" for="onb-bot-name">
+                  <span>Nome do assistente</span>
+                  <input id="onb-bot-name" type="text" autocomplete="off" />
+                </label>
+                <label class="field" for="onb-bot-triggers">
+                  <span>Palavras que chamam o assistente (separadas por vírgula)</span>
+                  <input id="onb-bot-triggers" type="text" autocomplete="off" />
+                </label>
+                <div class="actions">
+                  <button type="button" id="onb-check-1" class="secondary">Conferir</button>
+                </div>
+                <p id="onb-step-1-result" class="status" role="status"></p>
+              </section>
+
+              <section id="onb-step-2" class="onb-step" aria-labelledby="onb-step-2-title" data-onb-step="2" hidden>
+                <h3 id="onb-step-2-title" tabindex="-1">2. A cabeça (IA)</h3>
+                <p class="hint">Escolha onde o assistente pensa. Sem IA ele não responde.</p>
+                <div class="grid">
+                  <div class="card onb-option">
+                    <h4>No meu computador (Ollama)</h4>
+                    <p class="hint">
+                      Instale o Ollama pelo site oficial:
+                      <a class="link" href="https://ollama.com/download/windows" target="_blank" rel="noopener noreferrer">ollama.com/download/windows</a>.
+                    </p>
+                    <p class="hint">
+                      <strong>Se você usa winget:</strong> <code>winget install Ollama.Ollama</code>
+                      <button type="button" class="secondary onb-copy" data-copy="winget install Ollama.Ollama">Copiar</button>
+                    </p>
+                    <p class="hint">
+                      Depois baixe o modelo (~2,5 GB): <code>ollama pull qwen3:4b</code>
+                      <button type="button" class="secondary onb-copy" data-copy="ollama pull qwen3:4b">Copiar</button>
+                    </p>
+                    <p class="hint">
+                      Precisa de um PC razoável e espaço em disco; o uso de RAM/VRAM não é publicado oficialmente. Se
+                      ficar lento, use a nuvem.
+                    </p>
+                    <button type="button" id="onb-check-local" class="secondary">Conferir</button>
+                  </div>
+                  <div class="card onb-option">
+                    <h4>Na nuvem (OpenRouter ou Groq)</h4>
+                    <p class="hint">
+                      Crie uma chave em
+                      <a class="link" href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">openrouter.ai/keys</a>
+                      ou
+                      <a class="link" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">console.groq.com/keys</a>.
+                    </p>
+                    <label class="field" for="onb-llm-preset">
+                      <span>Provedor</span>
+                      <select id="onb-llm-preset">
+                        <option value="ollama">Ollama local</option>
+                        <option value="openrouter">OpenRouter</option>
+                        <option value="groq">Groq</option>
+                        <option value="openai">OpenAI</option>
+                        <option value="custom">Personalizado</option>
+                      </select>
+                    </label>
+                    <label class="field" for="onb-llm-base-url">
+                      <span>URL base</span>
+                      <input id="onb-llm-base-url" type="url" autocomplete="off" />
+                    </label>
+                    <label class="field" for="onb-llm-model">
+                      <span>Modelo</span>
+                      <input id="onb-llm-model" type="text" autocomplete="off" />
+                    </label>
+                    <label class="field" for="onb-llm-api-key">
+                      <span>Chave de API</span>
+                      <input id="onb-llm-api-key" type="password" autocomplete="off" placeholder="deixe em branco para manter" />
+                    </label>
+                    <button type="button" id="onb-check-cloud" class="secondary">Conferir</button>
+                  </div>
+                </div>
+                <p class="hint">
+                  "Conferir" usa a configuração já salva; se mudou algo aqui, clique em "Salvar e reiniciar" antes.
+                </p>
+                <p id="onb-llm-result" class="status" role="status" aria-live="polite"></p>
+              </section>
+
+              <section id="onb-step-3" class="onb-step" aria-labelledby="onb-step-3-title" data-onb-step="3" hidden>
+                <h3 id="onb-step-3-title" tabindex="-1">3. Streamer.bot</h3>
+                <p class="hint">
+                  Baixe em
+                  <a class="link" href="https://streamer.bot/downloads" target="_blank" rel="noopener noreferrer">streamer.bot/downloads</a>
+                  e abra o programa.
+                </p>
+                <ol class="onb-breadcrumb">
+                  <li>Servers/Clients</li>
+                  <li>WebSocket Server</li>
+                  <li>marque Auto Start</li>
+                  <li>Start Server (127.0.0.1, porta 8080)</li>
+                </ol>
+                <div class="actions">
+                  <button type="button" id="onb-check-sb" class="secondary">Conferir conexão</button>
+                </div>
+                <p id="onb-sb-result" class="status" role="status" aria-live="polite"></p>
+
+                <h4>As 3 ações de resposta</h4>
+                <p class="hint">
+                  Crie cada ação com o nome exato abaixo: Add &gt; Twitch|Kick|YouTube &gt; Send Message to Channel,
+                  texto <code>%message%</code>, sem trigger.
+                </p>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Plataforma</th>
+                        <th>Nome da ação</th>
+                        <th></th>
+                        <th>Instrução</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>Twitch</td>
+                        <td><code id="onb-action-twitch"></code></td>
+                        <td>
+                          <button type="button" class="secondary onb-copy" id="onb-copy-twitch">Copiar nome</button>
+                        </td>
+                        <td class="hint">Add &gt; Twitch &gt; Send Message to Channel, texto %message%, sem trigger.</td>
+                      </tr>
+                      <tr>
+                        <td>Kick</td>
+                        <td><code id="onb-action-kick"></code></td>
+                        <td>
+                          <button type="button" class="secondary onb-copy" id="onb-copy-kick">Copiar nome</button>
+                        </td>
+                        <td class="hint">
+                          Add &gt; Kick &gt; Send Message to Channel, texto %message%, sem trigger. O suporte a variáveis
+                          no Kick não foi confirmado.
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>YouTube</td>
+                        <td><code id="onb-action-youtube"></code></td>
+                        <td>
+                          <button type="button" class="secondary onb-copy" id="onb-copy-youtube">Copiar nome</button>
+                        </td>
+                        <td class="hint">Add &gt; YouTube &gt; Send Message to Channel, texto %message%, sem trigger.</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <p id="onb-youtube-warning" class="onb-warning">
+                  Pode falhar: a documentacao do Streamer.bot diz que essa sub-acao aceita so texto simples. Nao foi
+                  testado. Se aparecer %message% no chat, use o plano B
+                </p>
+                <details id="onb-plano-b" class="card config-group">
+                  <summary>Plano B (C#) — nao testado</summary>
+                  <div class="details-body">
+                    <p class="hint">Crie a ação do YouTube com a sub-ação Execute C# Code e cole:</p>
+<pre><code>public class CPHInline
+{
+    public bool Execute()
+    {
+        if (!CPH.TryGetArg("message", out string message) || string.IsNullOrWhiteSpace(message)) return false;
+        CPH.SendYouTubeMessage(message);
+        return true;
+    }
+}</code></pre>
+                  </div>
+                </details>
+                <p class="hint">
+                  As plataformas precisam estar conectadas em Platforms no Streamer.bot:
+                  <a class="link" href="https://docs.streamer.bot/guide/platforms/twitch" target="_blank" rel="noopener noreferrer">Twitch</a>
+                  e
+                  <a class="link" href="https://docs.streamer.bot/guide/platforms/kick" target="_blank" rel="noopener noreferrer">Kick</a>.
+                </p>
+                <div class="actions">
+                  <button type="button" id="onb-check-actions" class="secondary">Conferir ações</button>
+                </div>
+                <p id="onb-actions-result" class="status" role="status" aria-live="polite"></p>
+                <label class="toggle" for="onb-confirm-reply">
+                  <input id="onb-confirm-reply" type="checkbox" />
+                  <span>Entendi que isso escreve no meu chat ao vivo</span>
+                </label>
+                <div class="actions">
+                  <button type="button" id="onb-reply-twitch" class="secondary" data-onb-reply="twitch" disabled>Testar no chat (Twitch)</button>
+                  <button type="button" id="onb-reply-youtube" class="secondary" data-onb-reply="youtube" disabled>Testar no chat (YouTube)</button>
+                  <button type="button" id="onb-reply-kick" class="secondary" data-onb-reply="kick" disabled>Testar no chat (Kick)</button>
+                </div>
+                <p id="onb-reply-result" class="status" role="status" aria-live="polite"></p>
+              </section>
+
+              <section id="onb-step-4" class="onb-step" aria-labelledby="onb-step-4-title" data-onb-step="4" hidden>
+                <h3 id="onb-step-4-title" tabindex="-1">4. OBS</h3>
+                <p class="hint">
+                  No OBS, clique em Sources <strong>+</strong> &gt; <strong>Browser</strong>, cole a URL abaixo. Tamanho
+                  sugerido (sugestao): 1920x1080. Se for usar voz, marque "Control audio via OBS". Guia oficial:
+                  <a class="link" href="https://obsproject.com/kb/browser-source" target="_blank" rel="noopener noreferrer">obsproject.com/kb/browser-source</a>.
+                </p>
+                <p class="onb-url-row">
+                  <code id="overlay-url"></code>
+                  <button type="button" id="copy-overlay-url" class="secondary">Copiar</button>
+                  <span id="copy-status" class="hint" role="status"></span>
+                </p>
+                <div class="actions">
+                  <button type="button" id="onb-check-4" class="secondary">Conferir</button>
+                  <button type="button" id="onb-test-overlay" class="secondary">Testar overlay</button>
+                </div>
+                <p id="onb-obs-result" class="status" role="status" aria-live="polite"></p>
+                <p id="onb-overlay-test-result" class="status" role="status" aria-live="polite"></p>
+              </section>
+
+              <section id="onb-step-5" class="onb-step" aria-labelledby="onb-step-5-title" data-onb-step="5" hidden>
+                <h3 id="onb-step-5-title" tabindex="-1">5. Voz e outros recursos (opcionais)</h3>
+                <p class="hint">Tudo aqui vem desligado numa instalação nova. Ligue só o que quiser; pode pular.</p>
+                <label class="toggle" for="onb-tts-enabled">
+                  <input id="onb-tts-enabled" type="checkbox" />
+                  <span>Voz (Edge TTS): o texto das respostas e enviado a Microsoft para virar audio; servico nao oficial; nao precisa de chave</span>
+                </label>
+                <div class="actions">
+                  <button type="button" id="onb-test-tts" class="secondary">Ouvir amostra</button>
+                </div>
+                <p id="onb-tts-result" class="status" role="status"></p>
+                <label class="toggle" for="onb-search-enabled">
+                  <input id="onb-search-enabled" type="checkbox" />
+                  <span>Pesquisa na internet (precisa de uma chave Tavily na variável TAVILY_API_KEY)</span>
+                </label>
+                <label class="toggle" for="onb-memory-enabled">
+                  <input id="onb-memory-enabled" type="checkbox" />
+                  <span>Memoria dos viewers: lembra do que cada pessoa contou no chat</span>
+                </label>
+                <label class="toggle" for="onb-alerts-enabled">
+                  <input id="onb-alerts-enabled" type="checkbox" />
+                  <span>Alertas: agradece follows e subs no overlay</span>
+                </label>
+                <label class="toggle" for="onb-spontaneous-enabled">
+                  <input id="onb-spontaneous-enabled" type="checkbox" />
+                  <span>Conversa espontanea: entra no assunto sem ser chamado</span>
+                </label>
+                <label class="toggle" for="onb-obs-enabled">
+                  <input id="onb-obs-enabled" type="checkbox" />
+                  <span>Saude da live via OBS: acompanha o OBS WebSocket</span>
+                </label>
+                <label class="toggle" for="onb-voice-enabled">
+                  <input id="onb-voice-enabled" type="checkbox" />
+                  <span>Comandos de voz: ouve comandos pelo microfone do navegador</span>
+                </label>
+              </section>
+
+              <section id="onb-step-6" class="onb-step" aria-labelledby="onb-step-6-title" data-onb-step="6" hidden>
+                <h3 id="onb-step-6-title" tabindex="-1">6. Teste final e como usar</h3>
+                <p class="hint">Mande uma mensagem de teste pelo mesmo caminho do chat. Ela precisa começar com um gatilho.</p>
+                <label class="field" for="onb-test-text">
+                  <span>Mensagem de teste</span>
+                  <textarea id="onb-test-text" rows="2" maxlength="300"></textarea>
+                </label>
+                <p id="onb-test-warning" class="status error" role="status" hidden></p>
+                <div class="actions">
+                  <button type="button" id="onb-add-trigger" class="secondary" hidden>Adicionar gatilho</button>
+                  <button type="button" id="onb-test-send">Enviar teste</button>
+                </div>
+                <p id="onb-test-result" class="status" role="status" aria-live="polite"></p>
+                <h4>Resumo</h4>
+                <ul id="onb-summary" class="links onb-summary"></ul>
+                <h4>Como usar no dia a dia</h4>
+                <ul class="links">
+                  <li><strong>Silenciar:</strong> em Ao vivo, desliga a resposta na hora.</li>
+                  <li><strong>Modo AFK:</strong> em Ao vivo, segura as respostas enquanto você sai.</li>
+                  <li><strong>Comando de voz:</strong> botão "Ouvir agora" em Ao vivo (use o Chrome).</li>
+                </ul>
+                <p class="hint">Você pode rever este guia em Ajuda, em "Rever o primeiro uso".</p>
+              </section>
+            </div>
+            <div class="actions onb-nav">
+              <button type="button" id="onboarding-back" class="secondary">Voltar</button>
+              <button type="button" id="onboarding-next">Avançar</button>
+              <button type="button" id="onboarding-finish">Concluir</button>
+              <button type="button" id="onboarding-skip" class="secondary">Pular por enquanto</button>
+              <button type="button" id="onboarding-save" class="secondary">Salvar e reiniciar</button>
+            </div>
+            <p id="onboarding-save-note" class="hint">
+              Salvar reinicia o assistente (o mudo e o registro voltam ao inicio e o overlay some uns 2 s)
+            </p>
+            <p id="onboarding-save-status" class="status" role="status"></p>
           </section>
 
           <div class="grid">
@@ -175,6 +459,7 @@
               <p class="hint">
                 A mensagem passa pelo mesmo caminho do chat (gatilho, moderação, IA) e aparece só no overlay.
               </p>
+              <p id="test-warning" class="status error" role="status" hidden></p>
               <button type="submit">Enviar teste</button>
               <p id="test-status" class="status" role="status"></p>
             </form>
@@ -405,6 +690,7 @@
                 <p class="hint">
                   Os nomes das ações precisam ser exatamente iguais aos criados no Streamer.bot.
                 </p>
+                <p id="sb-info" class="hint"></p>
               </div>
             </details>
 
@@ -656,8 +942,10 @@
                 <button type="submit" id="save-config">Salvar e reiniciar</button>
               </div>
               <p class="hint">
-                "Testar IA" usa a configuração já salva; salve antes se mudou o modelo ou a chave. Salvar reinicia o
-                painel por alguns segundos.
+                "Testar IA" usa a configuração já salva; salve antes se mudou o modelo ou a chave.
+              </p>
+              <p id="save-warning" class="hint">
+                Salvar reinicia o assistente (o mudo e o registro voltam ao inicio e o overlay some uns 2 s)
               </p>
               <p id="llm-test-result" class="status" role="status"></p>
               <p id="config-status" class="status" role="status"></p>
@@ -713,8 +1001,8 @@
           <section class="card" aria-labelledby="titulo-ajuda-primeiro-uso">
             <h2 id="titulo-ajuda-primeiro-uso">Primeiro uso</h2>
             <p>
-              O cartão "Primeira vez aqui?" mostra os 3 passos para conectar o Streamer.bot, criar as ações e colocar o
-              overlay no OBS. Você pode revê-lo quando quiser.
+              O guia de primeiro uso mostra 6 passos: nome e chamada no chat, IA, Streamer.bot e ações, OBS, recursos
+              opcionais e o teste final. Você pode revê-lo quando quiser.
             </p>
             <button type="button" id="show-welcome" class="secondary">Rever o primeiro uso</button>
             <p class="hint">O guia completo está no arquivo <code>README.md</code>, na pasta do programa.</p>
@@ -731,6 +1019,7 @@
         </section>
       </main>
     </div>
+    <script src="/dist/onboarding-logic.js"></script>
     <script type="module" src="/dist/panel.js"></script>
   </body>
 </html>

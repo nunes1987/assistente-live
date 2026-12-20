@@ -167,7 +167,7 @@ body.panel-body {
 
 .brand-name {
   margin: 0;
-  font: 700 22px/1.15 "Pixelify Sans", "Nunito", sans-serif;
+  font: 500 22px/1.15 "Pixelify Sans", "Nunito", sans-serif;
   color: var(--soft);
   overflow-wrap: anywhere;
 }
@@ -286,7 +286,7 @@ html[data-theme="light"] .icon-sun {
 
 .view-title {
   margin: 0;
-  font: 700 28px/1.15 "Pixelify Sans", "Nunito", sans-serif;
+  font: 500 28px/1.15 "Pixelify Sans", "Nunito", sans-serif;
   color: var(--ink);
 }
 
@@ -314,7 +314,7 @@ html[data-theme="light"] .icon-sun {
 
 .card h2 {
   margin: 0;
-  font: 700 18px/1.2 "Pixelify Sans", "Nunito", sans-serif;
+  font: 500 18px/1.2 "Pixelify Sans", "Nunito", sans-serif;
   color: var(--ink);
 }
 
@@ -342,8 +342,18 @@ html[data-theme="light"] .icon-sun {
   color: var(--soft);
 }
 
+.status.ok::before {
+  content: "✓ ";
+  font-weight: 900;
+}
+
 .status.error {
   color: var(--err);
+}
+
+.status.error::before {
+  content: "! ";
+  font-weight: 900;
 }
 
 [hidden] {
@@ -678,9 +688,189 @@ button:disabled {
   border-left-color: transparent;
 }
 
-/* Faixa de boas-vindas */
+/* Faixa de boas-vindas / guia de primeiro uso */
 .welcome {
   border-color: var(--acc);
+}
+
+#ao-vivo.onboarding-ativo > :not(#welcome-card) {
+  display: none;
+}
+
+.onb-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.onb-mascot {
+  height: 84px;
+  width: auto;
+  image-rendering: pixelated;
+  flex: none;
+}
+
+.onb-head-text {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.onb-progress {
+  display: flex;
+  gap: 8px;
+}
+
+.onb-seg {
+  flex: 1;
+  height: 8px;
+  border-radius: 9px;
+  background: var(--bg2);
+  border: 2px solid var(--line);
+}
+
+.onb-seg.done {
+  background: var(--acc);
+}
+
+.onb-seg.atual {
+  border-color: var(--acc);
+}
+
+.onb-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.onb-step {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.onb-step h3 {
+  margin: 0;
+  font: 500 19px/1.2 "Pixelify Sans", "Nunito", sans-serif;
+  color: var(--ink);
+}
+
+.onb-step h3:focus-visible,
+#welcome-title:focus-visible {
+  outline: none;
+}
+
+.onb-step h4,
+.onb-option h4 {
+  margin: 0;
+  font: 800 15px/1.25 "Nunito", system-ui, sans-serif;
+  color: var(--ink);
+}
+
+.onb-option {
+  box-shadow: 2px 2px 0 var(--shadow);
+}
+
+.onb-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: onb;
+}
+
+.onb-breadcrumb li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 2px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--bg2);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.onb-breadcrumb li::before {
+  counter-increment: onb;
+  content: counter(onb) ".";
+  color: var(--muted);
+}
+
+.onb-warning {
+  margin: 0;
+  padding: 8px 12px;
+  border: 2px solid var(--warn);
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.onb-warning::before {
+  content: "! ";
+  font-weight: 900;
+}
+
+.onb-url-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.onb-nav {
+  padding-top: 4px;
+  border-top: 2px dashed var(--line);
+}
+
+.onb-copy {
+  min-height: 40px;
+  padding: 6px 12px;
+  font-size: 13px;
+  margin-left: 6px;
+}
+
+.onb-step pre {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--bg2);
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  overflow-x: auto;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.onb-step pre code {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: inherit;
+}
+
+.onb-step table {
+  min-width: 640px;
+}
+
+.onb-step td code {
+  white-space: nowrap;
+}
+
+.onb-summary li {
+  color: var(--ink);
+}
+
+.log .log-hint {
+  flex: 1 1 100%;
+  color: var(--muted);
+  font-size: 12.5px;
 }
 
 .welcome-steps {
@@ -729,7 +919,7 @@ details.config-group > summary {
   padding: 12px 18px;
   cursor: pointer;
   list-style: none;
-  font: 700 17px/1.2 "Pixelify Sans", "Nunito", sans-serif;
+  font: 500 17px/1.2 "Pixelify Sans", "Nunito", sans-serif;
   color: var(--ink);
 }
 
@@ -1007,6 +1197,26 @@ td button {
   }
 
   .welcome-steps button {
+    margin-left: 0;
+  }
+}
+
+/* Tabela de ações do guia: a instrução repetida já está no texto acima */
+@media (max-width: 700px) {
+  .onb-step table {
+    min-width: 0;
+  }
+
+  .onb-step th:nth-child(4),
+  .onb-step td:nth-child(4) {
+    display: none;
+  }
+
+  .onb-step td code {
+    white-space: normal;
+  }
+
+  .onb-copy {
     margin-left: 0;
   }
 }

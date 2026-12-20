@@ -4,6 +4,7 @@ interface LogEntry {
   platform: string;
   user: string;
   text: string;
+  hint?: string;
 }
 
 type SbStatus = "disabled" | "connecting" | "connected" | "disconnected";
@@ -12,13 +13,39 @@ type PainelSecaoId = "ao-vivo" | "personalidade" | "memoria" | "configuracoes" |
 type PainelLogFiltro = "all" | "in" | "out" | "drop" | "error";
 type PainelMascoteExpr = "neutro" | "feliz" | "bravo" | "pensando";
 
+interface StreamerbotInfo {
+  status: SbStatus;
+  host: string;
+  port: number;
+  name?: string;
+  version?: string;
+  lastError?: string;
+}
+
 interface StateResponse {
   muted: boolean;
   afk?: boolean;
   log: LogEntry[];
   configured?: boolean;
   streamerbot?: SbStatus;
+  streamerbotInfo?: StreamerbotInfo;
+  overlayClients?: number;
   obs?: ObsStatus;
+}
+
+interface CheckActionsResponse {
+  connected: boolean;
+  expected: Array<{ platform: "twitch" | "youtube" | "kick"; name: string }>;
+  missing: string[];
+  found: string[];
+  message: string;
+}
+
+interface LlmTestResponse {
+  ok: boolean;
+  text?: string;
+  error?: string;
+  friendly?: string;
 }
 
 interface ConfigData {
@@ -299,6 +326,67 @@ const testLlmButton = byId<HTMLButtonElement>("test-llm");
 const saveButton = byId<HTMLButtonElement>("save-config");
 const llmTestResult = byId<HTMLParagraphElement>("llm-test-result");
 const configStatus = byId<HTMLParagraphElement>("config-status");
+const sbInfoEl = byId<HTMLParagraphElement>("sb-info");
+const testWarningEl = byId<HTMLParagraphElement>("test-warning");
+
+const onboardingMascot = byId<HTMLImageElement>("onboarding-mascot");
+const onboardingSub = byId<HTMLParagraphElement>("onboarding-sub");
+const onboardingProgress = byId<HTMLDivElement>("onboarding-progress");
+const onboardingStatus = byId<HTMLParagraphElement>("onboarding-status");
+const onboardingBack = byId<HTMLButtonElement>("onboarding-back");
+const onboardingNext = byId<HTMLButtonElement>("onboarding-next");
+const onboardingFinish = byId<HTMLButtonElement>("onboarding-finish");
+const onboardingSkip = byId<HTMLButtonElement>("onboarding-skip");
+const onboardingSave = byId<HTMLButtonElement>("onboarding-save");
+const onboardingSaveStatus = byId<HTMLParagraphElement>("onboarding-save-status");
+const onbSteps = Array.from(document.querySelectorAll<HTMLElement>("[data-onb-step]"));
+const onbSegs = Array.from(document.querySelectorAll<HTMLElement>("[data-onb-seg]"));
+const onbStep1Result = byId<HTMLParagraphElement>("onb-step-1-result");
+const onbBotName = byId<HTMLInputElement>("onb-bot-name");
+const onbBotTriggers = byId<HTMLInputElement>("onb-bot-triggers");
+const onbCheck1 = byId<HTMLButtonElement>("onb-check-1");
+const onbLlmPreset = byId<HTMLSelectElement>("onb-llm-preset");
+const onbLlmBaseUrl = byId<HTMLInputElement>("onb-llm-base-url");
+const onbLlmModel = byId<HTMLInputElement>("onb-llm-model");
+const onbLlmApiKey = byId<HTMLInputElement>("onb-llm-api-key");
+const onbCheckLocal = byId<HTMLButtonElement>("onb-check-local");
+const onbCheckCloud = byId<HTMLButtonElement>("onb-check-cloud");
+const onbLlmResult = byId<HTMLParagraphElement>("onb-llm-result");
+const onbCheckSb = byId<HTMLButtonElement>("onb-check-sb");
+const onbSbResult = byId<HTMLParagraphElement>("onb-sb-result");
+const onbActionTwitch = byId<HTMLElement>("onb-action-twitch");
+const onbActionYoutube = byId<HTMLElement>("onb-action-youtube");
+const onbActionKick = byId<HTMLElement>("onb-action-kick");
+const onbCopyTwitch = byId<HTMLButtonElement>("onb-copy-twitch");
+const onbCopyYoutube = byId<HTMLButtonElement>("onb-copy-youtube");
+const onbCopyKick = byId<HTMLButtonElement>("onb-copy-kick");
+const onbCheckActions = byId<HTMLButtonElement>("onb-check-actions");
+const onbActionsResult = byId<HTMLParagraphElement>("onb-actions-result");
+const onbConfirmReply = byId<HTMLInputElement>("onb-confirm-reply");
+const onbReplyTwitch = byId<HTMLButtonElement>("onb-reply-twitch");
+const onbReplyYoutube = byId<HTMLButtonElement>("onb-reply-youtube");
+const onbReplyKick = byId<HTMLButtonElement>("onb-reply-kick");
+const onbReplyResult = byId<HTMLParagraphElement>("onb-reply-result");
+const onbCheck4 = byId<HTMLButtonElement>("onb-check-4");
+const onbTestOverlay = byId<HTMLButtonElement>("onb-test-overlay");
+const onbObsResult = byId<HTMLParagraphElement>("onb-obs-result");
+const onbOverlayTestResult = byId<HTMLParagraphElement>("onb-overlay-test-result");
+const onbTtsEnabled = byId<HTMLInputElement>("onb-tts-enabled");
+const onbTestTts = byId<HTMLButtonElement>("onb-test-tts");
+const onbTtsResult = byId<HTMLParagraphElement>("onb-tts-result");
+const onbSearchEnabled = byId<HTMLInputElement>("onb-search-enabled");
+const onbMemoryEnabled = byId<HTMLInputElement>("onb-memory-enabled");
+const onbAlertsEnabled = byId<HTMLInputElement>("onb-alerts-enabled");
+const onbSpontaneousEnabled = byId<HTMLInputElement>("onb-spontaneous-enabled");
+const onbObsEnabled = byId<HTMLInputElement>("onb-obs-enabled");
+const onbVoiceEnabled = byId<HTMLInputElement>("onb-voice-enabled");
+const onbTestText = byId<HTMLTextAreaElement>("onb-test-text");
+const onbTestWarning = byId<HTMLParagraphElement>("onb-test-warning");
+const onbAddTrigger = byId<HTMLButtonElement>("onb-add-trigger");
+const onbTestSend = byId<HTMLButtonElement>("onb-test-send");
+const onbTestResult = byId<HTMLParagraphElement>("onb-test-result");
+const onbSummary = byId<HTMLUListElement>("onb-summary");
+const aoVivoSecao = byId<HTMLElement>("ao-vivo");
 
 const themeToggle = byId<HTMLButtonElement>("theme-toggle");
 const painelMascotImg = byId<HTMLImageElement>("mascot-img");
@@ -326,7 +414,18 @@ let painelTema: "dark" | "light" = "dark";
 let painelNome = PAINEL_NOME_PADRAO;
 let painelMascote: PainelMascoteExpr = "neutro";
 let painelLogFiltro: PainelLogFiltro = "all";
-let painelBoasVindasFixas = false;
+const PAINEL_ONBOARDING_KEY = "painel-onboarding";
+let onbProgresso: OnbProgresso = onbProgressoVazio();
+let onbPasso = 1;
+let onbAberto = false;
+let onbAutoDecidido = false;
+let onbConfigSalva: ConfigData | null = null;
+let onbLlmResultado: { ok: boolean } | null = null;
+let onbAcoesResultado: { connected: boolean; missing: string[] } | null = null;
+let onbFinalOk = false;
+let onbUltimoEstado: StateResponse | null = null;
+let onbReplyEmCurso = false;
+let onbOutAntes = 0;
 
 function setStatus(el: HTMLElement, text: string, kind: "ok" | "error" | "" = ""): void {
   el.textContent = text;
@@ -379,7 +478,7 @@ function renderLog(entries: LogEntry[]): void {
 
     const text = document.createElement("span");
     text.className = "log-text";
-    text.textContent = entry.text;
+    text.textContent = entry.kind === "drop" ? onbRotuloDescarte(entry.text) : entry.text;
 
     const tag = document.createElement("span");
     tag.className = "tag";
@@ -389,13 +488,28 @@ function renderLog(entries: LogEntry[]): void {
     item.appendChild(who);
     item.appendChild(text);
     item.appendChild(tag);
+    if (entry.kind === "error" && entry.hint) {
+      const hintEl = document.createElement("span");
+      hintEl.className = "log-hint";
+      hintEl.textContent = entry.hint;
+      item.appendChild(hintEl);
+    }
     logList.appendChild(item);
   }
   logList.scrollTop = logList.scrollHeight;
 }
 
-function renderSbStatus(status: SbStatus): void {
-  sbStatusText.textContent = SB_LABELS[status] ?? `Streamer.bot: ${status}`;
+function renderSbStatus(status: SbStatus, info?: StreamerbotInfo | null): void {
+  if (info) {
+    const chip = onbChipSb(info);
+    sbStatusText.textContent = chip.texto;
+    sbStatusText.title = chip.titulo;
+    sbInfoEl.textContent = onbInfoSb(info);
+  } else {
+    sbStatusText.textContent = SB_LABELS[status] ?? `Streamer.bot: ${status}`;
+    sbStatusText.title = "";
+    sbInfoEl.textContent = "";
+  }
   sbDot.className = `dot ${SB_DOT_CLASS[status] ?? "dot-off"}`;
 }
 
@@ -514,8 +628,11 @@ function fillForm(data: ConfigResponse): void {
 
   modelName = c.llm.model;
   configuredFlag = data.configured;
+  onbConfigSalva = c;
+  onbSincronizarCampos();
   painelAtualizarBoasVindas();
   renderAiStatus();
+  onbAtualizarDinamicos();
 }
 
 function num(input: HTMLInputElement): number {
@@ -741,13 +858,22 @@ async function refresh(): Promise<void> {
       voiceTranscript.textContent = sep >= 0 ? lastVoice.text.slice(0, sep) : lastVoice.text;
       voiceOutcome.textContent = sep >= 0 ? lastVoice.text.slice(sep + 4) : "—";
     }
-    if (state.streamerbot) renderSbStatus(state.streamerbot);
+    onbUltimoEstado = state;
+    if (state.streamerbot) renderSbStatus(state.streamerbot, state.streamerbotInfo);
     if (state.obs) renderObsStatus(state.obs);
     if (typeof state.configured === "boolean") {
       configuredFlag = state.configured;
       painelAtualizarBoasVindas();
       renderAiStatus();
     }
+    if (!onbAutoDecidido) {
+      onbAutoDecidido = true;
+      onbCarregarLocal();
+      const querOnboarding = new URLSearchParams(location.search).get("onboarding") === "1";
+      if (querOnboarding || !configuredFlag || !onbProgresso.done) onbAbrir(1, false);
+      else painelAtualizarBoasVindas();
+    }
+    onbAtualizarDinamicos();
     painelAtualizarMascote(entries, state);
   } catch {
     // server offline or restarting; next tick tries again
@@ -771,22 +897,48 @@ async function loadConfig(): Promise<void> {
 
 overlayUrlEl.textContent = `${location.origin}/overlay`;
 
+function onbSelecionarTexto(el: HTMLElement): void {
+  try {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const selection = window.getSelection();
+    if (!selection) return;
+    selection.removeAllRanges();
+    selection.addRange(range);
+  } catch {
+    // sem seleção disponível
+  }
+}
+
+async function onbCopiarTexto(text: string, feedback?: HTMLElement): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    if (feedback) feedback.textContent = "Copiado!";
+    return true;
+  } catch {
+    if (feedback) feedback.textContent = "Não foi possível copiar; o texto ficou selecionado para copiar manualmente.";
+    return false;
+  }
+}
+
 copyButton.addEventListener("click", async () => {
   const url = `${location.origin}/overlay`;
-  try {
-    await navigator.clipboard.writeText(url);
-    copyStatus.textContent = "Copiado!";
-  } catch {
-    copyStatus.textContent = "Não foi possível copiar; selecione a URL manualmente.";
-  }
+  const ok = await onbCopiarTexto(url, copyStatus);
+  if (!ok) onbSelecionarTexto(overlayUrlEl);
 });
 
-presetSelect.addEventListener("change", () => {
-  const preset = PRESETS[presetSelect.value];
+function painelAplicarPreset(valor: string): void {
+  const preset = PRESETS[valor];
   if (!preset) return;
+  presetSelect.value = valor;
+  onbLlmPreset.value = valor;
   llmBaseUrl.value = preset.baseUrl;
   if (preset.model) llmModel.value = preset.model;
-});
+  onbLlmBaseUrl.value = llmBaseUrl.value;
+  onbLlmModel.value = llmModel.value;
+}
+
+presetSelect.addEventListener("change", () => painelAplicarPreset(presetSelect.value));
 
 muteInput.addEventListener("change", async () => {
   const muted = muteInput.checked;
@@ -822,18 +974,39 @@ afkInput.addEventListener("change", async () => {
   }
 });
 
+function onbGatilhosAtuais(): string[] {
+  return csv(botTriggers);
+}
+
+function onbNotaCooldown(): string {
+  const global = num(modGlobalCooldown);
+  const usuario = num(modUserCooldown);
+  const g = Number.isFinite(global) ? global : 5;
+  const u = Number.isFinite(usuario) ? usuario : 30;
+  return `Dica: depois de um teste no painel, o chat pode ficar em cooldown por ${g} s (global) e ${u} s por usuário.`;
+}
+
+async function painelEnviarTeste(user: string, text: string): Promise<boolean> {
+  const response = await fetch("/api/test", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ user, text }),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return true;
+}
+
 testForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const user = userInput.value;
   const text = textInput.value;
+  if (!onbTemGatilho(text, onbGatilhosAtuais())) {
+    setStatus(testStatus, "A mensagem precisa começar com um gatilho; sem gatilho o assistente não responde.", "error");
+    return;
+  }
   try {
-    const response = await fetch("/api/test", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ user, text }),
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    setStatus(testStatus, "Teste enviado.", "ok");
+    await painelEnviarTeste(user, text);
+    setStatus(testStatus, `Teste enviado. ${onbNotaCooldown()}`, "ok");
     textInput.value = "";
     void refresh();
   } catch {
@@ -841,9 +1014,18 @@ testForm.addEventListener("submit", async (event) => {
   }
 });
 
-testLlmButton.addEventListener("click", async () => {
-  setStatus(llmTestResult, "Testando…");
-  testLlmButton.disabled = true;
+textInput.addEventListener("input", () => {
+  const texto = textInput.value;
+  const semGatilho = texto.trim() !== "" && !onbTemGatilho(texto, onbGatilhosAtuais());
+  testWarningEl.hidden = !semGatilho;
+  testWarningEl.textContent = semGatilho
+    ? "A mensagem não começa com um gatilho; sem gatilho o assistente não responde."
+    : "";
+});
+
+async function painelTestarLlm(resultEl: HTMLElement, button: HTMLButtonElement): Promise<LlmTestResponse | null> {
+  setStatus(resultEl, "Testando…");
+  button.disabled = true;
   try {
     const response = await fetch("/api/llm-test", {
       method: "POST",
@@ -851,23 +1033,27 @@ testLlmButton.addEventListener("click", async () => {
       body: "{}",
     });
     if (response.status === 409) {
-      setStatus(llmTestResult, "Teste em andamento; aguarde.", "error");
-      return;
+      setStatus(resultEl, "Teste em andamento; aguarde.", "error");
+      return null;
     }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const data = (await response.json()) as { ok: boolean; text?: string; error?: string };
-    if (data.ok) setStatus(llmTestResult, `Resposta: ${data.text ?? ""}`, "ok");
-    else setStatus(llmTestResult, `Erro: ${data.error ?? "desconhecido"}`, "error");
+    const data = (await response.json()) as LlmTestResponse;
+    if (data.ok) setStatus(resultEl, `Resposta: ${data.text ?? ""}`, "ok");
+    else setStatus(resultEl, `Erro: ${data.friendly ?? data.error ?? "desconhecido"}`, "error");
+    return data;
   } catch {
-    setStatus(llmTestResult, "Não foi possível testar a IA.", "error");
+    setStatus(resultEl, "Não foi possível testar a IA.", "error");
+    return null;
   } finally {
-    testLlmButton.disabled = false;
+    button.disabled = false;
   }
-});
+}
 
-ttsTestButton.addEventListener("click", async () => {
-  setStatus(ttsTestResult, "Gerando amostra…");
-  ttsTestButton.disabled = true;
+testLlmButton.addEventListener("click", () => void painelTestarLlm(llmTestResult, testLlmButton));
+
+async function painelTestarTts(resultEl: HTMLElement, button: HTMLButtonElement): Promise<void> {
+  setStatus(resultEl, "Gerando amostra…");
+  button.disabled = true;
   try {
     const response = await fetch("/api/tts-test", {
       method: "POST",
@@ -875,36 +1061,39 @@ ttsTestButton.addEventListener("click", async () => {
       body: JSON.stringify({ preset: ttsPreset.value }),
     });
     if (response.status === 409) {
-      setStatus(ttsTestResult, "Teste em andamento; aguarde.", "error");
+      setStatus(resultEl, "Teste em andamento; aguarde.", "error");
       return;
     }
     if (response.status === 400) {
       const data = (await response.json()) as { error?: string };
-      setStatus(ttsTestResult, data.error ?? "Preset de voz inválido.", "error");
+      setStatus(resultEl, data.error ?? "Preset de voz inválido.", "error");
       return;
     }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = (await response.json()) as { ok: boolean; audio?: string; error?: string };
     if (!data.ok) {
-      setStatus(ttsTestResult, `Erro: ${data.error ?? "desconhecido"}`, "error");
+      setStatus(resultEl, `Erro: ${data.error ?? "desconhecido"}`, "error");
       return;
     }
     if (typeof data.audio !== "string" || !TTS_AUDIO_PATH.test(data.audio)) {
-      setStatus(ttsTestResult, "Erro: áudio da amostra inválido.", "error");
+      setStatus(resultEl, "Erro: áudio da amostra inválido.", "error");
       return;
     }
     try {
       await new Audio(data.audio).play();
-      setStatus(ttsTestResult, "Tocando amostra.", "ok");
+      setStatus(resultEl, "Tocando amostra.", "ok");
     } catch {
-      setStatus(ttsTestResult, "Não foi possível tocar o áudio; clique na página e tente de novo.", "error");
+      setStatus(resultEl, "Não foi possível tocar o áudio; clique na página e tente de novo.", "error");
     }
   } catch {
-    setStatus(ttsTestResult, "Não foi possível gerar a amostra.", "error");
+    setStatus(resultEl, "Não foi possível gerar a amostra.", "error");
   } finally {
-    ttsTestButton.disabled = false;
+    button.disabled = false;
   }
-});
+}
+
+ttsTestButton.addEventListener("click", () => void painelTestarTts(ttsTestResult, ttsTestButton));
+onbTestTts.addEventListener("click", () => void painelTestarTts(onbTtsResult, onbTestTts));
 
 testAlertButton.addEventListener("click", async () => {
   setStatus(alertTestResult, "Enviando…");
@@ -929,10 +1118,9 @@ testAlertButton.addEventListener("click", async () => {
   }
 });
 
-configForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  setStatus(configStatus, "Salvando…");
-  saveButton.disabled = true;
+async function painelSalvarConfig(statusEl: HTMLElement, button: HTMLButtonElement): Promise<void> {
+  setStatus(statusEl, "Salvando…");
+  button.disabled = true;
   let panelUrl: string;
   try {
     const response = await fetch("/api/config", {
@@ -946,21 +1134,26 @@ configForm.addEventListener("submit", async (event) => {
     });
     if (response.status === 400) {
       const data = (await response.json()) as { error?: string };
-      showConfigError(data.error ?? "Configuração inválida.");
-      saveButton.disabled = false;
+      setStatus(statusEl, data.error ?? "Configuração inválida.", "error");
+      button.disabled = false;
       return;
     }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = (await response.json()) as { restarting: boolean; panelUrl: string };
     panelUrl = data.panelUrl;
-    setStatus(configStatus, "Reiniciando…", "ok");
+    setStatus(statusEl, "Reiniciando…", "ok");
   } catch {
-    showConfigError("Não foi possível salvar a configuração.");
-    saveButton.disabled = false;
+    setStatus(statusEl, "Não foi possível salvar a configuração.", "error");
+    button.disabled = false;
     return;
   }
   await waitForServer(panelUrl);
   location.href = panelUrl;
+}
+
+configForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  void painelSalvarConfig(configStatus, saveButton);
 });
 
 function formatDay(epochMs: number): string {
@@ -1323,8 +1516,438 @@ function painelDefinirNome(nome: string): void {
 }
 
 function painelAtualizarBoasVindas(): void {
-  welcomeCard.hidden = configuredFlag && !painelBoasVindasFixas;
+  welcomeCard.hidden = !onbAberto;
 }
+
+function onbCarregarLocal(): void {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(PAINEL_ONBOARDING_KEY);
+  } catch {
+    raw = null;
+  }
+  onbProgresso = onbLerProgresso(raw);
+}
+
+function onbSalvarLocal(): void {
+  try {
+    localStorage.setItem(PAINEL_ONBOARDING_KEY, JSON.stringify(onbProgresso));
+  } catch {
+    // armazenamento indisponível; o progresso vale só nesta aba
+  }
+}
+
+function onbContexto(): OnbContexto {
+  return {
+    configured: configuredFlag,
+    config: onbConfigSalva,
+    llmTest: onbLlmResultado,
+    checkActions: onbAcoesResultado,
+    overlayClients: onbUltimoEstado?.overlayClients ?? 0,
+    streamerbotInfo: onbUltimoEstado?.streamerbotInfo ?? null,
+    finalTestOk: onbFinalOk,
+    localProgress: onbProgresso,
+  };
+}
+
+function onbSincronizarCampos(): void {
+  onbBotName.value = botName.value;
+  onbBotTriggers.value = botTriggers.value;
+  onbLlmPreset.value = presetSelect.value;
+  onbLlmBaseUrl.value = llmBaseUrl.value;
+  onbLlmModel.value = llmModel.value;
+  onbLlmApiKey.value = apiKeyInput.value;
+  onbTtsEnabled.checked = ttsEnabled.checked;
+  onbVoiceEnabled.checked = voiceEnabled.checked;
+  onbSearchEnabled.checked = searchEnabled.checked;
+  onbAlertsEnabled.checked = alertsEnabled.checked;
+  onbMemoryEnabled.checked = memoryEnabled.checked;
+  onbSpontaneousEnabled.checked = spontaneousEnabled.checked;
+  onbObsEnabled.checked = obsEnabled.checked;
+  onbActionTwitch.textContent = actionTwitch.value.trim();
+  onbActionYoutube.textContent = actionYoutube.value.trim();
+  onbActionKick.textContent = actionKick.value.trim();
+}
+
+function onbLigarTexto(canonico: HTMLInputElement, espelho: HTMLInputElement): void {
+  canonico.addEventListener("input", () => {
+    espelho.value = canonico.value;
+  });
+  espelho.addEventListener("input", () => {
+    canonico.value = espelho.value;
+  });
+}
+
+function onbLigarCaixa(canonico: HTMLInputElement, espelho: HTMLInputElement): void {
+  canonico.addEventListener("change", () => {
+    espelho.checked = canonico.checked;
+  });
+  espelho.addEventListener("change", () => {
+    canonico.checked = espelho.checked;
+    onbAtualizarDinamicos();
+  });
+}
+
+onbLigarTexto(botName, onbBotName);
+onbLigarTexto(botTriggers, onbBotTriggers);
+onbLigarTexto(llmBaseUrl, onbLlmBaseUrl);
+onbLigarTexto(llmModel, onbLlmModel);
+onbLigarTexto(apiKeyInput, onbLlmApiKey);
+onbLigarCaixa(ttsEnabled, onbTtsEnabled);
+onbLigarCaixa(voiceEnabled, onbVoiceEnabled);
+onbLigarCaixa(searchEnabled, onbSearchEnabled);
+onbLigarCaixa(alertsEnabled, onbAlertsEnabled);
+onbLigarCaixa(memoryEnabled, onbMemoryEnabled);
+onbLigarCaixa(spontaneousEnabled, onbSpontaneousEnabled);
+onbLigarCaixa(obsEnabled, onbObsEnabled);
+onbLlmPreset.addEventListener("change", () => painelAplicarPreset(onbLlmPreset.value));
+for (const [canonico, espelho] of [
+  [actionTwitch, onbActionTwitch],
+  [actionYoutube, onbActionYoutube],
+  [actionKick, onbActionKick],
+] as Array<[HTMLInputElement, HTMLElement]>) {
+  canonico.addEventListener("input", () => {
+    espelho.textContent = canonico.value.trim();
+  });
+}
+onbBotTriggers.addEventListener("input", () => {
+  if (onbAberto && onbPasso === 6) {
+    onbAtualizarAvisoTeste();
+  }
+});
+
+function onbAtualizarAvisoTeste(): void {
+  const texto = onbTestText.value;
+  const triggers = onbGatilhosAtuais();
+  const semGatilho = texto.trim() !== "" && !onbTemGatilho(texto, triggers);
+  onbTestWarning.hidden = !semGatilho;
+  onbTestWarning.textContent = semGatilho
+    ? "A mensagem não começa com um gatilho; sem gatilho o assistente não responde."
+    : "";
+  onbAddTrigger.hidden = !semGatilho;
+}
+
+function onbAtualizarObs(forcar: boolean): void {
+  if (!forcar && !(onbAberto && onbPasso === 4)) return;
+  const clientes = onbUltimoEstado?.overlayClients ?? 0;
+  if (clientes >= 1) setStatus(onbObsResult, "Overlay conectado ao OBS", "ok");
+  else setStatus(onbObsResult, "Ainda nao vi o overlay. Salve a fonte no OBS e deixe a cena visivel", "");
+}
+
+function onbAtualizarResumo(): void {
+  onbSummary.textContent = "";
+  for (const item of onbResumoFinal(onbContexto())) {
+    const li = document.createElement("li");
+    li.className = `onb-item onb-item-${item.estado}`;
+    li.textContent = `${item.rotulo}: ${onbTextoStatus(item.estado)}`;
+    onbSummary.appendChild(li);
+  }
+}
+
+function onbAtualizarProgresso(): void {
+  let feitos = 0;
+  for (const seg of onbSegs) {
+    const n = Number(seg.dataset.onbSeg ?? "0");
+    const estado = onbStatusPasso(n, onbContexto());
+    if (estado !== "pendente") feitos++;
+    seg.classList.toggle("done", estado === "ok" || estado === "pulado");
+    seg.classList.toggle("atual", n === onbPasso);
+    seg.dataset.status = estado;
+    seg.title = `Passo ${n}: ${onbTextoStatus(estado)}`;
+  }
+  onboardingProgress.setAttribute("aria-valuenow", String(feitos));
+  onboardingProgress.setAttribute("aria-valuetext", `Passo ${onbPasso} de 6, ${feitos} concluídos`);
+}
+
+function onbAtualizarCabecalho(): void {
+  const ctx = onbContexto();
+  const todosProntos = ONB_PASSOS.every((passo) => onbStatusPasso(passo, ctx) !== "pendente");
+  const src = `/sprites/${todosProntos ? "feliz" : "pensando"}-0.png`;
+  if (onboardingMascot.getAttribute("src") !== src) onboardingMascot.setAttribute("src", src);
+  const nomeSalvo = configuredFlag && onbConfigSalva ? onbConfigSalva.bot.name.trim() : "";
+  onboardingSub.textContent =
+    nomeSalvo !== ""
+      ? `Em 6 passos ${nomeSalvo} fica pronto para a sua live.`
+      : "Em 6 passos ele fica pronto para a sua live.";
+}
+
+function onbAtualizarDinamicos(): void {
+  onbAtualizarCabecalho();
+  if (!onbAberto) return;
+  onbAtualizarProgresso();
+  if (onbPasso === 4) onbAtualizarObs(false);
+  if (onbPasso === 6) onbAtualizarResumo();
+  const estado = onbStatusPasso(onbPasso, onbContexto());
+  setStatus(onboardingStatus, `Passo ${onbPasso} de 6: ${onbTextoStatus(estado)}`, estado === "ok" ? "ok" : "");
+}
+
+function onbIrPara(passo: number, focar: boolean): void {
+  onbPasso = Math.min(6, Math.max(1, passo));
+  for (const step of onbSteps) {
+    step.hidden = Number(step.dataset.onbStep ?? "0") !== onbPasso;
+  }
+  onboardingBack.disabled = onbPasso === 1;
+  onboardingNext.hidden = onbPasso === 6;
+  onboardingFinish.hidden = onbPasso !== 6;
+  if (onbPasso === 6 && onbTestText.value.trim() === "") {
+    onbTestText.value = onbSugestaoTeste(onbGatilhosAtuais());
+    onbAtualizarAvisoTeste();
+  }
+  onbAtualizarDinamicos();
+  if (focar) {
+    const titulo = document.getElementById(`onb-step-${onbPasso}-title`);
+    if (titulo) titulo.focus();
+  }
+}
+
+function onbAbrir(passo: number, focar: boolean): void {
+  onbAberto = true;
+  welcomeCard.hidden = false;
+  aoVivoSecao.classList.add("onboarding-ativo");
+  if (painelRotaDoHash() !== "ao-vivo" || location.hash !== "#ao-vivo") {
+    history.replaceState(null, "", "#ao-vivo");
+    painelMostrarSecao("ao-vivo", false);
+  }
+  onbIrPara(passo, focar);
+  if (focar) welcomeCard.scrollIntoView({ block: "start" });
+}
+
+function onbFechar(): void {
+  onbAberto = false;
+  welcomeCard.hidden = true;
+  aoVivoSecao.classList.remove("onboarding-ativo");
+}
+
+function onbMarcar(passo: number, estado: "ok" | "skipped"): void {
+  onbProgresso = onbSalvarProgresso(onbProgresso, passo, estado);
+  onbSalvarLocal();
+  onbAtualizarDinamicos();
+}
+
+function onbConcluir(): void {
+  onbProgresso = { done: true, steps: { ...onbProgresso.steps } };
+  onbSalvarLocal();
+  onbFechar();
+  history.replaceState(null, "", "#ao-vivo");
+  painelMostrarSecao("ao-vivo", false);
+  const titulo = document.getElementById("titulo-ao-vivo");
+  if (titulo) titulo.focus();
+}
+
+function onbCopiarComBotao(button: HTMLButtonElement, texto: string): void {
+  const original = button.textContent ?? "Copiar";
+  void onbCopiarTexto(texto).then((ok) => {
+    button.textContent = ok ? "Copiado!" : "Selecione e copie";
+    setTimeout(() => {
+      button.textContent = original;
+    }, 1600);
+  });
+}
+
+for (const botao of Array.from(document.querySelectorAll<HTMLButtonElement>(".onb-copy[data-copy]"))) {
+  botao.addEventListener("click", () => onbCopiarComBotao(botao, botao.dataset.copy ?? ""));
+}
+onbCopyTwitch.addEventListener("click", () => onbCopiarComBotao(onbCopyTwitch, onbActionTwitch.textContent ?? ""));
+onbCopyYoutube.addEventListener("click", () => onbCopiarComBotao(onbCopyYoutube, onbActionYoutube.textContent ?? ""));
+onbCopyKick.addEventListener("click", () => onbCopiarComBotao(onbCopyKick, onbActionKick.textContent ?? ""));
+
+onbCheck1.addEventListener("click", () => {
+  const nome = onbBotName.value.trim();
+  const triggers = csv(onbBotTriggers);
+  if (nome !== "" && triggers.length > 0) {
+    onbMarcar(1, "ok");
+    setStatus(onbStep1Result, "ok — nome e chamada preenchidos. Clique em Salvar e reiniciar para aplicar.", "ok");
+  } else {
+    setStatus(onbStep1Result, "pendente — preencha o nome e pelo menos uma palavra que chama o assistente.", "error");
+  }
+});
+
+async function onbConferirLlm(button: HTMLButtonElement): Promise<void> {
+  const data = await painelTestarLlm(onbLlmResult, button);
+  if (!data) return;
+  onbLlmResultado = { ok: data.ok };
+  if (data.ok) onbMarcar(2, "ok");
+  else onbAtualizarDinamicos();
+}
+
+onbCheckLocal.addEventListener("click", () => void onbConferirLlm(onbCheckLocal));
+onbCheckCloud.addEventListener("click", () => void onbConferirLlm(onbCheckCloud));
+
+onbCheckSb.addEventListener("click", async () => {
+  setStatus(onbSbResult, "Conferindo…");
+  try {
+    const response = await fetch("/api/state");
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const state = (await response.json()) as StateResponse;
+    onbUltimoEstado = state;
+    if (state.streamerbot) renderSbStatus(state.streamerbot, state.streamerbotInfo);
+    const info = state.streamerbotInfo ?? null;
+    const conectado = info?.status === "connected";
+    setStatus(onbSbResult, onbInfoSb(info), conectado ? "ok" : "error");
+  } catch {
+    setStatus(onbSbResult, "Não foi possível consultar o Streamer.bot agora. Tente de novo.", "error");
+  }
+});
+
+onbCheckActions.addEventListener("click", async () => {
+  setStatus(onbActionsResult, "Conferindo…");
+  onbCheckActions.disabled = true;
+  try {
+    const response = await fetch("/api/streamerbot/check-actions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = (await response.json()) as CheckActionsResponse;
+    onbAcoesResultado = { connected: data.connected, missing: data.missing };
+    const completo = data.connected && data.missing.length === 0;
+    let texto = data.message;
+    if (data.connected && data.missing.length > 0) {
+      texto += ` (encontradas: ${data.found.join(", ") || "nenhuma"}; faltando: ${data.missing.join(", ")})`;
+    }
+    setStatus(onbActionsResult, `${completo ? "ok" : "pendente"} — ${texto}`, completo ? "ok" : "error");
+    if (completo) onbMarcar(3, "ok");
+    else onbAtualizarDinamicos();
+  } catch {
+    setStatus(onbActionsResult, "Não foi possível conferir as ações agora. Tente de novo.", "error");
+  } finally {
+    onbCheckActions.disabled = false;
+  }
+});
+
+const onbReplyButtons = [onbReplyTwitch, onbReplyYoutube, onbReplyKick];
+
+function onbAtualizarBotoesReply(): void {
+  const habilitado = onbPodeTestarReply(onbConfirmReply.checked) && !onbReplyEmCurso;
+  for (const botao of onbReplyButtons) botao.disabled = !habilitado;
+}
+
+onbConfirmReply.addEventListener("change", () => onbAtualizarBotoesReply());
+
+for (const botao of onbReplyButtons) {
+  botao.addEventListener("click", async () => {
+    if (!onbPodeTestarReply(onbConfirmReply.checked) || onbReplyEmCurso) return;
+    const platform = botao.dataset.onbReply;
+    if (platform !== "twitch" && platform !== "youtube" && platform !== "kick") return;
+    onbReplyEmCurso = true;
+    onbAtualizarBotoesReply();
+    setStatus(onbReplyResult, "Enviando mensagem de teste ao chat…");
+    try {
+      const response = await fetch("/api/streamerbot/test-reply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ platform, confirm: true }),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = (await response.json()) as { ok: boolean; action?: string; error?: string; friendly?: string };
+      if (data.ok) setStatus(onbReplyResult, `ok — mensagem enviada ao chat (ação ${data.action ?? ""}).`, "ok");
+      else setStatus(onbReplyResult, `erro — ${data.friendly ?? data.error ?? "desconhecido"}`, "error");
+    } catch {
+      setStatus(onbReplyResult, "Não foi possível enviar a mensagem de teste ao chat.", "error");
+    } finally {
+      onbReplyEmCurso = false;
+      onbAtualizarBotoesReply();
+    }
+  });
+}
+
+onbCheck4.addEventListener("click", () => onbAtualizarObs(true));
+
+onbTestOverlay.addEventListener("click", async () => {
+  setStatus(onbOverlayTestResult, "Enviando teste para o overlay…");
+  onbTestOverlay.disabled = true;
+  try {
+    const response = await fetch("/api/overlay-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = (await response.json()) as { overlayClients: number };
+    if (onbUltimoEstado) onbUltimoEstado = { ...onbUltimoEstado, overlayClients: data.overlayClients };
+    const extra = data.overlayClients > 0 ? ` (${data.overlayClients} overlay conectado)` : " (nenhum overlay conectado ainda)";
+    setStatus(onbOverlayTestResult, `Olhe o OBS: o balao deve aparecer${extra}.`, data.overlayClients > 0 ? "ok" : "");
+    onbAtualizarObs(true);
+  } catch {
+    setStatus(onbOverlayTestResult, "Não foi possível enviar o teste para o overlay.", "error");
+  } finally {
+    onbTestOverlay.disabled = false;
+  }
+});
+
+onbTestText.addEventListener("input", () => onbAtualizarAvisoTeste());
+onbAddTrigger.addEventListener("click", () => {
+  onbTestText.value = onbTextoComGatilho(onbTestText.value, onbGatilhosAtuais());
+  onbAtualizarAvisoTeste();
+  onbTestText.focus();
+});
+
+async function onbAguardarRespostaTeste(): Promise<void> {
+  for (let tentativa = 0; tentativa < 16; tentativa++) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    try {
+      const response = await fetch("/api/state");
+      if (!response.ok) continue;
+      const state = (await response.json()) as StateResponse;
+      const entries = state.log ?? [];
+      const respostas = entries.filter((entry) => entry.kind === "out" && entry.platform === "teste");
+      const resposta = respostas.length > onbOutAntes ? respostas[respostas.length - 1] : undefined;
+      if (resposta) {
+        onbFinalOk = true;
+        onbMarcar(6, "ok");
+        setStatus(onbTestResult, `ok — resposta apareceu no registro: ${resposta.text}`, "ok");
+        void refresh();
+        return;
+      }
+    } catch {
+      // servidor ocupado; tenta de novo
+    }
+  }
+  setStatus(onbTestResult, "Enviado, mas ainda não vi a resposta no registro. Confira o Registro em Ao vivo.", "error");
+}
+
+onbTestSend.addEventListener("click", async () => {
+  const texto = onbTestText.value;
+  if (!onbTemGatilho(texto, onbGatilhosAtuais())) {
+    onbAtualizarAvisoTeste();
+    setStatus(onbTestResult, "A mensagem precisa começar com um gatilho; sem gatilho o assistente não responde.", "error");
+    return;
+  }
+  onbTestSend.disabled = true;
+  setStatus(onbTestResult, "Enviando…");
+  try {
+    try {
+      const antes = await fetch("/api/state");
+      if (antes.ok) {
+        const stateAntes = (await antes.json()) as StateResponse;
+        onbOutAntes = (stateAntes.log ?? []).filter((entry) => entry.kind === "out" && entry.platform === "teste").length;
+      }
+    } catch {
+      // segue com a contagem anterior
+    }
+    await painelEnviarTeste("Painel", texto);
+    setStatus(onbTestResult, "Enviado; esperando a resposta aparecer no registro…");
+    await onbAguardarRespostaTeste();
+  } catch {
+    setStatus(onbTestResult, "Não foi possível enviar o teste.", "error");
+  } finally {
+    onbTestSend.disabled = false;
+  }
+});
+
+onboardingBack.addEventListener("click", () => {
+  if (onbPasso > 1) onbIrPara(onbPasso - 1, true);
+});
+onboardingNext.addEventListener("click", () => {
+  if (onbPasso < 6) onbIrPara(onbPasso + 1, true);
+});
+onboardingSkip.addEventListener("click", () => {
+  onbMarcar(onbPasso, "skipped");
+  if (onbPasso < 6) onbIrPara(onbPasso + 1, true);
+});
+onboardingFinish.addEventListener("click", () => onbConcluir());
+onboardingSave.addEventListener("click", () => void painelSalvarConfig(onboardingSaveStatus, onboardingSave));
 
 function painelDefinirMascote(expr: PainelMascoteExpr): void {
   painelMascote = expr;
@@ -1372,10 +1995,7 @@ for (const chip of painelChips) {
 }
 
 showWelcomeButton.addEventListener("click", () => {
-  painelBoasVindasFixas = true;
-  painelAtualizarBoasVindas();
-  history.replaceState(null, "", "#ao-vivo");
-  painelMostrarSecao("ao-vivo", false);
+  onbAbrir(1, false);
   welcomeCard.scrollIntoView({ block: "start" });
   const titulo = document.getElementById("welcome-title");
   if (titulo) titulo.focus();
@@ -1388,6 +2008,8 @@ painelInicializarTema();
 painelInicializarRotas();
 painelAtualizarChips();
 painelDefinirMascote("neutro");
+onbAtualizarBotoesReply();
+onbAtualizarCabecalho();
 
 void refresh();
 void loadConfig();

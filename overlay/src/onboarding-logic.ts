@@ -209,6 +209,14 @@ function onbTextoStatus(estado: OnbStatusPasso): string {
   return "pendente";
 }
 
+function onbTraduzirErroSb(raw: string): string {
+  if (/WebSocket Error/i.test(raw)) return "erro de conexão WebSocket";
+  if (/closed abnormally/i.test(raw)) return "conexão fechada pelo servidor";
+  if (/ECONNREFUSED/i.test(raw)) return "conexão recusada (porta fechada?)";
+  if (/timeout|timed out/i.test(raw)) return "tempo esgotado";
+  return raw;
+}
+
 function onbInfoSb(info: OnbStreamerbotInfo | null): string {
   if (!info) return "Streamer.bot: sem dados";
   const endereco = `${info.host || "127.0.0.1"}:${info.port || 8080}`;
@@ -219,7 +227,7 @@ function onbInfoSb(info: OnbStreamerbotInfo | null): string {
     return `Conectado ao${nome}${versao} em ${endereco}`;
   }
   if (info.status === "connecting") return `Conectando em ${endereco}…`;
-  const motivo = info.lastError ? ` (${info.lastError})` : "";
+  const motivo = info.lastError ? ` (${onbTraduzirErroSb(info.lastError)})` : "";
   return `Sem conexão com ${endereco}${motivo}. O Streamer.bot está aberto e o WebSocket Server ligado?`;
 }
 
@@ -229,7 +237,7 @@ function onbChipSb(info: OnbStreamerbotInfo | null): { texto: string; titulo: st
   if (info.status === "disabled") return { texto: "Streamer.bot: desligado", titulo: "Desligado nas Configurações" };
   if (info.status === "connected") return { texto: "Streamer.bot: conectado", titulo: onbInfoSb(info) };
   if (info.status === "connecting") return { texto: "Streamer.bot: conectando…", titulo: `Conectando em ${endereco}` };
-  const motivo = info.lastError ? ` — ${info.lastError}` : "";
+  const motivo = info.lastError ? ` — ${onbTraduzirErroSb(info.lastError)}` : "";
   return { texto: "Streamer.bot: desconectado", titulo: `Sem conexão com ${endereco}${motivo}` };
 }
 

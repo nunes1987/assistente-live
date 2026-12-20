@@ -24,6 +24,7 @@ async function loadLogic(): Promise<Record<string, any>> {
     "onbTextoStatus",
     "onbInfoSb",
     "onbChipSb",
+    "onbTraduzirErroSb",
     "onbHostPermitido",
   ];
   vm.runInContext(`${js}\n;globalThis.__onb = { ${names.join(", ")} };`, context, { filename: "onboarding-logic.js" });
@@ -194,7 +195,7 @@ test("onboarding-logic: Streamer.bot distingue desligado, sem conexão e conecta
   assert.match(desligado, /desligado/);
   assert.match(conectado, /Conectado.*Streamer\.bot.*0\.2\.5.*127\.0\.0\.1:8080/);
   assert.match(semConexao, /Sem conexão com 127\.0\.0\.1:8080/);
-  assert.match(semConexao, /WebSocket Error/);
+  assert.match(semConexao, /erro de conexão WebSocket/);
   assert.equal(onb.onbChipSb({ status: "disconnected", host: "127.0.0.1", port: 8080 }).texto, "Streamer.bot: desconectado");
   assert.match(onb.onbChipSb({ status: "disconnected", host: "127.0.0.1", port: 8080 }).titulo, /127\.0\.0\.1:8080/);
 });
@@ -217,4 +218,113 @@ test("onboarding-logic: allowlist de hosts dos links externos", async () => {
   for (const url of ["https://example.com/x", "http://streamer.bot.evil.com/", "not a url", "javascript:alert(1)"]) {
     assert.equal(onb.onbHostPermitido(url), false, url);
   }
+});
+
+async function readFiles() {
+  const [html, css, ts, logic] = await Promise.all([
+    readFile(new URL("../overlay/panel.html", import.meta.url), "utf8"),
+    readFile(new URL("../overlay/panel.css", import.meta.url), "utf8"),
+    readFile(new URL("../overlay/src/panel.ts", import.meta.url), "utf8"),
+    readFile(logicUrl, "utf8"),
+  ]);
+  return { html, css, ts, logic };
+}
+
+function wizardHtml(html: string): string {
+  const aoVivo = html.indexOf('id="ao-vivo"');
+  const start = html.indexOf('id="welcome-card"');
+  const marcador = html.indexOf('id="onboarding-save-status"', start);
+  const end = marcador > 0 ? html.indexOf("</section>", marcador) + "</section>".length : -1;
+  assert.ok(aoVivo > 0 && start > aoVivo && end > start, "welcome-card deve ficar dentro de #ao-vivo");
+  return html.slice(start, end);
+}
+
+test("onboarding: links externos do guia usam allowlist e rel seguro", async () => {
+  const onb = await loadLogic();
+  const { html } = await readFiles();
+  const wizard = wizardHtml(html);
+  const links = [...wizard.matchAll(/<a\b[^>]*href="(https?:\/\/[^"]+)"[^>]*>/g)];
+  assert.ok(links.length >= 7, `esperava pelo menos 7 links no guia, achei ${links.length}`);
+  for (const [tag, url] of links) {
+    assert.equal(onb.onbHostPermitido(url), true, `host fora da allowlist: ${url}`);
+    assert.match(tag, /target="_blank"/, `sem target=_blank: ${url}`);
+    assert.match(tag, /rel="noopener noreferrer"/, `sem rel: ${url}`);
+  }
+});
+
+test("onboarding: 6 passos com secoes rotuladas, pular/voltar e botoes de copiar", async () => {
+  const { html, ts } = await readFiles();
+  const wizard = wizardHtml(html);
+  assert.match(wizard, /role="group" aria-label="Primeiro uso"/);
+  const secoes = [...wizard.matchAll(/<section id="(onb-step-\d)"[^>]*aria-labelledby="(onb-step-\d-title)"/g)];
+  assert.equal(secoes.length, 6);
+  for (const [, id, label] of secoes) {
+    assert.ok(wizard.includes(`id="${label}"`), `título ausente do passo ${id}`);
+  }
+  assert.match(wizard, /id="onboarding-skip"[^>]*>Pular por enquanto</);
+  assert.match(wizard, /id="onboarding-back"[^>]*>Voltar</);
+  assert.match(wizard, /id="copy-overlay-url"/);
+  for (const id of ["onb-copy-twitch", "onb-copy-youtube", "onb-copy-kick"]) {
+    assert.ok(wizard.includes(`id="${id}"`), `botão de copiar ausente: ${id}`);
+  }
+  assert.match(ts, /onbCopyTwitch\.addEventListener\("click"/);
+  assert.match(ts, /onbCopyYoutube\.addEventListener\("click"/);
+  assert.match(ts, /onbCopyKick\.addEventListener\("click"/);
+  assert.match(ts, /onboarding-skip|onboardingSkip\.addEventListener\("click"/);
+});
+
+test("onboarding: aviso do YouTube e plano B marcado como nao testado", async () => {
+  const { html } = await readFiles();
+  const wizard = wizardHtml(html).replace(/\s+/g, " ");
+  assert.ok(
+    wizard.includes(
+      "Pode falhar: a documentacao do Streamer.bot diz que essa sub-acao aceita so texto simples. Nao foi testado. Se aparecer %message% no chat, use o plano B",
+    ),
+    "texto do aviso do YouTube mudou",
+  );
+  assert.match(wizard, /<details id="onb-plano-b"[\s\S]*?<summary>[^<]*nao testado[^<]*<\/summary>/i);
+  assert.ok(wizard.includes('if (!CPH.TryGetArg("message", out string message) || string.IsNullOrWhiteSpace(message)) return false;'));
+  assert.ok(wizard.includes("CPH.SendYouTubeMessage(message);"));
+  assert.ok(wizard.includes("public class CPHInline"));
+});
+
+test("onboarding: test-reply só é chamado depois do checkbox de confirmação", async () => {
+  const { html, ts } = await readFiles();
+  const wizard = wizardHtml(html);
+  assert.match(wizard, /<input id="onb-confirm-reply" type="checkbox"/);
+  assert.match(wizard, /Entendi que isso escreve no meu chat ao vivo/);
+  const chamadas = [...ts.matchAll(/\/api\/streamerbot\/test-reply/g)];
+  assert.equal(chamadas.length, 1, "esperava uma única chamada a test-reply");
+  const volta = ts.slice(Math.max(0, chamadas[0].index! - 900), chamadas[0].index! + 300);
+  assert.match(volta, /onbPodeTestarReply\(onbConfirmReply\.checked\)/);
+  assert.match(volta, /confirm: true/);
+});
+
+test("onboarding: sem innerHTML e sem nome fixo de assistente no cabeçalho do guia", async () => {
+  const { html, ts, logic } = await readFiles();
+  assert.equal(/innerHTML/.test(ts), false, "panel.ts não pode usar innerHTML");
+  assert.equal(/innerHTML/.test(logic), false, "onboarding-logic.ts não pode usar innerHTML");
+  const wizard = wizardHtml(html);
+  const cabecalho = wizard.slice(0, wizard.indexOf('id="onboarding-progress"'));
+  assert.match(cabecalho, /Vamos dar vida ao seu assistente/);
+  assert.equal(/mascote|Mascote/i.test(cabecalho), false, "cabeçalho não pode citar um assistente específico");
+  assert.match(html, /<script src="\/dist\/onboarding-logic\.js"><\/script>\s*<script type="module" src="\/dist\/panel\.js">/);
+  assert.equal(/\bexport\b/.test(logic), false, "onboarding-logic.ts é script global, sem export");
+});
+
+test("onboarding: Pixelify Sans nunca acima de 500 em panel.css", async () => {
+  const { css } = await readFiles();
+  const blocos = css.split("}");
+  let regrasComPixelify = 0;
+  for (const bloco of blocos) {
+    if (!/Pixelify/i.test(bloco)) continue;
+    regrasComPixelify++;
+    for (const m of bloco.matchAll(/font-weight\s*:\s*(\d+)/g)) {
+      assert.ok(Number(m[1]) <= 500, `font-weight ${m[1]} com Pixelify em: ${bloco.slice(0, 80)}`);
+    }
+    for (const m of bloco.matchAll(/(?:^|[{;\s])font\s*:\s*(\d+)\s/g)) {
+      assert.ok(Number(m[1]) <= 500, `font: ${m[1]} com Pixelify em: ${bloco.slice(0, 80)}`);
+    }
+  }
+  assert.ok(regrasComPixelify >= 5, "esperava regras com Pixelify em panel.css");
 });

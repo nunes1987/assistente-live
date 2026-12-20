@@ -263,6 +263,6 @@ test("painel: botão de rever o primeiro uso e seção de ajuda", async () => {
   const { html, ts } = await readPanel();
   assert.match(html, /id="show-welcome"[^>]*>Rever o primeiro uso</);
   assert.match(ts, /showWelcomeButton\.addEventListener\("click"/);
-  assert.match(ts, /painelBoasVindasFixas = true/);
+  assert.match(ts, /showWelcomeButton\.addEventListener\("click", \(\) => \{\s*onbAbrir\(1, false\)/);
   assert.match(html, /id="ajuda"[\s\S]*README\.md/);
 });
