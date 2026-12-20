@@ -1,0 +1,255 @@
+// Lógica pura do primeiro uso (sem DOM). Compilado como script global: nomes com prefixo onb.
+
+type OnbStatusPasso = "ok" | "pendente" | "pulado";
+
+interface OnbProgresso {
+  done: boolean;
+  steps: Record<string, "ok" | "skipped">;
+}
+
+interface OnbStreamerbotInfo {
+  status: string;
+  host: string;
+  port: number;
+  name?: string;
+  version?: string;
+  lastError?: string;
+}
+
+interface OnbContexto {
+  configured: boolean;
+  config: {
+    bot: { name: string; triggers: string[] };
+    streamerbot: {
+      enabled: boolean;
+      host: string;
+      port: number;
+      replyActions: { twitch: string; youtube: string; kick: string };
+    };
+    tts: { enabled: boolean };
+    voice: { enabled: boolean };
+    search: { enabled: boolean };
+    alerts: { enabled: boolean };
+    memory: { enabled: boolean };
+    spontaneous: { enabled: boolean };
+    obs: { enabled: boolean };
+  } | null;
+  llmTest: { ok: boolean } | null;
+  checkActions: { connected: boolean; missing: string[] } | null;
+  overlayClients: number;
+  streamerbotInfo: OnbStreamerbotInfo | null;
+  finalTestOk: boolean;
+  localProgress: OnbProgresso;
+}
+
+const ONB_PASSOS = [1, 2, 3, 4, 5, 6];
+
+const ONB_DESCARTES: Record<string, string> = {
+  too_long: "Mensagem maior que o limite configurado em Moderação.",
+  blocked: "Mensagem bloqueada pela lista de bloqueio.",
+  user_cooldown: "Cooldown por usuário: aguarde o intervalo configurado antes de chamar de novo.",
+  global_cooldown: "Cooldown global: o assistente espera alguns segundos entre respostas.",
+  link: "Anti-spam: link bloqueado.",
+  caps: "Anti-spam: texto com maiúsculas demais.",
+  repeated: "Anti-spam: mensagem repetida.",
+  flood: "Anti-spam: mensagens demais em pouco tempo.",
+  muted: "O assistente está silenciado (Silenciar ligado).",
+  queue_full: "Fila cheia: muitas mensagens esperando resposta.",
+  output_blocked: "Resposta bloqueada pela lista de bloqueio.",
+  alert_queue_full: "Fila de alertas cheia.",
+  alerts_off: "Alertas desligados nas Configurações.",
+  follows_off: "Reação a follows desligada nas Configurações.",
+  bits_below_min: "Bits abaixo do mínimo configurado.",
+  search_full: "Muitas pesquisas ao mesmo tempo; tente de novo em instantes.",
+};
+
+function onbRotuloDescarte(reason: string): string {
+  return ONB_DESCARTES[reason] ?? reason;
+}
+
+function onbExtractPrompt(text: string, triggers: string[]): string | null {
+  const WORD_CHAR = /[\p{L}\p{N}_]/u;
+  const PUNCT_AFTER_TRIGGER = /[\s,:!?]/;
+  const LEADING_PUNCT = /^\s*[,:!?]?\s*/;
+  const trimmed = text.trim();
+  if (trimmed === "") return null;
+  const lower = trimmed.toLowerCase();
+  for (const trigger of triggers) {
+    if (trigger === "") continue;
+    const needle = trigger.toLowerCase();
+    if (needle.startsWith("@")) {
+      let index = lower.indexOf(needle);
+      while (index !== -1) {
+        const before = index === 0 ? "" : lower[index - 1];
+        const after = lower[index + needle.length] ?? "";
+        if (!WORD_CHAR.test(before) && !WORD_CHAR.test(after)) {
+          const rest = (trimmed.slice(0, index) + " " + trimmed.slice(index + needle.length))
+            .replace(/\s+/g, " ")
+            .trim();
+          return rest === "" ? null : rest;
+        }
+        index = lower.indexOf(needle, index + 1);
+      }
+      continue;
+    }
+    if (!lower.startsWith(needle)) continue;
+    const next = lower[needle.length] ?? "";
+    if (next !== "" && !PUNCT_AFTER_TRIGGER.test(next)) continue;
+    const rest = trimmed.slice(needle.length).replace(LEADING_PUNCT, "").trim();
+    return rest === "" ? null : rest;
+  }
+  return null;
+}
+
+function onbTemGatilho(text: string, triggers: string[]): boolean {
+  return onbExtractPrompt(text, triggers) !== null;
+}
+
+function onbSugestaoTeste(triggers: string[]): string {
+  const primeiro = triggers.find((item) => item.trim() !== "") ?? "";
+  return primeiro === "" ? "oi, tudo bem?" : `${primeiro} oi, tudo bem?`;
+}
+
+function onbTextoComGatilho(text: string, triggers: string[]): string {
+  const primeiro = triggers.find((item) => item.trim() !== "") ?? "";
+  if (primeiro === "" || onbTemGatilho(text, triggers)) return text;
+  return `${primeiro} ${text}`.trim();
+}
+
+function onbAcoesEsperadas(config: OnbContexto["config"]): Array<{ platform: "twitch" | "youtube" | "kick"; name: string }> {
+  if (!config) return [];
+  const actions = config.streamerbot.replyActions;
+  return [
+    { platform: "twitch", name: actions.twitch },
+    { platform: "youtube", name: actions.youtube },
+    { platform: "kick", name: actions.kick },
+  ];
+}
+
+function onbProgressoVazio(): OnbProgresso {
+  return { done: false, steps: {} };
+}
+
+function onbLerProgresso(raw: string | null): OnbProgresso {
+  if (!raw) return onbProgressoVazio();
+  try {
+    const parsed = JSON.parse(raw) as { done?: unknown; steps?: unknown };
+    const out = onbProgressoVazio();
+    out.done = parsed.done === true;
+    if (parsed.steps && typeof parsed.steps === "object" && !Array.isArray(parsed.steps)) {
+      for (const [key, value] of Object.entries(parsed.steps as Record<string, unknown>)) {
+        if (value === "ok" || value === "skipped") out.steps[key] = value;
+      }
+    }
+    return out;
+  } catch {
+    return onbProgressoVazio();
+  }
+}
+
+function onbSalvarProgresso(progresso: OnbProgresso, passo: number, estado: "ok" | "skipped"): OnbProgresso {
+  const next: OnbProgresso = { done: progresso.done, steps: { ...progresso.steps } };
+  next.steps[String(passo)] = estado;
+  return next;
+}
+
+function onbPodeTestarReply(confirmado: boolean): boolean {
+  return confirmado === true;
+}
+
+function onbStatusPasso(passo: number, ctx: OnbContexto): OnbStatusPasso {
+  const salvo = ctx.localProgress.steps[String(passo)];
+  if (salvo === "skipped") return "pulado";
+  switch (passo) {
+    case 1:
+      if (!ctx.configured || !ctx.config) return salvo === "ok" ? "ok" : "pendente";
+      return ctx.config.bot.name.trim() !== "" && ctx.config.bot.triggers.length > 0 ? "ok" : "pendente";
+    case 2:
+      return ctx.llmTest?.ok === true ? "ok" : "pendente";
+    case 3:
+      if (ctx.checkActions?.connected === true && ctx.checkActions.missing.length === 0) return "ok";
+      return ctx.streamerbotInfo?.status === "connected" && salvo === "ok" ? "ok" : "pendente";
+    case 4:
+      return ctx.overlayClients >= 1 ? "ok" : "pendente";
+    case 5:
+      if (salvo === "ok") return "ok";
+      if (!ctx.config) return "pendente";
+      return ctx.config.tts.enabled ||
+        ctx.config.voice.enabled ||
+        ctx.config.search.enabled ||
+        ctx.config.alerts.enabled ||
+        ctx.config.memory.enabled ||
+        ctx.config.spontaneous.enabled ||
+        ctx.config.obs.enabled
+        ? "ok"
+        : "pendente";
+    case 6:
+      return ctx.finalTestOk || salvo === "ok" ? "ok" : "pendente";
+    default:
+      return "pendente";
+  }
+}
+
+function onbResumoFinal(ctx: OnbContexto): Array<{ chave: "ia" | "sb" | "acoes" | "obs"; rotulo: string; estado: OnbStatusPasso }> {
+  const ia = onbStatusPasso(2, ctx);
+  const sb = ctx.streamerbotInfo?.status === "connected" ? "ok" : onbStatusPasso(3, ctx) === "pulado" ? "pulado" : "pendente";
+  const acoes = onbStatusPasso(3, ctx);
+  const obs = onbStatusPasso(4, ctx);
+  return [
+    { chave: "ia", rotulo: "IA respondendo", estado: ia },
+    { chave: "sb", rotulo: "Streamer.bot conectado", estado: sb },
+    { chave: "acoes", rotulo: "Ações de resposta", estado: acoes },
+    { chave: "obs", rotulo: "Overlay no OBS", estado: obs },
+  ];
+}
+
+function onbTextoStatus(estado: OnbStatusPasso): string {
+  if (estado === "ok") return "ok";
+  if (estado === "pulado") return "pulado";
+  return "pendente";
+}
+
+function onbInfoSb(info: OnbStreamerbotInfo | null): string {
+  if (!info) return "Streamer.bot: sem dados";
+  const endereco = `${info.host || "127.0.0.1"}:${info.port || 8080}`;
+  if (info.status === "disabled") return "Streamer.bot desligado nas Configurações";
+  if (info.status === "connected") {
+    const nome = info.name ? ` ${info.name}` : "";
+    const versao = info.version ? ` ${info.version}` : "";
+    return `Conectado ao${nome}${versao} em ${endereco}`;
+  }
+  if (info.status === "connecting") return `Conectando em ${endereco}…`;
+  const motivo = info.lastError ? ` (${info.lastError})` : "";
+  return `Sem conexão com ${endereco}${motivo}. O Streamer.bot está aberto e o WebSocket Server ligado?`;
+}
+
+function onbChipSb(info: OnbStreamerbotInfo | null): { texto: string; titulo: string } {
+  if (!info) return { texto: "Streamer.bot: …", titulo: "Sem dados do Streamer.bot" };
+  const endereco = `${info.host || "127.0.0.1"}:${info.port || 8080}`;
+  if (info.status === "disabled") return { texto: "Streamer.bot: desligado", titulo: "Desligado nas Configurações" };
+  if (info.status === "connected") return { texto: "Streamer.bot: conectado", titulo: onbInfoSb(info) };
+  if (info.status === "connecting") return { texto: "Streamer.bot: conectando…", titulo: `Conectando em ${endereco}` };
+  const motivo = info.lastError ? ` — ${info.lastError}` : "";
+  return { texto: "Streamer.bot: desconectado", titulo: `Sem conexão com ${endereco}${motivo}` };
+}
+
+function onbHostPermitido(url: string): boolean {
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  const permitidos = [
+    "streamer.bot",
+    "docs.streamer.bot",
+    "ollama.com",
+    "docs.ollama.com",
+    "obsproject.com",
+    "nodejs.org",
+    "openrouter.ai",
+    "console.groq.com",
+    "github.com",
+  ];
+  return permitidos.some((item) => host === item || host.endsWith(`.${item}`));
+}
