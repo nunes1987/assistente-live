@@ -410,7 +410,7 @@ test("POST /api/overlay-test transmite o say fixo sem LLM/TTS e devolve overlayC
     assert.deepEqual(overlayReceived, [
       {
         type: "say",
-        text: "Teste do overlay: se voce esta vendo isso no OBS, deu certo!",
+        text: "Teste do overlay: se você está vendo isso no OBS, deu certo!",
         expression: "feliz",
       },
     ]);

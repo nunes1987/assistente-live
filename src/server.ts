@@ -19,7 +19,7 @@ const DEFAULT_OVERLAY_ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)
 const DEFAULT_SKIN_ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..", "skin");
 const MAX_BODY_BYTES = 16 * 1024;
 const AUDIO_PATH = /^\/audio\/([0-9a-f-]{36})\.mp3$/;
-const OVERLAY_TEST_TEXT = "Teste do overlay: se voce esta vendo isso no OBS, deu certo!";
+const OVERLAY_TEST_TEXT = "Teste do overlay: se você está vendo isso no OBS, deu certo!";
 const SKIN_SPRITE_PNG = /^sprites\/([A-Za-z0-9_-]+\.png)$/;
 
 const CONTENT_TYPES: Record<string, string> = {
