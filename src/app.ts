@@ -15,12 +15,14 @@ import { startServer } from "./server.ts";
 import type { ServerAdmin, StartedServer } from "./server.ts";
 import { createNoteAppender, createTools } from "./tools.ts";
 import { createAudioStore, createTts } from "./tts.ts";
+import { createViewerMemory } from "./viewers.ts";
 import { createVoice } from "./voice.ts";
 
 const CONFIG_PATH = "config.json";
 const PERSONA_PATH = "personalidade.md";
 const PERSONA_TEMPLATE_PATH = "personalidade.exemplo.md";
 const ANOTACOES_DIR = "anotacoes";
+const VIEWERS_PATH = join("memoria", "viewers.json");
 const TTS_TEST_TEXT = "Oi, tripulação! Essa é a minha voz.";
 
 function fileHasApiKey(path: string): boolean {
@@ -37,6 +39,11 @@ async function main(): Promise<void> {
   let persona = loadPersona(PERSONA_PATH, PERSONA_TEMPLATE_PATH, config.bot.name);
   const llm = createLlm(config.llm);
   const moderation = createModeration(config.moderation);
+  const viewers = createViewerMemory({
+    filePath: VIEWERS_PATH,
+    moderation,
+    onError: (message) => console.error(message),
+  });
   const tts = createTts();
   const audioStore = createAudioStore();
 
@@ -65,6 +72,7 @@ async function main(): Promise<void> {
     audioStore,
     chatters,
     search,
+    viewers,
     getPersona: () => persona,
     overlay: { broadcast: (msg) => server?.broadcast(msg) },
     reply: async (platform, text, user) => {
@@ -105,6 +113,7 @@ async function main(): Promise<void> {
   const shutdown = async (code: number) => {
     if (closing) return;
     closing = true;
+    viewers.flush();
     await streamerbot?.disconnect();
     await server?.close();
     process.exit(code);
@@ -151,6 +160,11 @@ async function main(): Promise<void> {
     getPersona: () => persona,
     savePersona: (text) => {
       persona = writePersona(PERSONA_PATH, text);
+    },
+    viewers: {
+      list: () => viewers.list(200),
+      forget: (key) => viewers.forget(key),
+      clear: () => viewers.clear(),
     },
     onSaved: () => {
       setTimeout(() => void shutdown(75), 300);

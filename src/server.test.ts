@@ -70,6 +70,11 @@ function makeAdmin(overrides: Partial<ServerAdmin> = {}): FakeAdmin {
     savePersona: (text) => {
       state.persona = validatePersona(text);
     },
+    viewers: {
+      list: () => [],
+      forget: () => false,
+      clear: () => {},
+    },
     ...overrides,
   };
   return { admin, state, config };
@@ -557,6 +562,16 @@ test("without admin, new routes return 404 and /api/state gets configured and st
       body: JSON.stringify({ text: "oi" }),
     });
     assert.equal(personaPost.status, 404);
+
+    assert.equal((await httpRequest(port, "/api/viewers")).status, 404);
+    for (const path of ["/api/viewers/forget", "/api/viewers/clear"]) {
+      const res = await httpRequest(port, path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: "twitch:u1" }),
+      });
+      assert.equal(res.status, 404, path);
+    }
   } finally {
     await cleanup();
   }
@@ -1242,6 +1257,107 @@ test("POST /api/llm-test while one is running gets 409 and frees the slot afterw
     assert.equal(calls, 2);
   } finally {
     release();
+    await cleanup();
+  }
+});
+
+test("viewer routes list, forget and clear with admin, validate key and keep POST guards", async () => {
+  const keys = new Set(["twitch:u1", "twitch:u2"]);
+  let cleared = 0;
+  const fake = makeAdmin({
+    viewers: {
+      list: () => [
+        {
+          key: "twitch:u1",
+          platform: "twitch",
+          userId: "u1",
+          user: "Ana",
+          firstSeen: 1000,
+          lastSeen: 2000,
+          lives: 2,
+          messages: 3,
+          notes: ["joga Valorant"],
+        },
+      ],
+      forget: (key) => keys.delete(key),
+      clear: () => {
+        cleared++;
+        keys.clear();
+      },
+    },
+  });
+  const { port, cleanup } = await setup(fake.admin);
+  try {
+    const list = await httpRequest(port, "/api/viewers");
+    assert.equal(list.status, 200);
+    assert.deepEqual(JSON.parse(list.body), {
+      viewers: [
+        {
+          key: "twitch:u1",
+          platform: "twitch",
+          userId: "u1",
+          user: "Ana",
+          firstSeen: 1000,
+          lastSeen: 2000,
+          lives: 2,
+          messages: 3,
+          notes: ["joga Valorant"],
+        },
+      ],
+    });
+
+    for (const body of [{ key: 5 }, { key: "" }, { key: "   " }, {}, { key: null }]) {
+      const bad = await httpRequest(port, "/api/viewers/forget", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      assert.equal(bad.status, 400, JSON.stringify(body));
+    }
+    const textPlain = await httpRequest(port, "/api/viewers/forget", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify({ key: "twitch:u1" }),
+    });
+    assert.equal(textPlain.status, 415);
+    const badHost = await httpRequest(port, "/api/viewers/clear", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Host: "evil.example" },
+      body: "{}",
+    });
+    assert.equal(badHost.status, 403);
+    const big = await httpRequest(port, "/api/viewers/clear", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pad: "x".repeat(17 * 1024) }),
+    });
+    assert.equal(big.status, 413);
+    assert.equal(keys.size, 2, "nada foi removido nos pedidos inválidos");
+
+    const forget = await httpRequest(port, "/api/viewers/forget", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: "twitch:u1" }),
+    });
+    assert.equal(forget.status, 200);
+    assert.deepEqual(JSON.parse(forget.body), { ok: true, removed: true });
+    const again = await httpRequest(port, "/api/viewers/forget", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: "twitch:u1" }),
+    });
+    assert.deepEqual(JSON.parse(again.body), { ok: true, removed: false });
+
+    const clear = await httpRequest(port, "/api/viewers/clear", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(clear.status, 200);
+    assert.deepEqual(JSON.parse(clear.body), { ok: true });
+    assert.equal(cleared, 1);
+    assert.equal(keys.size, 0);
+  } finally {
     await cleanup();
   }
 });

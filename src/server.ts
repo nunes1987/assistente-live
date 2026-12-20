@@ -10,6 +10,7 @@ import type { Appearance, Config } from "./config.ts";
 import type { Expression } from "./llm.ts";
 import type { ChatMessage, LogEntry, OverlayMessage } from "./pipeline.ts";
 import { TTS_PRESETS } from "./tts.ts";
+import type { ViewerEntry } from "./viewers.ts";
 
 const DEFAULT_OVERLAY_ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..", "overlay");
 const MAX_BODY_BYTES = 16 * 1024;
@@ -37,6 +38,12 @@ export interface ServerPipeline {
 
 export type AdminStreamerbotStatus = "disabled" | "connecting" | "connected" | "disconnected";
 
+export interface ServerViewers {
+  list(): ViewerEntry[];
+  forget(key: string): boolean;
+  clear(): void;
+}
+
 export interface ServerAdmin {
   configured(): boolean;
   streamerbotStatus(): AdminStreamerbotStatus;
@@ -52,6 +59,7 @@ export interface ServerAdmin {
   testTts?(preset?: string): Promise<{ ok: true; audio: string } | { ok: false; error: string }>;
   getPersona(): string;
   savePersona(text: unknown): void;
+  viewers?: ServerViewers;
   onSaved(): void;
 }
 
@@ -416,6 +424,37 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
         console.error(`Falha no comando de voz: ${err instanceof Error ? err.message : String(err)}`);
       });
       sendJson(res, 202, { ok: true });
+      return;
+    }
+
+    if (admin?.viewers && method === "GET" && pathname === "/api/viewers") {
+      sendJson(res, 200, { viewers: admin.viewers.list() });
+      return;
+    }
+
+    if (admin?.viewers && method === "POST" && pathname === "/api/viewers/forget") {
+      const body = await readJsonBody(req);
+      if (!body.ok) {
+        sendText(res, body.status, body.message);
+        return;
+      }
+      const fields = body.value as Record<string, unknown>;
+      if (typeof fields.key !== "string" || fields.key.trim() === "") {
+        sendJson(res, 400, { error: "Campo key deve ser um texto não vazio" });
+        return;
+      }
+      sendJson(res, 200, { ok: true, removed: admin.viewers.forget(fields.key) });
+      return;
+    }
+
+    if (admin?.viewers && method === "POST" && pathname === "/api/viewers/clear") {
+      const body = await readJsonBody(req);
+      if (!body.ok) {
+        sendText(res, body.status, body.message);
+        return;
+      }
+      admin.viewers.clear();
+      sendJson(res, 200, { ok: true });
       return;
     }
 
