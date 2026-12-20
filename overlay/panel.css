@@ -1164,7 +1164,10 @@ td button {
 
 /* Janela estreita (ao lado do jogo) */
 @media (max-width: 560px) {
-  :root {
+  /* html[data-theme="dark"] no topo tem especificidade maior que :root; sem repetir aqui, --tabbar-h fica 0 no escuro. */
+  :root,
+  html[data-theme="dark"],
+  html[data-theme="light"] {
     --tabbar-h: 62px;
   }
 
@@ -1288,7 +1291,7 @@ td button {
   }
 
   .unsaved-bar {
-    bottom: calc(var(--tabbar-h) + 4px);
+    bottom: var(--tabbar-h);
     padding: 10px 12px;
   }
 

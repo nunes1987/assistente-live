@@ -367,8 +367,13 @@ test("painel: barra fixa fica acima da barra de abas no modo estreito e não cob
   assert.match(css, /\.unsaved-bar-inner\s*\{[^}]*flex-wrap:\s*wrap;/);
   assert.match(
     css,
-    /@media\s*\(max-width:\s*560px\)[\s\S]*\.unsaved-bar\s*\{[^}]*bottom:\s*calc\(var\(--tabbar-h\)\s*\+\s*4px\);/,
-    "a barra precisa ficar acima da barra de abas inferior",
+    /@media\s*\(max-width:\s*560px\)[\s\S]*\.unsaved-bar\s*\{[^}]*bottom:\s*var\(--tabbar-h\);/,
+    "a barra precisa ficar acima da barra de abas inferior, encostada nela",
+  );
+  assert.match(
+    css,
+    /@media\s*\(max-width:\s*560px\)[\s\S]*html\[data-theme="dark"\][\s\S]*\{[^}]*--tabbar-h:\s*62px;/,
+    "no tema escuro --tabbar-h precisa valer 62px no modo estreito (senão a barra cobre as abas)",
   );
   assert.match(css, /@media\s*\(max-width:\s*560px\)[\s\S]*\.unsaved-bar \.actions\s*\{[^}]*grid-template-columns:\s*1fr 1fr;/);
   assert.match(css, /\.panel-body\.com-barra-salvar \.main\s*\{[^}]*padding-bottom:/);
