@@ -360,6 +360,15 @@ html[data-theme="light"] .icon-sun {
   font-weight: 900;
 }
 
+.status.warn {
+  color: var(--warn);
+}
+
+.status.warn::before {
+  content: "! ";
+  font-weight: 900;
+}
+
 [hidden] {
   display: none !important;
 }
@@ -752,6 +761,13 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+}
+
+.onb-search-key {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   min-width: 0;
 }
 

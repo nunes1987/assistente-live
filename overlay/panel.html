@@ -357,8 +357,24 @@
                 <p id="onb-tts-result" class="status" role="status"></p>
                 <label class="toggle" for="onb-search-enabled">
                   <input id="onb-search-enabled" type="checkbox" />
-                  <span>Pesquisa na internet (precisa de uma chave Tavily na variável TAVILY_API_KEY)</span>
+                  <span>Pesquisa na internet (opcional): o assistente pesquisa na web quando não souber a resposta</span>
                 </label>
+                <div id="onb-search-key-box" class="onb-search-key" hidden>
+                  <p id="onb-search-key-status" class="status" role="status"></p>
+                  <label class="field" for="onb-search-api-key">
+                    <span>Chave da Tavily</span>
+                    <input
+                      id="onb-search-api-key"
+                      type="password"
+                      autocomplete="off"
+                      placeholder="cole aqui a chave que começa com tvly-"
+                    />
+                  </label>
+                  <p class="hint">
+                    Grátis para começar; sem chave a pesquisa fica desligada. Crie a sua em app.tavily.com; pode deixar
+                    para depois e preencher em Configurações.
+                  </p>
+                </div>
                 <label class="toggle" for="onb-memory-enabled">
                   <input id="onb-memory-enabled" type="checkbox" />
                   <span>Memória dos viewers: lembra do que cada pessoa contou no chat</span>
@@ -873,14 +889,28 @@
                   <input id="search-enabled" type="checkbox" />
                   <span>Pesquisar na internet quando não souber a resposta</span>
                 </label>
+                <p id="search-key-status" class="status" role="status"></p>
+                <label class="field" for="search-api-key">
+                  <span>Chave da Tavily</span>
+                  <input
+                    id="search-api-key"
+                    type="password"
+                    autocomplete="off"
+                    placeholder="cole aqui a chave que começa com tvly-"
+                  />
+                </label>
+                <label class="toggle" for="search-clear-key">
+                  <input id="search-clear-key" type="checkbox" />
+                  <span>Remover chave guardada</span>
+                </label>
                 <label class="field" for="search-cooldown">
                   <span>Intervalo entre pesquisas no chat (segundos)</span>
                   <input id="search-cooldown" type="number" min="5" max="600" step="1" />
                 </label>
-                <p id="search-key-status" class="status" role="status"></p>
                 <p class="hint">
-                  A chave da Tavily fica na variável de ambiente TAVILY_API_KEY, nunca neste painel. Comandos de voz
-                  não esperam o intervalo.
+                  Grátis para começar; sem chave a pesquisa fica desligada. Crie a sua em
+                  <a class="link" href="https://app.tavily.com" target="_blank" rel="noopener noreferrer">app.tavily.com</a>;
+                  deixe o campo em branco para manter a chave guardada. Comandos de voz não esperam o intervalo.
                 </p>
               </div>
             </details>

@@ -98,6 +98,7 @@ interface ConfigData {
   search: {
     enabled: boolean;
     cooldownSeconds: number;
+    apiKey: string;
   };
   alerts: {
     enabled: boolean;
@@ -152,6 +153,7 @@ interface ConfigResponse {
   hasObsPassword?: boolean;
   apiKeyFromEnv: boolean;
   searchKeyFromEnv: boolean;
+  searchKeyStored?: boolean;
   configured: boolean;
 }
 
@@ -292,6 +294,8 @@ const alertTestResult = byId<HTMLParagraphElement>("alert-test-result");
 const searchEnabled = byId<HTMLInputElement>("search-enabled");
 const searchCooldown = byId<HTMLInputElement>("search-cooldown");
 const searchKeyStatus = byId<HTMLParagraphElement>("search-key-status");
+const searchKeyInput = byId<HTMLInputElement>("search-api-key");
+const searchKeyClear = byId<HTMLInputElement>("search-clear-key");
 const memoryEnabled = byId<HTMLInputElement>("memory-enabled");
 const memoryNotes = byId<HTMLInputElement>("memory-notes");
 const spontaneousEnabled = byId<HTMLInputElement>("spontaneous-enabled");
@@ -383,6 +387,9 @@ const onbTtsEnabled = byId<HTMLInputElement>("onb-tts-enabled");
 const onbTestTts = byId<HTMLButtonElement>("onb-test-tts");
 const onbTtsResult = byId<HTMLParagraphElement>("onb-tts-result");
 const onbSearchEnabled = byId<HTMLInputElement>("onb-search-enabled");
+const onbSearchKeyBox = byId<HTMLDivElement>("onb-search-key-box");
+const onbSearchKeyStatus = byId<HTMLParagraphElement>("onb-search-key-status");
+const onbSearchApiKey = byId<HTMLInputElement>("onb-search-api-key");
 const onbMemoryEnabled = byId<HTMLInputElement>("onb-memory-enabled");
 const onbAlertsEnabled = byId<HTMLInputElement>("onb-alerts-enabled");
 const onbSpontaneousEnabled = byId<HTMLInputElement>("onb-spontaneous-enabled");
@@ -434,6 +441,8 @@ let onbFinalOk = false;
 let onbUltimoEstado: StateResponse | null = null;
 let onbReplyEmCurso = false;
 let onbOutAntes = 0;
+let searchKeyFromEnv = false;
+let searchKeyStored = false;
 let assinaturaCarregada: string | null = null;
 let painelSecaoAtual: PainelSecaoId = "ao-vivo";
 const SECOES_COM_CONFIG: PainelSecaoId[] = ["personalidade", "memoria", "configuracoes"];
@@ -444,10 +453,24 @@ function setStatus(el: HTMLElement, text: string, kind: "ok" | "error" | "" = ""
   if (kind) el.classList.add(kind);
 }
 
+function renderSearchKeyStatus(): void {
+  const detectada = searchKeyFromEnv || searchKeyStored;
+  const texto = searchKeyFromEnv
+    ? "Chave detectada (vem da variável de ambiente TAVILY_API_KEY)"
+    : searchKeyStored
+      ? "Chave detectada (salva no config.json)"
+      : "Chave não encontrada";
+  for (const el of [searchKeyStatus, onbSearchKeyStatus]) {
+    el.textContent = texto;
+    el.className = detectada ? "status ok" : "status warn";
+  }
+}
+
 function assinaturaFormulario(): string {
   return onbAssinaturaConfig(buildConfig(), {
     clearApiKey: clearKeyInput.checked,
     clearObsPassword: obsClearPassword.checked,
+    clearSearchKey: searchKeyClear.checked,
   });
 }
 
@@ -642,9 +665,11 @@ function fillForm(data: ConfigResponse): void {
 
   searchEnabled.checked = c.search.enabled;
   searchCooldown.value = String(c.search.cooldownSeconds);
-  searchKeyStatus.textContent = data.searchKeyFromEnv
-    ? "Chave Tavily: detectada"
-    : "Chave Tavily não encontrada: defina TAVILY_API_KEY e reinicie";
+  searchKeyInput.value = "";
+  searchKeyClear.checked = false;
+  searchKeyFromEnv = data.searchKeyFromEnv === true;
+  searchKeyStored = data.searchKeyStored === true;
+  renderSearchKeyStatus();
 
   serverPort.value = String(c.server.port);
 
@@ -749,6 +774,7 @@ function buildConfig(): ConfigData {
     search: {
       enabled: searchEnabled.checked,
       cooldownSeconds: num(searchCooldown),
+      apiKey: searchKeyInput.value.trim(),
     },
     alerts: {
       enabled: alertsEnabled.checked,
@@ -1188,6 +1214,7 @@ async function painelSalvarConfig(statusEl: HTMLElement, button: HTMLButtonEleme
         config: buildConfig(),
         clearApiKey: clearKeyInput.checked,
         clearObsPassword: obsClearPassword.checked,
+        clearSearchKey: searchKeyClear.checked,
       }),
     });
     if (response.status === 400) {
@@ -1200,6 +1227,10 @@ async function painelSalvarConfig(statusEl: HTMLElement, button: HTMLButtonEleme
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = (await response.json()) as { restarting: boolean; panelUrl: string };
     panelUrl = data.panelUrl;
+    // A chave da Tavily não fica no DOM depois de um salvamento bem-sucedido.
+    searchKeyInput.value = "";
+    onbSearchApiKey.value = "";
+    searchKeyClear.checked = false;
     assinaturaCarregada = assinaturaFormulario();
     atualizarBarraSalvar();
     setStatus(statusEl, "Reiniciando…", "ok");
@@ -1663,6 +1694,7 @@ function onbSincronizarCampos(): void {
   onbLlmBaseUrl.value = llmBaseUrl.value;
   onbLlmModel.value = llmModel.value;
   onbLlmApiKey.value = apiKeyInput.value;
+  onbSearchApiKey.value = searchKeyInput.value;
   onbTtsEnabled.checked = ttsEnabled.checked;
   onbVoiceEnabled.checked = voiceEnabled.checked;
   onbSearchEnabled.checked = searchEnabled.checked;
@@ -1704,6 +1736,7 @@ onbLigarTexto(botTriggers, onbBotTriggers);
 onbLigarTexto(llmBaseUrl, onbLlmBaseUrl);
 onbLigarTexto(llmModel, onbLlmModel);
 onbLigarTexto(apiKeyInput, onbLlmApiKey);
+onbLigarTexto(searchKeyInput, onbSearchApiKey);
 onbLigarCaixa(ttsEnabled, onbTtsEnabled);
 onbLigarCaixa(voiceEnabled, onbVoiceEnabled);
 onbLigarCaixa(searchEnabled, onbSearchEnabled);
@@ -1784,6 +1817,7 @@ function onbAtualizarCabecalho(): void {
 
 function onbAtualizarDinamicos(): void {
   onbAtualizarCabecalho();
+  onbSearchKeyBox.hidden = !onbSearchEnabled.checked;
   if (!onbAberto) return;
   onbAtualizarProgresso();
   if (onbPasso === 3 && onbStatusPasso(3, onbContexto()) === "pendente") {

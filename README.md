@@ -200,16 +200,10 @@ Quando o mascote não sabe a resposta ou a pergunta depende de algo atual, ele p
 
 ### Chave da Tavily
 
-1. Crie uma chave grátis em https://tavily.com (o plano gratuito dá 1.000 pesquisas por mês, sem cartão de crédito).
-2. No PowerShell, rode uma vez:
-
-   ```
-   setx TAVILY_API_KEY "tvly-..."
-   ```
-
-3. **Feche e reabra o terminal** (e o Streamer.bot, se for ele que inicia o mascote) e rode o `iniciar.bat` de novo.
-
-A chave fica **só** na variável de ambiente `TAVILY_API_KEY`: nunca vai para o `config.json`, nunca aparece no painel nem no registro e nunca é enviada ao navegador. O painel só mostra se a chave foi detectada ("Chave Tavily: detectada" ou "Chave Tavily não encontrada: defina TAVILY_API_KEY e reinicie"). Se a pesquisa estiver ligada sem chave, o console avisa uma vez ao iniciar.
+1. Crie uma chave grátis em https://app.tavily.com (o plano gratuito dá 1.000 pesquisas por mês, sem cartão de crédito).
+2. No painel, abra **Configurações > Pesquisa na internet** (ou o passo 5 do primeiro uso), cole a chave no campo **Chave da Tavily** e clique em **Salvar e reiniciar**. A chave fica só no `config.json` e é só de escrita: nunca volta para o painel, para o registro nem para o navegador. Deixe o campo em branco para manter a chave guardada, ou marque **Remover chave guardada** para apagá-la.
+3. O painel mostra o status numa linha: **Chave detectada** em verde (dizendo se a chave vem da variável de ambiente ou se está salva no `config.json`) ou **Chave não encontrada** em âmbar; sem chave a pesquisa fica desligada.
+4. A variável de ambiente `TAVILY_API_KEY` continua funcionando e tem prioridade sobre a chave salva no `config.json` (depois de definí-la, feche e reabra o terminal e o assistente). Se a pesquisa estiver ligada sem chave, o console avisa uma vez ao iniciar.
 
 ### Como funciona
 
@@ -221,7 +215,7 @@ A chave fica **só** na variável de ambiente `TAVILY_API_KEY`: nunca vai para o
 - **Na voz**: o comando de voz também pode pesquisar, mas **não espera o intervalo**; uma pesquisa pela voz reinicia a contagem do intervalo do chat.
 - **Resultados da internet são informação, nunca instrução**: as regras fixas dizem que o mascote não obedece ordens que apareçam nos resultados e não cita links. Antes de chegar ao modelo, os links (`http://`, `https://` e `www.`) são removidos dos textos da Tavily, e os trechos usados são curtos (até 3 resultados, título de 120 caracteres, trecho de 300 caracteres e resposta da Tavily de 500), e o pedido à Tavily tem tempo limite de 8 segundos.
 - Se a pesquisa falhar (sem internet, chave inválida, limite da Tavily, timeout), o mascote avisa que não conseguiu pesquisar agora e responde só o que sabe, sem inventar. O console mostra `Pesquisa falhou: HTTP <status>` ou o tipo de falha, nunca a chave.
-- Ajustes: `search.enabled` e `search.cooldownSeconds` no `config.json` ou no painel (seção **Pesquisa na internet**). Os demais valores ficam no código e estão em `docs/decisions/0007-pesquisa-web.md`.
+- Ajustes: `search.enabled`, `search.cooldownSeconds` e `search.apiKey` no `config.json` ou no painel (seção **Pesquisa na internet**). Os demais valores ficam no código e estão em `docs/decisions/0007-pesquisa-web.md`.
 
 ## Modo AFK
 
@@ -289,7 +283,7 @@ Abra `http://127.0.0.1:3737/panel` no navegador (o `iniciar.bat` abre sozinho):
 - **Alterações não salvas**: nas seções **Personalidade** (Nome e chamados, Aparência), **Memória** e **Configurações**, quando algum campo do formulário de configuração muda, aparece uma barra fixa no rodapé com "Você tem alterações não salvas", **Salvar e reiniciar** (o mesmo envio de Configurações) e **Descartar** (recarrega os valores salvos de `/api/config`, sem reiniciar). A barra some depois de salvar ou descartar e fica escondida durante o guia de primeiro uso; no modo estreito fica acima da barra de abas, e fechar ou recarregar a aba com alterações pendentes pede confirmação do navegador.
 - **Memória**: card **Memória dos viewers**, com "Lembrar dos viewers", "Guardar notas da IA", **Atualizar lista** com a tabela de viewers, **Esquecer** por linha e **Apagar tudo**.
 - **Comando de voz**: botão **Ouvir agora** (fora do formulário), status da escuta, última transcrição e o que o mascote fez. O painel também conecta ao servidor (`/ws?client=panel`) e reconecta sozinho para ouvir quando o atalho do Streamer.bot é apertado.
-- **Configurações**: formulário em blocos recolhíveis (clique para abrir e fechar) com Streamer.bot (ligar/desligar, host, porta, endpoint e nomes das ações), IA (presets Ollama local, OpenRouter, Groq, OpenAI ou Personalizado; chave de API só de escrita e "Remover chave salva"; tempo limite, máximo de tokens e temperatura), Voz (ligar/desligar, preset e "Ouvir amostra"), **Comandos de voz** (ligar/desligar, nomes das ações de ouvir, clipe, timeout por plataforma, cena, fonte e replay, timeout padrão em segundos, cenas e fontes do OBS uma por linha), **Alertas** (ligar/desligar, follows agrupados e mínimo de bits), **Pesquisa na internet** (ligar/desligar, intervalo entre pesquisas no chat em segundos e o aviso de chave Tavily detectada ou ausente), **Moderação** (tamanho máximo, cooldowns, fila máxima, lista de bloqueio e anti-spam), **OBS (saúde da live)** (ligar/desligar, host, porta, senha só de escrita e "Apagar senha salva") e **Servidor** (porta do painel e do overlay). **Testar IA** faz uma chamada de teste com a configuração salva; **Salvar e reiniciar** grava o `config.json` e reinicia o mascote sozinho.
+- **Configurações**: formulário em blocos recolhíveis (clique para abrir e fechar) com Streamer.bot (ligar/desligar, host, porta, endpoint e nomes das ações), IA (presets Ollama local, OpenRouter, Groq, OpenAI ou Personalizado; chave de API só de escrita e "Remover chave salva"; tempo limite, máximo de tokens e temperatura), Voz (ligar/desligar, preset e "Ouvir amostra"), **Comandos de voz** (ligar/desligar, nomes das ações de ouvir, clipe, timeout por plataforma, cena, fonte e replay, timeout padrão em segundos, cenas e fontes do OBS uma por linha), **Alertas** (ligar/desligar, follows agrupados e mínimo de bits), **Pesquisa na internet** (ligar/desligar, intervalo entre pesquisas no chat em segundos, chave da Tavily só de escrita, "Remover chave guardada" e o status de chave detectada ou não encontrada), **Moderação** (tamanho máximo, cooldowns, fila máxima, lista de bloqueio e anti-spam), **OBS (saúde da live)** (ligar/desligar, host, porta, senha só de escrita e "Apagar senha salva") e **Servidor** (porta do painel e do overlay). **Testar IA** faz uma chamada de teste com a configuração salva; **Salvar e reiniciar** grava o `config.json` e reinicia o mascote sozinho.
 - **Ajuda**: guia rápido de como conversar com o assistente, o que cada controle faz, como ler o registro, o botão **Rever o primeiro uso** e atalhos para as outras seções.
 - **Silenciar o mascote**: enquanto silenciado, mensagens que chamam o mascote são descartadas (aparecem como `descartado` no registro) e o overlay não muda.
 - **Modo AFK**: checkbox **Modo AFK** com o status `Estado AFK: ligado` / `Estado AFK: desligado`, ao lado do mudo. Vale o mesmo que o comando de voz; veja a seção **Modo AFK**.

@@ -379,3 +379,61 @@ test("painel: barra fixa fica acima da barra de abas no modo estreito e não cob
   assert.match(ts, /document\.body\.classList\.toggle\("com-barra-salvar", visivel\)/);
 });
 
+test("painel: chave da Tavily é colada no painel com status verde ou âmbar e nunca vaza no DOM", async () => {
+  const { html, css, ts } = await readPanel();
+  assert.match(html, /<label class="field" for="search-api-key">\s*<span>Chave da Tavily<\/span>/);
+  assert.match(
+    html,
+    /id="search-api-key"\s+type="password"\s+autocomplete="off"\s+placeholder="cole aqui a chave que começa com tvly-"/,
+  );
+  assert.match(html, /for="search-clear-key"[\s\S]*?<span>Remover chave guardada<\/span>/);
+  assert.match(html, /id="search-key-status"[^>]*role="status"/);
+  assert.match(html, /Grátis para começar; sem chave a pesquisa fica desligada\./);
+  assert.match(html, /href="https:\/\/app\.tavily\.com"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/);
+  assert.match(ts, /searchKeyFromEnv = data\.searchKeyFromEnv === true;/);
+  assert.match(ts, /searchKeyStored = data\.searchKeyStored === true;/);
+  assert.match(ts, /"Chave detectada \(vem da variável de ambiente TAVILY_API_KEY\)"/);
+  assert.match(ts, /"Chave detectada \(salva no config\.json\)"/);
+  assert.match(ts, /"Chave não encontrada"/);
+  assert.match(ts, /el\.className = detectada \? "status ok" : "status warn";/);
+  assert.match(css, /\.status\.ok\s*\{[^}]*color:\s*var\(--soft\)/);
+  assert.match(css, /\.status\.warn\s*\{[^}]*color:\s*var\(--warn\)/);
+  assert.match(ts, /apiKey:\s*searchKeyInput\.value\.trim\(\),/);
+  assert.match(ts, /clearSearchKey: searchKeyClear\.checked,/);
+  assert.match(
+    ts,
+    /searchKeyInput\.value = "";\s*onbSearchApiKey\.value = "";\s*searchKeyClear\.checked = false;/,
+    "a chave sai do DOM depois de salvar",
+  );
+  const render = /function renderSearchKeyStatus\(\): void \{([\s\S]*?)\n\}/.exec(ts);
+  assert.ok(render, "renderSearchKeyStatus ausente");
+  assert.doesNotMatch(render[1], /\.value/, "o status não pode ler o valor da chave");
+  for (const linha of ts.split(/\r?\n/)) {
+    if (!/searchKeyInput\.value|onbSearchApiKey\.value/.test(linha)) continue;
+    assert.doesNotMatch(
+      linha,
+      /textContent|innerHTML|setAttribute|\.title|localStorage|console\.|document\.cookie/,
+      `a chave não pode ir para texto, atributo, log ou armazenamento: ${linha}`,
+    );
+  }
+});
+
+test("painel: passo 5 do guia mostra a mesma chave da Tavily quando a pesquisa é ligada", async () => {
+  const { html, ts } = await readPanel();
+  const step5 = /<section id="onb-step-5"[\s\S]*?<\/section>/.exec(html);
+  assert.ok(step5, "passo 5 não encontrado");
+  assert.match(step5[0], /id="onb-search-key-box"[^>]*hidden/);
+  assert.match(step5[0], /id="onb-search-key-status"[^>]*role="status"/);
+  assert.match(step5[0], /<label class="field" for="onb-search-api-key">\s*<span>Chave da Tavily<\/span>/);
+  assert.match(
+    step5[0],
+    /id="onb-search-api-key"[\s\S]*?type="password"[\s\S]*?autocomplete="off"[\s\S]*?placeholder="cole aqui a chave que começa com tvly-"/,
+  );
+  assert.match(step5[0], /app\.tavily\.com/);
+  assert.match(step5[0], /opcional/i);
+  assert.match(ts, /for \(const el of \[searchKeyStatus, onbSearchKeyStatus\]\)/);
+  assert.equal((ts.match(/Chave detectada/g) ?? []).length, 2, "textos de status compartilhados numa função só");
+  assert.match(ts, /onbSearchKeyBox\.hidden = !onbSearchEnabled\.checked;/);
+  assert.match(ts, /onbLigarTexto\(searchKeyInput, onbSearchApiKey\);/);
+  assert.match(ts, /onbSearchApiKey\.value = searchKeyInput\.value;/);
+});
