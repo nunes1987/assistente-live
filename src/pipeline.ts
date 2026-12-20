@@ -694,8 +694,17 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     deps.chatters?.record(msg);
     if (ignoreUsers.has(msg.user.trim().toLowerCase())) return;
     const prompt = extractPrompt(msg.text, config.bot.triggers);
-    if (afk) storeAfkChat(msg, prompt !== null);
+    const spam = moderation.checkSpam(msg, msg.text);
+    if (afk) {
+      if (spam.ok) storeAfkChat(msg, prompt !== null);
+      else addLog("drop", msg, spam.reason);
+    }
     if (prompt === null) return;
+
+    if (!spam.ok) {
+      addLog("drop", msg, spam.reason);
+      return;
+    }
 
     if (muted) {
       addLog("drop", msg, "muted");

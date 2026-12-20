@@ -431,7 +431,7 @@ test("injeção de prompt pelo painel nunca chega ao reply (plataforma teste)", 
 
 test("um usuário mandando 10 chamadas em 1 s tem exatamente 1 aceita", async () => {
   const { llm, calls } = fixedLlm({ text: "ok", expression: "neutro" });
-  const h = makePipelineHarness(configWith(), llm);
+  const h = makePipelineHarness(configWith({ antiSpam: false }), llm);
   for (let i = 0; i < 10; i++) {
     h.pipeline.handle(twitchMsg("spammer", `!mascote chamada ${i}`));
   }

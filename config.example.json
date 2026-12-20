@@ -45,6 +45,7 @@
     "userCooldownSec": 30,
     "globalCooldownSec": 5,
     "maxQueue": 3,
+    "antiSpam": true,
     "blocklist": []
   },
   "voice": {

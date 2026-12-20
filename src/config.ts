@@ -76,6 +76,7 @@ export interface Config {
     userCooldownSec: number;
     globalCooldownSec: number;
     maxQueue: number;
+    antiSpam: boolean;
     blocklist: string[];
   };
   tts: {
@@ -119,6 +120,7 @@ export const DEFAULT_CONFIG: Config = {
     userCooldownSec: 30,
     globalCooldownSec: 5,
     maxQueue: 3,
+    antiSpam: true,
     blocklist: [],
   },
   tts: {
@@ -301,6 +303,9 @@ function validate(raw: Config): void {
   requireNumber(raw.moderation.userCooldownSec, "moderation.userCooldownSec", 0);
   requireNumber(raw.moderation.globalCooldownSec, "moderation.globalCooldownSec", 0);
   requireInt(raw.moderation.maxQueue, "moderation.maxQueue", 1);
+  if (typeof raw.moderation.antiSpam !== "boolean") {
+    fail("moderation.antiSpam deve ser true ou false");
+  }
   requireStringArray(raw.moderation.blocklist, "moderation.blocklist");
 
   if (typeof raw.tts.enabled !== "boolean") {

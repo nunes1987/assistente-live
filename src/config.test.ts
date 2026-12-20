@@ -577,6 +577,26 @@ test("saveConfig accepts an old config without search and fills the defaults", (
   });
 });
 
+test("moderation.antiSpam defaults to true and rejects non-boolean naming the field", () => {
+  assert.equal(parseConfig({}).moderation.antiSpam, true);
+  assert.equal(parseConfig({ moderation: { antiSpam: false } }).moderation.antiSpam, false);
+  for (const bad of ["sim", 1, null]) {
+    withTempConfig(JSON.stringify({ moderation: { antiSpam: bad } }), (path) => {
+      assert.throws(
+        () => loadConfig(path),
+        (err: unknown) => err instanceof Error && err.message.includes("moderation.antiSpam"),
+      );
+    });
+  }
+  withTempDir((_dir, path) => {
+    writeFileSync(path, JSON.stringify({ server: { port: 4012 } }), "utf8");
+    assert.equal(loadConfig(path).moderation.antiSpam, true);
+    const saved = saveConfig(path, { moderation: { antiSpam: false } }, false);
+    assert.equal(saved.moderation.antiSpam, false);
+    assert.equal(JSON.parse(readFileSync(path, "utf8")).moderation.antiSpam, false);
+  });
+});
+
 test("saveConfig never writes TAVILY_API_KEY and drops unknown search fields", () => {
   const previous = process.env.TAVILY_API_KEY;
   try {

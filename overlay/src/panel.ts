@@ -43,6 +43,7 @@ interface ConfigData {
     userCooldownSec: number;
     globalCooldownSec: number;
     maxQueue: number;
+    antiSpam: boolean;
     blocklist: string[];
   };
   tts: {
@@ -187,6 +188,7 @@ const modMaxChars = byId<HTMLInputElement>("mod-max-chars");
 const modUserCooldown = byId<HTMLInputElement>("mod-user-cooldown");
 const modGlobalCooldown = byId<HTMLInputElement>("mod-global-cooldown");
 const modMaxQueue = byId<HTMLInputElement>("mod-max-queue");
+const modAntiSpam = byId<HTMLInputElement>("mod-anti-spam");
 const modBlocklist = byId<HTMLTextAreaElement>("mod-blocklist");
 const ttsEnabled = byId<HTMLInputElement>("tts-enabled");
 const ttsPreset = byId<HTMLSelectElement>("tts-preset");
@@ -348,6 +350,7 @@ function fillForm(data: ConfigResponse): void {
   modUserCooldown.value = String(c.moderation.userCooldownSec);
   modGlobalCooldown.value = String(c.moderation.globalCooldownSec);
   modMaxQueue.value = String(c.moderation.maxQueue);
+  modAntiSpam.checked = c.moderation.antiSpam;
   modBlocklist.value = c.moderation.blocklist.join("\n");
 
   ttsEnabled.checked = c.tts.enabled;
@@ -448,6 +451,7 @@ function buildConfig(): ConfigData {
       userCooldownSec: num(modUserCooldown),
       globalCooldownSec: num(modGlobalCooldown),
       maxQueue: num(modMaxQueue),
+      antiSpam: modAntiSpam.checked,
       blocklist: lines(modBlocklist),
     },
     tts: {
