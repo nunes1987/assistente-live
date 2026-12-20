@@ -120,7 +120,8 @@ export function createModeration(config: ModerationConfig, now: () => number = D
 
     if (LINK_PATTERN.test(text)) return { ok: false, reason: "link" };
 
-    const letters = text.match(/\p{L}/gu);
+    const collapsed = text.replace(/(\p{L})\1{2,}/giu, "$1");
+    const letters = collapsed.match(/\p{L}/gu);
     if (letters && letters.length >= SPAM_CAPS_MIN_LETTERS) {
       const upper = letters.filter((letter) => /\p{Lu}/u.test(letter)).length;
       if (upper / letters.length >= SPAM_CAPS_RATIO) return { ok: false, reason: "caps" };

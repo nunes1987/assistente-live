@@ -175,6 +175,16 @@ test("checkSpam blocks CAPS at 10+ letters and 70% uppercase, allows short or mi
   assert.deepEqual(fresh().checkSpam(viewer, "ABCDEFGijk"), { ok: false, reason: "caps" });
 });
 
+test("checkSpam CAPS collapses runs of the same letter (case-insensitive) before counting", () => {
+  const fresh = () => makeMod().mod;
+  assert.deepEqual(fresh().checkSpam(viewer, "KKKKKKKKKK"), { ok: true });
+  assert.deepEqual(fresh().checkSpam(viewer, "KKKKKKKKKKKKKKK"), { ok: true });
+  assert.deepEqual(fresh().checkSpam(viewer, "AAAAAAAAAAAA"), { ok: true });
+  assert.deepEqual(fresh().checkSpam(viewer, "kkKkkKKkkK"), { ok: true });
+  assert.deepEqual(fresh().checkSpam(viewer, "OLHA ISSO AQUI GENTE"), { ok: false, reason: "caps" });
+  assert.deepEqual(fresh().checkSpam(viewer, "!mascote OLHA ISSO AQUI GENTE"), { ok: false, reason: "caps" });
+});
+
 test("checkSpam blocks the same text within 5 minutes and checks only previous 3 messages", () => {
   const { mod: m, advance } = makeMod();
   assert.deepEqual(m.checkSpam(viewer, "Bom dia pessoal"), { ok: true });
