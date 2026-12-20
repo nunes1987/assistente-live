@@ -243,24 +243,3 @@ function onbChipSb(info: OnbStreamerbotInfo | null): { texto: string; titulo: st
   const motivo = info.lastError ? ` — ${onbTraduzirErroSb(info.lastError)}` : "";
   return { texto: "Streamer.bot: desconectado", titulo: `Sem conexão com ${endereco}${motivo}` };
 }
-
-function onbHostPermitido(url: string): boolean {
-  let host: string;
-  try {
-    host = new URL(url).hostname.toLowerCase();
-  } catch {
-    return false;
-  }
-  const permitidos = [
-    "streamer.bot",
-    "docs.streamer.bot",
-    "ollama.com",
-    "docs.ollama.com",
-    "obsproject.com",
-    "nodejs.org",
-    "openrouter.ai",
-    "console.groq.com",
-    "github.com",
-  ];
-  return permitidos.some((item) => host === item || host.endsWith(`.${item}`));
-}

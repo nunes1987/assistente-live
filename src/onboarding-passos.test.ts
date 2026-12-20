@@ -25,7 +25,6 @@ async function loadLogic(): Promise<Record<string, any>> {
     "onbInfoSb",
     "onbChipSb",
     "onbTraduzirErroSb",
-    "onbHostPermitido",
   ];
   vm.runInContext(`${js}\n;globalThis.__onb = { ${names.join(", ")} };`, context, { filename: "onboarding-logic.js" });
   return (context as any).__onb;
@@ -244,26 +243,6 @@ test("onboarding-logic: Streamer.bot distingue desligado, sem conexão e conecta
   assert.match(onb.onbChipSb({ status: "disconnected", host: "127.0.0.1", port: 8080 }).titulo, /127\.0\.0\.1:8080/);
 });
 
-test("onboarding-logic: allowlist de hosts dos links externos", async () => {
-  const onb = await loadLogic();
-  for (const url of [
-    "https://streamer.bot/downloads",
-    "https://docs.streamer.bot/guide/platforms/twitch",
-    "https://ollama.com/download/windows",
-    "https://docs.ollama.com/cli",
-    "https://obsproject.com/kb/browser-source",
-    "https://nodejs.org/en/download",
-    "https://openrouter.ai/keys",
-    "https://console.groq.com/keys",
-    "https://github.com/streamerbot",
-  ]) {
-    assert.equal(onb.onbHostPermitido(url), true, url);
-  }
-  for (const url of ["https://example.com/x", "http://streamer.bot.evil.com/", "not a url", "javascript:alert(1)"]) {
-    assert.equal(onb.onbHostPermitido(url), false, url);
-  }
-});
-
 async function readFiles() {
   const [html, css, ts, logic] = await Promise.all([
     readFile(new URL("../overlay/panel.html", import.meta.url), "utf8"),
@@ -284,13 +263,25 @@ function wizardHtml(html: string): string {
 }
 
 test("onboarding: links externos do guia usam allowlist e rel seguro", async () => {
-  const onb = await loadLogic();
   const { html } = await readFiles();
   const wizard = wizardHtml(html);
   const links = [...wizard.matchAll(/<a\b[^>]*href="(https?:\/\/[^"]+)"[^>]*>/g)];
   assert.ok(links.length >= 7, `esperava pelo menos 7 links no guia, achei ${links.length}`);
+  const permitidos = [
+    "streamer.bot",
+    "docs.streamer.bot",
+    "ollama.com",
+    "docs.ollama.com",
+    "obsproject.com",
+    "nodejs.org",
+    "openrouter.ai",
+    "console.groq.com",
+    "github.com",
+  ];
   for (const [tag, url] of links) {
-    assert.equal(onb.onbHostPermitido(url), true, `host fora da allowlist: ${url}`);
+    const host = new URL(url).hostname.toLowerCase();
+    const permitido = permitidos.some((item) => host === item || host.endsWith(`.${item}`));
+    assert.equal(permitido, true, `host fora da allowlist: ${url}`);
     assert.match(tag, /target="_blank"/, `sem target=_blank: ${url}`);
     assert.match(tag, /rel="noopener noreferrer"/, `sem rel: ${url}`);
   }
