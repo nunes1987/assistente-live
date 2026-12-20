@@ -431,6 +431,7 @@ test("rotas novas exigem admin, Host valido, JSON e POST; test-reply valida plat
       missing: ["A"],
       found: [],
       message: "nao conectado",
+      similar: [],
     }),
     testReply: async (platform) => ({ ok: true, action: `acao-${platform}` }),
   });
@@ -471,6 +472,7 @@ test("rotas novas exigem admin, Host valido, JSON e POST; test-reply valida plat
       missing: ["A"],
       found: [],
       message: "nao conectado",
+      similar: [],
     });
     const reply = await postJson(port, "/api/streamerbot/test-reply", { platform: "kick", confirm: true });
     assert.equal(reply.status, 200);
@@ -492,8 +494,9 @@ test("rotas novas exigem admin, Host valido, JSON e POST; test-reply valida plat
 test("app real: check-actions, test-reply e overlay-test com Streamer.bot falso", async () => {
   const fake = await startFakeStreamerbot([
     "Mascote: Responder Twitch",
+    "Mascote: Responder Twitch (Copy)",
     "Mascote: Responder Kick",
-    "Mascote: Responder youtube",
+    "Mascote: Responder Youtube",
   ]);
   const port = await getFreePort();
   const config = structuredClone(DEFAULT_CONFIG);
@@ -536,6 +539,7 @@ test("app real: check-actions, test-reply e overlay-test com Streamer.bot falso"
       missing: string[];
       found: string[];
       message: string;
+      similar: Array<{ expected: string; found: string }>;
     };
     assert.equal(checkBody.connected, true);
     assert.deepEqual(checkBody.expected, [
@@ -545,6 +549,10 @@ test("app real: check-actions, test-reply e overlay-test com Streamer.bot falso"
     ]);
     assert.deepEqual(checkBody.missing, ["Mascote: Responder YouTube"]);
     assert.deepEqual(checkBody.found, ["Mascote: Responder Twitch", "Mascote: Responder Kick"]);
+    assert.deepEqual(checkBody.similar, [
+      { expected: "Mascote: Responder Twitch", found: "Mascote: Responder Twitch (Copy)" },
+      { expected: "Mascote: Responder YouTube", found: "Mascote: Responder Youtube" },
+    ]);
     assert.ok(checkBody.message.includes("Mascote: Responder YouTube"));
 
     for (const body of [
@@ -588,6 +596,7 @@ test("app real: check-actions, test-reply e overlay-test com Streamer.bot falso"
       missing: string[];
       found: string[];
       message: string;
+      similar: Array<{ expected: string; found: string }>;
     };
     assert.equal(disconnectedBody.connected, false);
     assert.deepEqual(disconnectedBody.missing, [
@@ -596,6 +605,7 @@ test("app real: check-actions, test-reply e overlay-test com Streamer.bot falso"
       "Mascote: Responder Kick",
     ]);
     assert.deepEqual(disconnectedBody.found, []);
+    assert.deepEqual(disconnectedBody.similar, []);
     assert.ok(disconnectedBody.message.length > 0);
     const disconnectedReply = await postJson(app.port, "/api/streamerbot/test-reply", {
       platform: "twitch",

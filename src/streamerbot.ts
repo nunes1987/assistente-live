@@ -269,6 +269,30 @@ export function listenActionMatches(name: unknown, listenAction: string): boolea
   return typeof name === "string" && listenAction !== "" && name === listenAction;
 }
 
+export interface SimilarActionName {
+  expected: string;
+  found: string;
+}
+
+const COPY_SUFFIX = / \(copy(?: \d+)?\)$/i;
+
+export function similarActionNames(expectedNames: string[], actionNames: string[]): SimilarActionName[] {
+  const similar: SimilarActionName[] = [];
+  const seen = new Set<string>();
+  for (const expected of expectedNames) {
+    const target = expected.toLowerCase();
+    for (const found of actionNames) {
+      if (found === expected) continue;
+      if (found.replace(COPY_SUFFIX, "").toLowerCase() !== target) continue;
+      const key = `${expected}\u0000${found}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      similar.push({ expected, found });
+    }
+  }
+  return similar;
+}
+
 export function extractStreamStart(source: string, payload: unknown): string | number | null {
   const data = asRecord(asRecord(payload)?.data);
   if (!data) return null;

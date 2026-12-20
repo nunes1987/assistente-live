@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extractStreamStart, listenActionMatches, normalize, normalizeAlert, nextStatus } from "./streamerbot.ts";
+import {
+  extractStreamStart,
+  listenActionMatches,
+  normalize,
+  normalizeAlert,
+  nextStatus,
+  similarActionNames,
+} from "./streamerbot.ts";
 
 // Shapes follow the payload types documented for the Streamer.bot WebSocket events.
 // Twitch matches TwitchChatMessage in @streamerbot/client index.d.ts;
@@ -167,6 +174,33 @@ test("listenActionMatches requires an exact action name, so reply actions never 
   assert.equal(listenActionMatches(undefined, "Mascote: Ouvir"), false);
   assert.equal(listenActionMatches({}, "Mascote: Ouvir"), false);
   assert.equal(listenActionMatches("Mascote: Ouvir", ""), false);
+});
+
+test("similarActionNames aponta nomes parecidos (caixa e sufixo Copy) mas não nomes exatos", () => {
+  const esperadas = ["Mascote: Responder Twitch", "Mascote: Responder YouTube", "Mascote: Responder Kick"];
+  assert.deepEqual(similarActionNames(esperadas, [...esperadas, "Outra Ação"]), []);
+  assert.deepEqual(
+    similarActionNames(esperadas, [
+      "Mascote: Responder Twitch",
+      "Mascote: Responder Twitch (Copy)",
+      "Mascote: Responder Youtube",
+      "Mascote: Responder Kick (Copy 2)",
+      "Mascote: Responder Kick (copy 3)",
+    ]),
+    [
+      { expected: "Mascote: Responder Twitch", found: "Mascote: Responder Twitch (Copy)" },
+      { expected: "Mascote: Responder YouTube", found: "Mascote: Responder Youtube" },
+      { expected: "Mascote: Responder Kick", found: "Mascote: Responder Kick (Copy 2)" },
+      { expected: "Mascote: Responder Kick", found: "Mascote: Responder Kick (copy 3)" },
+    ],
+  );
+  assert.deepEqual(
+    similarActionNames(esperadas, ["Mascote: Responder Twitch (Copy 10)", "Mascote: Responder Twitch 2", "Mascote: Responder"]),
+    [{ expected: "Mascote: Responder Twitch", found: "Mascote: Responder Twitch (Copy 10)" }],
+  );
+  assert.deepEqual(similarActionNames(esperadas, ["Mascote: Responder Twitch (Copy)", "Mascote: Responder Twitch (Copy)"]), [
+    { expected: "Mascote: Responder Twitch", found: "Mascote: Responder Twitch (Copy)" },
+  ]);
 });
 
 test("extractStreamStart reads Twitch startedAt and YouTube broadcast.actualStartTime", () => {

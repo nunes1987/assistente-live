@@ -12,7 +12,7 @@ import { loadPersona, savePersona as writePersona } from "./persona.ts";
 import { createPipeline } from "./pipeline.ts";
 import { createSearch, createSearchGate } from "./search.ts";
 import type { SearchAccess } from "./search.ts";
-import { connectStreamerbot } from "./streamerbot.ts";
+import { connectStreamerbot, similarActionNames } from "./streamerbot.ts";
 import type { StreamerbotConnection } from "./streamerbot.ts";
 import { startServer } from "./server.ts";
 import type { AdminStreamerbotInfo, ServerAdmin, StartedServer } from "./server.ts";
@@ -191,6 +191,7 @@ async function main(): Promise<void> {
           found: [],
           message:
             "Streamer.bot não está conectado. Abra o Streamer.bot e confira o host e a porta nas Configurações.",
+          similar: [],
         };
       }
       try {
@@ -207,6 +208,7 @@ async function main(): Promise<void> {
             missing.length === 0
               ? "Todas as ações de resposta existem no Streamer.bot."
               : `Faltam estas ações no Streamer.bot: ${missing.join(", ")}. Crie cada uma com o nome exato.`,
+          similar: similarActionNames(names, all),
         };
       } catch {
         return {
@@ -215,6 +217,7 @@ async function main(): Promise<void> {
           missing: names,
           found: [],
           message: "Não consegui listar as ações do Streamer.bot. Confira se ele está aberto e conectado e tente de novo.",
+          similar: [],
         };
       }
     },

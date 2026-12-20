@@ -61,6 +61,7 @@ export interface CheckActionsResult {
   missing: string[];
   found: string[];
   message: string;
+  similar: Array<{ expected: string; found: string }>;
 }
 
 export type TestReplyResult = { ok: true; action: string } | { ok: false; error: string; friendly: string };
@@ -441,6 +442,7 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
           missing: [],
           found: [],
           message: "Não consegui verificar as ações do Streamer.bot agora. Tente de novo.",
+          similar: [],
         });
       }
       return;
