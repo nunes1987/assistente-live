@@ -26,6 +26,8 @@ async function loadLogic(): Promise<Record<string, any>> {
     "onbInfoSb",
     "onbChipSb",
     "onbTraduzirErroSb",
+    "onbFalhaDeIa",
+    "onbAvisoLlm",
   ];
   vm.runInContext(`${js}\n;globalThis.__onb = { ${names.join(", ")} };`, context, { filename: "onboarding-logic.js" });
   return (context as any).__onb;
@@ -220,6 +222,85 @@ test("onboarding-logic: passos 2, 3 e 4 são fatos ao vivo e voltam a pendente q
     "pendente",
     "ok salvo de sessão antiga não vale sem conferir as ações ao vivo",
   );
+});
+
+test("onboarding-logic: ok da IA expira em 10 minutos ou quando aparece erro de IA mais novo no registro", async () => {
+  const onb = await loadLogic();
+  const now = Date.parse("2026-01-01T12:00:00.000Z");
+  const logEntry = (msAtras: number, extra: Record<string, string>) => ({
+    time: new Date(now - msAtras).toISOString(),
+    kind: "error",
+    platform: "teste",
+    user: "Painel",
+    text: "erro",
+    ...extra,
+  });
+
+  const fresco = ctxBase({ llmTest: { ok: true, at: now - 60_000 }, now, log: [] });
+  assert.equal(onb.onbStatusPasso(2, fresco), "ok", "ok fresco continua ok");
+  assert.equal(onb.onbAvisoLlm(fresco), "");
+
+  const comErroCru = {
+    ...fresco,
+    log: [logEntry(30_000, { text: "fetch failed" })],
+  };
+  assert.equal(onb.onbStatusPasso(2, comErroCru), "pendente", "erro de IA depois do teste volta a pendente");
+  assert.equal(onb.onbAvisoLlm(comErroCru), "testado há 1 min: clique em Conferir de novo");
+
+  const comErroLlmHttp = { ...fresco, log: [logEntry(30_000, { text: "LLM HTTP 500: corpo" })] };
+  assert.equal(onb.onbStatusPasso(2, comErroLlmHttp), "pendente");
+
+  const comHintAmigavel = {
+    ...fresco,
+    log: [
+      logEntry(30_000, {
+        text: "connect ECONNREFUSED 127.0.0.1:11434",
+        hint: "Não consegui falar com a IA em http://127.0.0.1:11434/v1. Se for o Ollama, abra o programa e tente de novo.",
+      }),
+    ],
+  };
+  assert.equal(onb.onbStatusPasso(2, comHintAmigavel), "pendente", "marca do friendlyError também invalida");
+
+  const erroAnteriorAoTeste = { ...fresco, log: [logEntry(120_000, { text: "fetch failed" })] };
+  assert.equal(onb.onbStatusPasso(2, erroAnteriorAoTeste), "ok", "erro anterior ao teste não invalida");
+
+  const erroDeOutraCoisa = {
+    ...fresco,
+    log: [
+      logEntry(30_000, {
+        text: "Request failed",
+        hint: "O Streamer.bot recusou a ação. O nome da ação precisa ser EXATAMENTE o que está no painel.",
+      }),
+    ],
+  };
+  assert.equal(onb.onbStatusPasso(2, erroDeOutraCoisa), "ok", "erro do Streamer.bot não é falha da IA");
+  const entradaNaoErro = { ...fresco, log: [{ ...logEntry(30_000, { text: "fetch failed" }), kind: "out" }] };
+  assert.equal(onb.onbStatusPasso(2, entradaNaoErro), "ok", "só entrada kind error invalida");
+
+  const onzeMinutos = ctxBase({ llmTest: { ok: true, at: now - 11 * 60_000 }, now, log: [] });
+  assert.equal(onb.onbStatusPasso(2, onzeMinutos), "pendente", "ok com 11 minutos volta a pendente");
+  assert.equal(onb.onbAvisoLlm(onzeMinutos), "testado há 11 min: clique em Conferir de novo");
+
+  const pulado = ctxBase({
+    llmTest: { ok: true, at: now - 20 * 60_000 },
+    now,
+    log: [logEntry(30_000, { text: "fetch failed" })],
+    localProgress: { done: false, steps: { "2": "skipped" } },
+  });
+  assert.equal(onb.onbStatusPasso(2, pulado), "pulado", "pulado continua pulado");
+
+  assert.equal(onb.onbFalhaDeIa({ text: "LLM HTTP 404" }), true);
+  assert.equal(onb.onbFalhaDeIa({ text: "timeout" }), false, "timeout cru só vira falha de IA com o hint amigável");
+  assert.equal(onb.onbAvisoLlm(ctxBase({ llmTest: { ok: false }, now })), "", "teste que falhou não ganha aviso de expirado");
+});
+
+test("onboarding: passo 2 no painel guarda o horário do teste e usa o registro ao vivo", async () => {
+  const { ts } = await readFiles();
+  assert.match(ts, /onbLlmResultado = \{ ok: data\.ok, at: Date\.now\(\) \}/);
+  assert.match(ts, /log: onbUltimoEstado\?\.log \?\? \[\]/);
+  assert.match(ts, /now: Date\.now\(\)/);
+  assert.match(ts, /onbAvisoLlm\(onbContexto\(\)\)/);
+  assert.match(ts, /onbPasso === 2/);
 });
 
 test("onboarding-logic: resumo final e estado textual sem depender só de cor", async () => {

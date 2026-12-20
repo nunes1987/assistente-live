@@ -425,7 +425,7 @@ let onbPasso = 1;
 let onbAberto = false;
 let onbAutoDecidido = false;
 let onbConfigSalva: ConfigData | null = null;
-let onbLlmResultado: { ok: boolean } | null = null;
+let onbLlmResultado: { ok: boolean; at: number } | null = null;
 let onbAcoesResultado: { connected: boolean; missing: string[] } | null = null;
 let onbFinalOk = false;
 let onbUltimoEstado: StateResponse | null = null;
@@ -1552,6 +1552,8 @@ function onbContexto(): OnbContexto {
     streamerbotInfo: onbUltimoEstado?.streamerbotInfo ?? null,
     finalTestOk: onbFinalOk,
     localProgress: onbProgresso,
+    log: onbUltimoEstado?.log ?? [],
+    now: Date.now(),
   };
 }
 
@@ -1689,6 +1691,10 @@ function onbAtualizarDinamicos(): void {
     const info = onbUltimoEstado?.streamerbotInfo ?? null;
     if (info?.status !== "connected") setStatus(onbSbResult, onbInfoSb(info), "error");
   }
+  if (onbPasso === 2) {
+    const aviso = onbAvisoLlm(onbContexto());
+    if (aviso !== "") setStatus(onbLlmResult, aviso);
+  }
   if (onbPasso === 4) onbAtualizarObs(false);
   if (onbPasso === 6) onbAtualizarResumo();
   const estado = onbStatusPasso(onbPasso, onbContexto());
@@ -1790,7 +1796,7 @@ onbCheck1.addEventListener("click", () => {
 async function onbConferirLlm(button: HTMLButtonElement): Promise<void> {
   const data = await painelTestarLlm(onbLlmResult, button);
   if (!data) return;
-  onbLlmResultado = { ok: data.ok };
+  onbLlmResultado = { ok: data.ok, at: Date.now() };
   onbAtualizarDinamicos();
 }
 

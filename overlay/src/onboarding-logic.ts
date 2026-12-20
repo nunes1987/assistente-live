@@ -34,15 +34,21 @@ interface OnbContexto {
     spontaneous: { enabled: boolean };
     obs: { enabled: boolean };
   } | null;
-  llmTest: { ok: boolean } | null;
+  llmTest: { ok: boolean; at?: number } | null;
   checkActions: { connected: boolean; missing: string[] } | null;
   overlayClients: number;
   streamerbotInfo: OnbStreamerbotInfo | null;
   finalTestOk: boolean;
   localProgress: OnbProgresso;
+  log?: Array<{ time: string; kind: string; text?: string; hint?: string }>;
+  now?: number;
 }
 
 const ONB_PASSOS = [1, 2, 3, 4, 5, 6];
+const ONB_LLM_VALIDADE_MS = 10 * 60 * 1000;
+// Marcas de falha da IA: prefixos crus do erro ou textos do friendlyError (src/erros.ts).
+const ONB_MARCA_FALHA_IA =
+  /fetch failed|ECONNREFUSED|LLM HTTP \d{3}|Não consegui falar com a IA|modelo .+ não está disponível|O modelo configurado não está disponível|chave de API foi recusada|Limite de requisições atingido|A IA demorou demais/i;
 
 const ONB_ACOES_PADRAO = {
   twitch: "Mascote: Responder Twitch",
@@ -177,6 +183,36 @@ function onbPodeTestarReply(confirmado: boolean): boolean {
   return confirmado === true;
 }
 
+function onbAgora(ctx: OnbContexto): number {
+  return typeof ctx.now === "number" ? ctx.now : Date.now();
+}
+
+function onbFalhaDeIa(entry: { text?: string; hint?: string }): boolean {
+  return ONB_MARCA_FALHA_IA.test(`${entry.text ?? ""} ${entry.hint ?? ""}`);
+}
+
+function onbLlmAindaVale(ctx: OnbContexto): boolean {
+  if (ctx.llmTest?.ok !== true) return false;
+  const at = ctx.llmTest.at;
+  if (typeof at !== "number") return true;
+  const agora = onbAgora(ctx);
+  if (agora - at >= ONB_LLM_VALIDADE_MS) return false;
+  const erroNovo = (ctx.log ?? []).some((entry) => {
+    if (entry.kind !== "error" || !onbFalhaDeIa(entry)) return false;
+    const t = new Date(entry.time).getTime();
+    return !Number.isNaN(t) && t >= at;
+  });
+  return !erroNovo;
+}
+
+function onbAvisoLlm(ctx: OnbContexto): string {
+  if (ctx.llmTest?.ok !== true || onbLlmAindaVale(ctx)) return "";
+  const at = ctx.llmTest.at;
+  if (typeof at !== "number") return "";
+  const minutos = Math.max(1, Math.floor((onbAgora(ctx) - at) / 60000));
+  return `testado há ${minutos} min: clique em Conferir de novo`;
+}
+
 function onbStatusPasso(passo: number, ctx: OnbContexto): OnbStatusPasso {
   const salvo = ctx.localProgress.steps[String(passo)];
   if (salvo === "skipped") return "pulado";
@@ -185,7 +221,7 @@ function onbStatusPasso(passo: number, ctx: OnbContexto): OnbStatusPasso {
       if (!ctx.configured || !ctx.config) return salvo === "ok" ? "ok" : "pendente";
       return ctx.config.bot.name.trim() !== "" && ctx.config.bot.triggers.length > 0 ? "ok" : "pendente";
     case 2:
-      return ctx.llmTest?.ok === true ? "ok" : "pendente";
+      return onbLlmAindaVale(ctx) ? "ok" : "pendente";
     case 3:
       return ctx.streamerbotInfo?.status === "connected" &&
         ctx.checkActions?.connected === true &&
