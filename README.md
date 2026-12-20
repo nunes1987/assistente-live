@@ -4,12 +4,14 @@ Mascote de IA open-source e self-hosted para lives. Ele lê o chat da Twitch, do
 
 Nada é específico de um streamer: tudo fica em `config.json` (ignorado pelo Git) e pode ser configurado pelo painel; o repositório traz apenas `config.example.json`.
 
+O assistente é **genérico**: o nome vem de `bot.name` no `config.json` (o painel não tem um nome fixo) e o repositório traz um robô mascote genérico em `overlay/sprites/`. Quem quiser usar o próprio mascote pode colocar os PNGs numa pasta `skin/` na raiz do projeto (fora do Git), que substitui os sprites padrão arquivo por arquivo — veja **[Como trocar os sprites](#como-trocar-os-sprites)**.
+
 ## Requisitos
 
-- **Node.js >= 22.18** (roda TypeScript direto, sem build no backend).
-- **Streamer.bot** com o **WebSocket Server** habilitado e as contas das plataformas conectadas (Twitch, YouTube e/ou Kick).
-- **OBS Studio** (qualquer versão com Browser Source) para exibir o overlay.
-- Um LLM: Ollama local (recomendado para começar) ou uma chave de API compatível com OpenAI.
+- **Node.js >= 22.18** (roda TypeScript direto, sem build no backend) — baixe em https://nodejs.org/en/download (versões 22.18 ou mais nova, 24 e 26 servem).
+- **Streamer.bot** (https://streamer.bot/downloads) com o **WebSocket Server** habilitado e as contas das plataformas conectadas (Twitch, YouTube e/ou Kick).
+- **OBS Studio** (qualquer versão com Browser Source — https://obsproject.com/kb/browser-source) para exibir o overlay.
+- Um LLM: Ollama local (recomendado para começar — https://ollama.com/download/windows) ou uma chave de API compatível com OpenAI.
 
 ## Como começar
 
@@ -18,6 +20,8 @@ Nada é específico de um streamer: tudo fica em `config.json` (ignorado pelo Gi
 Na primeira vez ele instala as dependências, compila o overlay, sobe o mascote e abre o painel no navegador (`http://127.0.0.1:3737/panel`). Não precisa de PowerShell nem editar JSON: Streamer.bot, IA, mascote, moderação e porta são configurados pelo painel, e ao salvar o mascote reinicia sozinho.
 
 Se o `config.json` ainda não existir, o mascote usa os valores padrão (Ollama local + Streamer.bot em `127.0.0.1:8080`) e o painel mostra um passo a passo de primeira execução.
+
+**Recursos opcionais em instalação nova:** quando ainda não existe `config.json`, os recursos opcionais — voz (Edge TTS), comandos de voz, pesquisa na internet, alertas da live, memória dos viewers (e as notas da IA), conversa espontânea e saúde da live (OBS WebSocket) — começam **desligados**. O painel guia a primeira execução e liga cada um quando você escolher. As seções deste README que dizem "ligado por padrão" descrevem um `config.json` já existente; um arquivo salvo continua valendo exatamente como está.
 
 O `iniciar.bat` confere se o Node.js instalado é 22.18 ou mais novo; se não for, explica como instalar em https://nodejs.org.
 
@@ -59,7 +63,7 @@ O LLM é chamado em `POST {baseUrl}/chat/completions`. A chave pode ficar em `ll
 }
 ```
 
-Baixe o modelo com `ollama pull qwen3:4b`. O Ollama não exige chave; o bloco `<think>` do Qwen3 é removido automaticamente da resposta.
+Baixe o Ollama em https://ollama.com/download/windows e o modelo com `ollama pull qwen3:4b` (o download tem cerca de 2,5 GB; veja https://ollama.com/library/qwen3:4b). Para conferir o que está instalado ou rodando, use `ollama ls` e `ollama ps` (https://docs.ollama.com/cli). O Ollama não exige chave; o bloco `<think>` do Qwen3 é removido automaticamente da resposta. O endpoint `/v1` é a compatibilidade OpenAI do Ollama (https://docs.ollama.com/api/openai-compatibility).
 
 ### OpenRouter
 
@@ -70,7 +74,7 @@ Baixe o modelo com `ollama pull qwen3:4b`. O Ollama não exige chave; o bloco `<
 }
 ```
 
-Use o id de modelo atual do site; o exemplo pode mudar. Defina a chave antes de rodar:
+Use o id de modelo atual do site; o exemplo pode mudar. Crie a chave em https://openrouter.ai/keys e defina antes de rodar:
 
 ```powershell
 $env:LLM_API_KEY = "sua-chave-aqui"; npm start
@@ -85,30 +89,39 @@ $env:LLM_API_KEY = "sua-chave-aqui"; npm start
 }
 ```
 
-Confira o id de modelo atual no painel do Groq. Defina `LLM_API_KEY` da mesma forma acima.
+Confira o id de modelo atual no painel do Groq e crie a chave em https://console.groq.com/keys. Defina `LLM_API_KEY` da mesma forma acima.
 
 ## Configurando o Streamer.bot
 
-Tudo abaixo pode ser feito pelo painel, na seção **Configuração** (Host, Porta, Endpoint e os nomes das 3 ações). Os passos no Streamer.bot são os mesmos:
+Baixe o Streamer.bot em https://streamer.bot/downloads (o suporte oficial ao Kick chegou na versão 1.0.0). Tudo abaixo pode ser feito pelo painel, na seção **Configuração** (Host, Porta, Endpoint e os nomes das 3 ações). Os passos no Streamer.bot são os mesmos:
 
-1. No Streamer.bot, abra **Servers/Clients > WebSocket Server** (confirme no seu Streamer.bot), habilite o servidor e deixe host `127.0.0.1` e porta `8080` (ou ajuste `streamerbot.host`, `streamerbot.port` e `streamerbot.endpoint` no painel ou no `config.json`).
-2. Conecte as contas das plataformas que você usa (Twitch, YouTube e/ou Kick) em **Platforms**.
+1. No Streamer.bot, abra **Servers/Clients > WebSocket Server** (https://docs.streamer.bot/api/websocket/guide/configuration), habilite o servidor, marque **Auto Start** e deixe host `127.0.0.1`, porta `8080` e caminho `/` (ou ajuste `streamerbot.host`, `streamerbot.port` e `streamerbot.endpoint` no painel ou no `config.json`).
+2. Conecte as contas das plataformas que você usa em **Platforms**: Twitch (https://docs.streamer.bot/guide/platforms/twitch), Kick (https://docs.streamer.bot/guide/platforms/kick, em **Platforms > Kick** na versão 1.0.0 ou mais nova) e/ou YouTube.
 3. Crie **uma ação por plataforma** para responder no chat, por exemplo:
    - `Mascote: Responder Twitch`
    - `Mascote: Responder YouTube`
    - `Mascote: Responder Kick`
 
-   Cada ação deve ter **uma única sub-ação "Send Message"** apontando para a sua plataforma, com a mensagem `%message%`. O mascote chama essas ações enviando os argumentos `message` (texto da resposta) e `user` (quem perguntou).
-4. Os nomes das ações precisam ser **exatamente** iguais aos valores de `streamerbot.replyActions` no `config.json`. Para desligar a integração (por exemplo, para testar só pelo painel), use `"enabled": false`.
+   Cada ação deve ter **uma única sub-ação "Send Message to Channel"** apontando para a sua plataforma, com a mensagem `%message%`. No painel de sub-ações, adicione em **Add > Twitch**, **Add > Kick** ou **Add > YouTube** e escolha **Send Message to Channel** (dá para exportar e importar ações por string: https://docs.streamer.bot/guide/core/import-export). O mascote chama essas ações enviando os argumentos `message` (texto da resposta) e `user` (quem perguntou); os argumentos viram as variáveis `%message%` e `%user%` na ação (https://streamerbot.github.io/client/guide/actions).
+4. Os nomes das ações precisam ser **exatamente** iguais aos valores de `streamerbot.replyActions` no `config.json` (maiúsculas e minúsculas contam). Para desligar a integração (por exemplo, para testar só pelo painel), use `"enabled": false`.
 
-**A confirmar** (não foi possível testar contra um Streamer.bot real neste repositório): o nome exato da sub-ação "Send Message" na sua versão do Streamer.bot e se `%message%` é o nome do argumento aceito nessa sub-ação; e o formato exato dos eventos de chat do YouTube (`YouTube.Message`) e do Kick (`Kick.ChatMessage`) na versão do Streamer.bot que você tem instalada. O código aceita tanto o formato documentado atual (campos `user`/`text` ou `user`/`message`) quanto o formato antigo com `message: { ... }`; se o seu chat não aparecer, verifique esses nomes.
+**YouTube (pode falhar, não testado):** a documentação oficial da sub-ação "Send Message to Channel" do YouTube diz que ela envia **texto puro e não aceita variáveis** (https://docs.streamer.bot/api/sub-actions/youtube/send-message-to-channel), então `%message%` pode chegar literal ao chat. Use o mesmo processo da Twitch e do Kick, mas saiba que pode não funcionar. **Se não funcionar**, o plano B é trocar a sub-ação por **Execute C# Code** com o código abaixo (também não testado neste repositório):
+
+```csharp
+CPH.TryGetArg("message", out string message);
+CPH.SendYouTubeMessage(message);
+```
+
+A existência de `SendYouTubeMessage` está na documentação oficial (https://docs.streamer.bot/api/csharp/methods/youtube/chat/send-youtube-message), mas não foi validada contra um Streamer.bot real. Para o **Kick**, também não foi confirmado se a sub-ação aceita variáveis como `%message%`; teste com o botão de teste de resposta do painel antes de confiar.
+
+**Não testado contra um Streamer.bot real neste repositório:** o formato exato dos eventos de chat do YouTube (`YouTube.Message`) e do Kick (`Kick.ChatMessage`) na versão do Streamer.bot que você tem instalada. O código aceita tanto o formato documentado atual (campos `user`/`text` ou `user`/`message`) quanto o formato antigo com `message: { ... }`; se o seu chat não aparecer, verifique esses nomes.
 
 ## OBS: overlay
 
-1. Adicione uma **Browser Source** no OBS.
+1. Adicione uma **Browser Source** no OBS (https://obsproject.com/kb/browser-source).
 2. URL: `http://127.0.0.1:3737/overlay` (o painel mostra essa URL com um botão "Copiar")
-3. Tamanho sugerido: **1920 x 1080** (ou o tamanho da sua cena); o mascote fica no canto inferior esquerdo e o balão aparece acima dele.
-4. Marque **"Control audio via OBS"** para que a voz do mascote apareça no mixer de áudio do OBS e possa ser ajustada junto com a cena. Se preferir deixar desmarcado, o próprio navegador toca o áudio (em uma aba comum pode ser preciso clicar uma vez na página do overlay para liberar o som).
+3. Tamanho sugerido: **1920 x 1080** (ou o tamanho da sua cena; o padrão de uma Browser Source nova é 800 x 600); o mascote fica no canto inferior esquerdo e o balão aparece acima dele.
+4. Marque **"Control audio via OBS"** (disponível a partir do OBS 24.0.1) para que a voz do mascote apareça no mixer de áudio do OBS e possa ser ajustada junto com a cena. Se preferir deixar desmarcado, o próprio navegador toca o áudio (em uma aba comum pode ser preciso clicar uma vez na página do overlay para liberar o som).
 5. Marque **"Shutdown source when not visible"** se quiser liberar recursos quando a cena não estiver ativa.
 6. O fundo da página é transparente; o overlay reconecta sozinho ao servidor a cada 2 segundos se a conexão cair.
 
@@ -120,7 +133,7 @@ Quando nada está falando nem na fila e a expressão não é `pensando`, o masco
 
 O mascote fala as respostas usando o Edge TTS (o serviço "Ler em voz alta" do Microsoft Edge). **Atenção:** é um serviço gratuito e não oficial da Microsoft, que pode mudar ou parar de funcionar sem aviso; além disso, **o texto da resposta é enviado à Microsoft** para gerar o áudio.
 
-Vem ligado por padrão, com dois presets fixos:
+Em um `config.json` já configurado, vem ligado por padrão (em instalação nova começa desligado; veja **Como começar**), com dois presets fixos:
 
 | Preset | Voz | Velocidade | Tom |
 | --- | --- | --- | --- |
@@ -252,7 +265,7 @@ A **saúde da live** (desligada por padrão) faz o mascote avisar quando a trans
 
 ### Como ligar no OBS
 
-1. No OBS, abra **Ferramentas → Configurações do servidor WebSocket** (o obs-websocket v5 já vem embutido nas versões atuais do OBS).
+1. No OBS, abra **Ferramentas → Configurações do servidor WebSocket** (o obs-websocket v5 já vem embutido nas versões atuais do OBS; veja https://obsproject.com/kb/remote-control-guide).
 2. Marque **Ativar servidor WebSocket**, deixe a porta `4455` (ou anote a que usar) e, se quiser, defina uma **senha**. Em **Avançado**, a autenticação precisa estar ligada para a senha ser exigida.
 3. No painel do mascote, seção **OBS (saúde da live)**, marque "Acompanhar a saúde da live pelo OBS", confira o host (`127.0.0.1`), a porta e digite a senha (com a senha salva, o campo fica em branco: deixe em branco para mantê-la; para removê-la, marque "Apagar senha salva"). Clique em **Salvar e reiniciar**.
 
@@ -289,7 +302,7 @@ A voz e o jeito do mascote ficam em `personalidade.md`, na raiz do projeto (ao l
 
 ## Aparência
 
-Tudo de visual do mascote e do balão fica na seção `appearance` do `config.json` e na seção **Aparência** do painel, com **prévia ao vivo** usando o texto `Oi, tripulação! Eu sou o Bolinha 🌱`. Os valores são aplicados ao overlay ao conectar (o servidor envia a aparência atual pelo WebSocket antes de qualquer outra mensagem) e só valem no overlay depois de **Salvar e reiniciar**.
+Tudo de visual do mascote e do balão fica na seção `appearance` do `config.json` e na seção **Aparência** do painel, com **prévia ao vivo** usando um texto de exemplo. Os valores são aplicados ao overlay ao conectar (o servidor envia a aparência atual pelo WebSocket antes de qualquer outra mensagem) e só valem no overlay depois de **Salvar e reiniciar**.
 
 | Opção | Valores | Padrão | O que faz |
 | --- | --- | --- | --- |
@@ -308,13 +321,24 @@ Tudo de visual do mascote e do balão fica na seção `appearance` do `config.js
 
 ## Como trocar os sprites
 
-Os sprites ficam em `overlay/sprites/` como PNGs transparentes de **101 × 170 px**, com estes 18 nomes fixos:
+O repositório traz um **robô mascote genérico** em `overlay/sprites/`, como PNGs transparentes de **101 × 170 px**, com estes 18 nomes fixos:
 
 - expressões: `neutro`, `feliz`, `bravo`, `pensando` × quadros `0` (boca fechada), `1` (meio aberta), `2` (aberta)
-- idle: `idle-0` (parado), `idle-1` (broto para um lado), `idle-2` (broto para o outro lado)
+- idle: `idle-0` (parado), `idle-1` e `idle-2` (variações do idle)
 - piscada: `blink-1` (olho meio fechado), `blink-2` (fechado), `blink-3` (meio fechado)
 
+No robô genérico, os três quadros de cada expressão (e os quadros de `idle` e `blink`) são iguais por enquanto: o overlay funciona do mesmo jeito, mas ainda não há animação de boca nem de piscada; a sua skin pode usar quadros diferentes. Os sprites atuais foram gerados com IA: use-os como quiser no seu projeto, mas o repositório **não faz nenhuma promessa de licença** sobre eles — para publicar ou redistribuir, prefira arte própria ou com licença adequada (veja **[Licenças](#licenças)**).
+
+**Sua skin (`skin/`):** para usar o seu próprio mascote sem mexer no repositório, crie uma pasta `skin/` na raiz do projeto (ao lado do `config.json`) e coloque lá qualquer um dos 18 PNGs com os mesmos nomes. O servidor procura primeiro em `skin/<nome>.png` e, se não achar, usa o de `overlay/sprites/`; assim você pode trocar só algumas expressões. A pasta `skin/` é opcional, fica fora do Git (está no `.gitignore`) e não é sobrescrita ao atualizar o projeto.
+
 Substitua os arquivos mantendo **os mesmos nomes** e o formato `.png` com fundo transparente e o mesmo tamanho (101 × 170), para os quadros ficarem alinhados. O overlay usa `image-rendering: pixelated` (ampliação nearest-neighbour, sem borrar os pixels); o tamanho na tela vem de `appearance.mascotScale`. Use arte própria ou com licença adequada.
+
+## Licenças
+
+- **Código:** licença MIT — veja o arquivo [`LICENSE`](LICENSE).
+- **Fontes:** as quatro famílias em `overlay/fonts/` (Pixelify Sans, Press Start 2P, VT323 e Nunito) estão sob a **SIL Open Font License (OFL)**, com o texto de cada uma em `overlay/fonts/OFL-<Família>.txt`.
+- **Sprites:** as imagens em `overlay/sprites/` foram geradas com IA e **não estão cobertas por nenhuma promessa de licença**; se for redistribuir o projeto, troque por arte própria ou com licença adequada (ou use a pasta `skin/`).
+- **Edge TTS:** a voz usa o serviço "Ler em voz alta" do Microsoft Edge, um serviço gratuito e não oficial da Microsoft que pode mudar ou parar de funcionar sem aviso (veja **Voz (Edge TTS)**).
 
 ## Comportamento e segurança
 
