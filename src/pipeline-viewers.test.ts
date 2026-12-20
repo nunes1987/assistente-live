@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DEFAULT_CONFIG } from "./config.ts";
 import type { Config } from "./config.ts";
 import { createModeration } from "./moderation.ts";
-import { NOTE_COOLDOWN_MS, NOTE_SYSTEM_PROMPT, createPipeline } from "./pipeline.ts";
+import { NOTE_COOLDOWN_MS, NOTE_SYSTEM_PROMPT, createPipeline, markNoteCooldown } from "./pipeline.ts";
 import type { ChatMessage, OverlayMessage, Pipeline } from "./pipeline.ts";
 import type { LlmChatResult, LlmMessage, LlmReply, ToolDefinition } from "./llm.ts";
 import type { SearchAccess } from "./search.ts";
@@ -437,6 +437,24 @@ test("search chat path and its answer message also include the describe line", a
   } finally {
     ctx.cleanup();
   }
+});
+
+test("note cooldown map drops entries older than NOTE_COOLDOWN_MS whenever a new entry is set", () => {
+  let clock = 1_000_000;
+  const now = () => clock;
+  const lastNoteAt = new Map<string, number>([["twitch:velho", now()]]);
+  clock += NOTE_COOLDOWN_MS - 1;
+  markNoteCooldown(lastNoteAt, "twitch:recente", now());
+  assert.equal(lastNoteAt.has("twitch:velho"), true, "dentro do cooldown ainda fica");
+  assert.equal(lastNoteAt.get("twitch:recente"), now());
+  clock += 1;
+  markNoteCooldown(lastNoteAt, "twitch:novo", now());
+  assert.equal(lastNoteAt.has("twitch:velho"), false, "exatamente NOTE_COOLDOWN_MS depois já sai");
+  assert.equal(lastNoteAt.has("twitch:recente"), true);
+  assert.equal(lastNoteAt.has("twitch:novo"), true);
+  clock += NOTE_COOLDOWN_MS;
+  markNoteCooldown(lastNoteAt, "twitch:mais-novo", now());
+  assert.deepEqual([...lastNoteAt.keys()], ["twitch:mais-novo"]);
 });
 
 test("NOTE_SYSTEM_PROMPT and NOTE_COOLDOWN_MS match the contract", () => {
