@@ -1631,7 +1631,7 @@ function onbAtualizarObs(forcar: boolean): void {
   if (!forcar && !(onbAberto && onbPasso === 4)) return;
   const clientes = onbUltimoEstado?.overlayClients ?? 0;
   if (clientes >= 1) setStatus(onbObsResult, "Overlay conectado ao OBS", "ok");
-  else setStatus(onbObsResult, "Ainda nao vi o overlay. Salve a fonte no OBS e deixe a cena visivel", "");
+  else setStatus(onbObsResult, "Ainda não vi o overlay. Salve a fonte no OBS e deixe a cena visível", "");
 }
 
 function onbAtualizarResumo(): void {
@@ -1869,7 +1869,7 @@ onbTestOverlay.addEventListener("click", async () => {
     const data = (await response.json()) as { overlayClients: number };
     if (onbUltimoEstado) onbUltimoEstado = { ...onbUltimoEstado, overlayClients: data.overlayClients };
     const extra = data.overlayClients > 0 ? ` (${data.overlayClients} overlay conectado)` : " (nenhum overlay conectado ainda)";
-    setStatus(onbOverlayTestResult, `Olhe o OBS: o balao deve aparecer${extra}.`, data.overlayClients > 0 ? "ok" : "");
+    setStatus(onbOverlayTestResult, `Olhe o OBS: o balão deve aparecer${extra}.`, data.overlayClients > 0 ? "ok" : "");
     onbAtualizarObs(true);
   } catch {
     setStatus(onbOverlayTestResult, "Não foi possível enviar o teste para o overlay.", "error");

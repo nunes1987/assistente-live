@@ -313,11 +313,11 @@ test("onboarding: aviso do YouTube e plano B marcado como nao testado", async ()
   const wizard = wizardHtml(html).replace(/\s+/g, " ");
   assert.ok(
     wizard.includes(
-      "Pode falhar: a documentacao do Streamer.bot diz que essa sub-acao aceita so texto simples. Nao foi testado. Se aparecer %message% no chat, use o plano B",
+      "Pode falhar: a documentação do Streamer.bot diz que essa sub-ação aceita só texto simples. Não foi testado. Se aparecer %message% no chat, use o plano B",
     ),
     "texto do aviso do YouTube mudou",
   );
-  assert.match(wizard, /<details id="onb-plano-b"[\s\S]*?<summary>[^<]*nao testado[^<]*<\/summary>/i);
+  assert.match(wizard, /<details id="onb-plano-b"[\s\S]*?<summary>[^<]*não testado[^<]*<\/summary>/i);
   assert.ok(wizard.includes('if (!CPH.TryGetArg("message", out string message) || string.IsNullOrWhiteSpace(message)) return false;'));
   assert.ok(wizard.includes("CPH.SendYouTubeMessage(message);"));
   assert.ok(wizard.includes("public class CPHInline"));

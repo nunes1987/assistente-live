@@ -27,7 +27,7 @@ const PERSONA_TEMPLATE_PATH = "personalidade.exemplo.md";
 const ANOTACOES_DIR = "anotacoes";
 const VIEWERS_PATH = join("memoria", "viewers.json");
 const TTS_TEST_TEXT = "Oi, tripulação! Essa é a minha voz.";
-const TEST_REPLY_TEXT = "Teste do assistente: se voce esta lendo isso no chat, deu certo!";
+const TEST_REPLY_TEXT = "Teste do assistente: se você está lendo isso no chat, deu certo!";
 const NOT_CONNECTED_FRIENDLY =
   "Abra o Streamer.bot e confira o host e a porta nas Configurações; depois tente de novo.";
 const HEALTH_LINES: Record<HealthKind, string> = {
@@ -306,7 +306,7 @@ async function main(): Promise<void> {
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "EADDRINUSE") {
       console.error(
-        `A porta ${config.server.port} ja esta em uso. Feche o outro assistente ou mude server.port no config.json.`,
+        `A porta ${config.server.port} já está em uso. Feche o outro assistente ou mude server.port no config.json.`,
       );
       process.exit(1);
     }

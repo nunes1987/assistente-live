@@ -560,7 +560,7 @@ test("app real: check-actions, test-reply e overlay-test com Streamer.bot falso"
     assert.equal(fake.doActions.length, 1);
     assert.equal(fake.doActions[0].action?.name, "Mascote: Responder Twitch");
     assert.deepEqual(fake.doActions[0].args, {
-      message: "Teste do assistente: se voce esta lendo isso no chat, deu certo!",
+      message: "Teste do assistente: se você está lendo isso no chat, deu certo!",
       user: "Painel",
     });
 
@@ -781,7 +781,7 @@ test("app sai com codigo diferente de 75 e mensagem em pt-BR quando a porta esta
     assert.notEqual(code, 75);
     assert.ok(
       err.includes(
-        `A porta ${port} ja esta em uso. Feche o outro assistente ou mude server.port no config.json.`,
+        `A porta ${port} já está em uso. Feche o outro assistente ou mude server.port no config.json.`,
       ),
       err,
     );
