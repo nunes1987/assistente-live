@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import type { IncomingHttpHeaders } from "node:http";
 import { createServer as createNetServer } from "node:net";
@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocket, WebSocketServer } from "ws";
-import { DEFAULT_CONFIG } from "./config.ts";
+import { DEFAULT_CONFIG, loadConfigOrDefault, parseConfig } from "./config.ts";
 import type { Config } from "./config.ts";
 import { createModeration } from "./moderation.ts";
 import { createPipeline } from "./pipeline.ts";
@@ -595,6 +595,59 @@ test("app real: check-actions, test-reply e overlay-test com Streamer.bot falso"
   } finally {
     await app.stop();
     await fake.close().catch(() => {});
+  }
+});
+
+test("primeira execucao sem config.json desliga os 8 opcionais; arquivo existente mantem a mesclagem atual", () => {
+  const dir = mkdtempSync(join(tmpdir(), "al-first-run-"));
+  try {
+    const missing = join(dir, "config.json");
+    const first = loadConfigOrDefault(missing);
+    assert.equal(first.configured, false);
+    assert.equal(first.config.tts.enabled, false);
+    assert.equal(first.config.voice.enabled, false);
+    assert.equal(first.config.search.enabled, false);
+    assert.equal(first.config.alerts.enabled, false);
+    assert.equal(first.config.memory.enabled, false);
+    assert.equal(first.config.memory.notes, false);
+    assert.equal(first.config.spontaneous.enabled, false);
+    assert.equal(first.config.obs.enabled, false);
+    assert.equal(first.config.bot.name, DEFAULT_CONFIG.bot.name);
+    assert.equal(DEFAULT_CONFIG.tts.enabled, true);
+    assert.equal(DEFAULT_CONFIG.voice.enabled, true);
+    assert.equal(DEFAULT_CONFIG.search.enabled, true);
+    assert.equal(DEFAULT_CONFIG.alerts.enabled, true);
+    assert.equal(DEFAULT_CONFIG.memory.enabled, true);
+    assert.equal(DEFAULT_CONFIG.memory.notes, true);
+
+    const existing = join(dir, "existente.json");
+    writeFileSync(existing, JSON.stringify({ server: { port: 4001 } }), "utf8");
+    const loaded = loadConfigOrDefault(existing);
+    assert.equal(loaded.configured, true);
+    assert.equal(loaded.config.server.port, 4001);
+    assert.equal(loaded.config.tts.enabled, true);
+    assert.equal(loaded.config.voice.enabled, true);
+    assert.equal(loaded.config.search.enabled, true);
+    assert.equal(loaded.config.alerts.enabled, true);
+    assert.equal(loaded.config.memory.enabled, true);
+    assert.equal(loaded.config.memory.notes, true);
+    assert.equal(loaded.config.spontaneous.enabled, false);
+    assert.equal(loaded.config.obs.enabled, false);
+    assert.deepEqual(loaded.config, parseConfig({ server: { port: 4001 } }));
+
+    const example = parseConfig(
+      JSON.parse(readFileSync(new URL("../config.example.json", import.meta.url), "utf8")),
+    );
+    assert.equal(example.tts.enabled, false);
+    assert.equal(example.voice.enabled, false);
+    assert.equal(example.search.enabled, false);
+    assert.equal(example.alerts.enabled, false);
+    assert.equal(example.memory.enabled, false);
+    assert.equal(example.memory.notes, false);
+    assert.equal(example.spontaneous.enabled, false);
+    assert.equal(example.obs.enabled, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

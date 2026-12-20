@@ -25,7 +25,7 @@
     "ignoreUsers": []
   },
   "tts": {
-    "enabled": true,
+    "enabled": false,
     "preset": "francisca-mascote"
   },
   "appearance": {
@@ -49,7 +49,7 @@
     "blocklist": []
   },
   "voice": {
-    "enabled": true,
+    "enabled": false,
     "listenAction": "Mascote: Ouvir",
     "clipAction": "Mascote: Clipe",
     "timeoutActions": {
@@ -65,17 +65,17 @@
     "replayAction": "Mascote: Salvar Replay"
   },
   "search": {
-    "enabled": true,
+    "enabled": false,
     "cooldownSeconds": 30
   },
   "alerts": {
-    "enabled": true,
+    "enabled": false,
     "follows": true,
     "minBits": 100
   },
   "memory": {
-    "enabled": true,
-    "notes": true
+    "enabled": false,
+    "notes": false
   },
   "spontaneous": {
     "enabled": false,

@@ -287,7 +287,16 @@ test("loadConfigOrDefault sem arquivo devolve padrões, configured false e não 
   const dir = makeTempDir();
   try {
     const cfgPath = join(dir, "config.json");
+    const defaultsSnapshot = structuredClone(DEFAULT_CONFIG);
     const snapshot = structuredClone(DEFAULT_CONFIG);
+    snapshot.tts.enabled = false;
+    snapshot.voice.enabled = false;
+    snapshot.search.enabled = false;
+    snapshot.alerts.enabled = false;
+    snapshot.memory.enabled = false;
+    snapshot.memory.notes = false;
+    snapshot.spontaneous.enabled = false;
+    snapshot.obs.enabled = false;
     withEnvKey(undefined, () => {
       const first = loadConfigOrDefault(cfgPath);
       assert.equal(first.configured, false);
@@ -298,7 +307,7 @@ test("loadConfigOrDefault sem arquivo devolve padrões, configured false e não 
       first.config.moderation.blocklist.push("bad");
       const second = loadConfigOrDefault(cfgPath);
       assert.deepEqual(second.config, snapshot);
-      assert.deepEqual(DEFAULT_CONFIG, snapshot);
+      assert.deepEqual(DEFAULT_CONFIG, defaultsSnapshot);
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });

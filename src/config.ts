@@ -200,6 +200,21 @@ export const DEFAULT_CONFIG: Config = {
   },
 };
 
+// First run (no config.json): optional features start OFF until the onboarding asks.
+// DEFAULT_CONFIG stays untouched so existing files keep the same merge behavior.
+function firstRunConfig(): Config {
+  const config = structuredClone(DEFAULT_CONFIG);
+  config.tts.enabled = false;
+  config.voice.enabled = false;
+  config.search.enabled = false;
+  config.alerts.enabled = false;
+  config.memory.enabled = false;
+  config.memory.notes = false;
+  config.spontaneous.enabled = false;
+  config.obs.enabled = false;
+  return config;
+}
+
 function fail(message: string): never {
   throw new Error(`Configuração inválida: ${message}`);
 }
@@ -527,7 +542,7 @@ export function loadConfig(path = "config.json"): Config {
 export function loadConfigOrDefault(path = "config.json"): { config: Config; configured: boolean } {
   const text = readConfigText(path);
   if (text === null) {
-    const config = structuredClone(DEFAULT_CONFIG);
+    const config = firstRunConfig();
     applyEnvKey(config);
     return { config, configured: false };
   }
