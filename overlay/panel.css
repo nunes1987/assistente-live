@@ -1005,6 +1005,47 @@ details.config-group[open] > summary::before {
   box-shadow: 4px 4px 0 var(--shadow);
 }
 
+/* Barra fixa de alterações não salvas (fora do formulário de Configurações). */
+.unsaved-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 25;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+  background: var(--panel);
+  border-top: 2px solid var(--line-strong);
+  box-shadow: 0 -4px 0 var(--shadow);
+}
+
+.unsaved-bar-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  max-width: 1180px;
+  min-width: 0;
+  margin: 0 auto;
+  padding-left: 240px;
+}
+
+.unsaved-message {
+  margin: 0;
+  min-width: 0;
+  font-weight: 800;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+html {
+  scroll-padding-bottom: 120px;
+}
+
+.panel-body.com-barra-salvar .main {
+  padding-bottom: 150px;
+}
+
 /* Tabela de viewers */
 .table-wrap {
   width: 100%;
@@ -1228,6 +1269,33 @@ td button {
 
   .save-bar .actions button {
     width: 100%;
+  }
+
+  .unsaved-bar {
+    bottom: calc(var(--tabbar-h) + 4px);
+    padding: 10px 12px;
+  }
+
+  .unsaved-bar-inner {
+    padding-left: 0;
+  }
+
+  .unsaved-bar .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+
+  .unsaved-bar .actions button {
+    width: 100%;
+  }
+
+  .panel-body.com-barra-salvar .main {
+    padding-bottom: calc(var(--tabbar-h) + 170px);
+  }
+
+  html {
+    scroll-padding-bottom: calc(var(--tabbar-h) + 150px);
   }
 
   .welcome-steps button {

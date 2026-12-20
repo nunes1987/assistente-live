@@ -329,6 +329,9 @@ const llmTestResult = byId<HTMLParagraphElement>("llm-test-result");
 const configStatus = byId<HTMLParagraphElement>("config-status");
 const sbInfoEl = byId<HTMLParagraphElement>("sb-info");
 const testWarningEl = byId<HTMLParagraphElement>("test-warning");
+const unsavedBar = byId<HTMLDivElement>("unsaved-bar");
+const unsavedSaveButton = byId<HTMLButtonElement>("unsaved-save");
+const unsavedDiscardButton = byId<HTMLButtonElement>("unsaved-discard");
 
 const onboardingMascot = byId<HTMLImageElement>("onboarding-mascot");
 const onboardingSub = byId<HTMLParagraphElement>("onboarding-sub");
@@ -431,11 +434,38 @@ let onbFinalOk = false;
 let onbUltimoEstado: StateResponse | null = null;
 let onbReplyEmCurso = false;
 let onbOutAntes = 0;
+let assinaturaCarregada: string | null = null;
+let painelSecaoAtual: PainelSecaoId = "ao-vivo";
+const SECOES_COM_CONFIG: PainelSecaoId[] = ["personalidade", "memoria", "configuracoes"];
 
 function setStatus(el: HTMLElement, text: string, kind: "ok" | "error" | "" = ""): void {
   el.textContent = text;
   el.classList.remove("ok", "error");
   if (kind) el.classList.add(kind);
+}
+
+function assinaturaFormulario(): string {
+  return onbAssinaturaConfig(buildConfig(), {
+    clearApiKey: clearKeyInput.checked,
+    clearObsPassword: obsClearPassword.checked,
+  });
+}
+
+function formularioSujo(): boolean {
+  return onbFormularioAlterado(assinaturaCarregada, assinaturaFormulario());
+}
+
+function atualizarBarraSalvar(): void {
+  const visivel = !onbAberto && SECOES_COM_CONFIG.includes(painelSecaoAtual) && formularioSujo();
+  unsavedBar.hidden = !visivel;
+  document.body.classList.toggle("com-barra-salvar", visivel);
+  if (!visivel) return;
+  const focado = document.activeElement;
+  if (!(focado instanceof HTMLElement) || unsavedBar.contains(focado)) return;
+  if (!focado.matches("input, select, textarea, button, summary, a, [tabindex]")) return;
+  if (focado.getBoundingClientRect().bottom > unsavedBar.getBoundingClientRect().top - 8) {
+    focado.scrollIntoView({ block: "nearest" });
+  }
 }
 
 function renderMute(muted: boolean): void {
@@ -638,6 +668,8 @@ function fillForm(data: ConfigResponse): void {
   painelAtualizarBoasVindas();
   renderAiStatus();
   onbAtualizarDinamicos();
+  assinaturaCarregada = assinaturaFormulario();
+  atualizarBarraSalvar();
 }
 
 function num(input: HTMLInputElement): number {
@@ -889,14 +921,16 @@ function showConfigError(message: string): void {
   setStatus(configStatus, message, "error");
 }
 
-async function loadConfig(): Promise<void> {
+async function loadConfig(): Promise<boolean> {
   try {
     const response = await fetch("/api/config");
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = (await response.json()) as ConfigResponse;
     fillForm(data);
+    return true;
   } catch {
     showConfigError("Não foi possível carregar a configuração.");
+    return false;
   }
 }
 
@@ -1160,15 +1194,19 @@ async function painelSalvarConfig(statusEl: HTMLElement, button: HTMLButtonEleme
       const data = (await response.json()) as { error?: string };
       setStatus(statusEl, data.error ?? "Configuração inválida.", "error");
       button.disabled = false;
+      atualizarBarraSalvar();
       return;
     }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = (await response.json()) as { restarting: boolean; panelUrl: string };
     panelUrl = data.panelUrl;
+    assinaturaCarregada = assinaturaFormulario();
+    atualizarBarraSalvar();
     setStatus(statusEl, "Reiniciando…", "ok");
   } catch {
     setStatus(statusEl, "Não foi possível salvar a configuração.", "error");
     button.disabled = false;
+    atualizarBarraSalvar();
     return;
   }
   await waitForServer(panelUrl);
@@ -1179,6 +1217,31 @@ configForm.addEventListener("submit", (event) => {
   event.preventDefault();
   void painelSalvarConfig(configStatus, saveButton);
 });
+
+unsavedSaveButton.addEventListener("click", () => {
+  if (saveButton.disabled) return;
+  configForm.requestSubmit(saveButton);
+});
+
+unsavedDiscardButton.addEventListener("click", () => {
+  void (async () => {
+    unsavedDiscardButton.disabled = true;
+    try {
+      if (await loadConfig()) setStatus(configStatus, "Alterações descartadas.", "ok");
+    } finally {
+      unsavedDiscardButton.disabled = false;
+      atualizarBarraSalvar();
+    }
+  })();
+});
+
+window.addEventListener("beforeunload", (event) => {
+  if (!formularioSujo()) return;
+  event.preventDefault();
+});
+
+document.addEventListener("input", atualizarBarraSalvar);
+document.addEventListener("change", atualizarBarraSalvar);
 
 function formatDay(epochMs: number): string {
   const date = new Date(epochMs);
@@ -1500,6 +1563,7 @@ themeToggle.addEventListener("click", () => {
 });
 
 function painelMostrarSecao(id: PainelSecaoId, moverFoco: boolean): void {
+  painelSecaoAtual = id;
   for (const secao of PAINEL_SECOES) {
     const el = document.getElementById(secao);
     if (el) el.hidden = secao !== id;
@@ -1512,6 +1576,7 @@ function painelMostrarSecao(id: PainelSecaoId, moverFoco: boolean): void {
     const titulo = document.getElementById(`titulo-${id}`);
     if (titulo) titulo.focus();
   }
+  atualizarBarraSalvar();
 }
 
 function painelRotaDoHash(): PainelSecaoId {
@@ -1762,6 +1827,7 @@ function onbAbrir(passo: number, focar: boolean): void {
     history.replaceState(null, "", "#ao-vivo");
     painelMostrarSecao("ao-vivo", false);
   }
+  atualizarBarraSalvar();
   onbIrPara(passo, focar);
   if (focar) welcomeCard.scrollIntoView({ block: "start" });
 }
@@ -1770,6 +1836,7 @@ function onbFechar(): void {
   onbAberto = false;
   welcomeCard.hidden = true;
   aoVivoSecao.classList.remove("onboarding-ativo");
+  atualizarBarraSalvar();
 }
 
 function onbMarcar(passo: number, estado: "ok" | "skipped"): void {

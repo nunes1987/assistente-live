@@ -326,3 +326,39 @@ function onbChipSb(info: OnbStreamerbotInfo | null): { texto: string; titulo: st
   const motivo = info.lastError ? ` — ${onbTraduzirErroSb(info.lastError)}` : "";
   return { texto: "Streamer.bot: desconectado", titulo: `Sem conexão com ${endereco}${motivo}` };
 }
+
+// Forma canônica para comparar o formulário de configuração com o último estado carregado/salvo.
+// Espaços em volta e números como texto não contam como alteração.
+function onbCanonico(valor: unknown): unknown {
+  if (typeof valor === "string") {
+    const texto = valor.trim();
+    if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(texto)) {
+      const numero = Number(texto);
+      if (Number.isFinite(numero)) return `#n:${numero === 0 ? 0 : numero}`;
+    }
+    return `#s:${texto}`;
+  }
+  if (typeof valor === "number") return Number.isFinite(valor) ? `#n:${valor}` : "#z:";
+  if (typeof valor === "boolean") return `#b:${valor}`;
+  if (valor === null) return "#z:";
+  if (valor === undefined) return "#u:";
+  if (Array.isArray(valor)) return valor.map(onbCanonico);
+  if (typeof valor === "object") {
+    const saida: Record<string, unknown> = {};
+    const obj = valor as Record<string, unknown>;
+    for (const chave of Object.keys(obj).sort()) {
+      if (obj[chave] === undefined) continue;
+      saida[chave] = onbCanonico(obj[chave]);
+    }
+    return saida;
+  }
+  return valor;
+}
+
+function onbAssinaturaConfig(config: unknown, extras: unknown = null): string {
+  return JSON.stringify([onbCanonico(config), onbCanonico(extras)]);
+}
+
+function onbFormularioAlterado(carregado: string | null, atual: string): boolean {
+  return carregado !== null && carregado !== atual;
+}

@@ -533,7 +533,6 @@
 
           <section class="card" aria-labelledby="titulo-mascote">
             <h2 id="titulo-mascote">Nome e chamados no chat</h2>
-            <p class="hint">Estes campos são salvos em Configurações, no botão "Salvar e reiniciar".</p>
             <label class="field" for="bot-name">
               <span>Nome</span>
               <input id="bot-name" type="text" />
@@ -1042,6 +1041,17 @@
           </section>
         </section>
       </main>
+    </div>
+    <div id="unsaved-bar" class="unsaved-bar" hidden>
+      <div class="unsaved-bar-inner">
+        <p id="unsaved-message" class="unsaved-message" role="status" aria-live="polite">
+          Você tem alterações não salvas
+        </p>
+        <div class="actions">
+          <button type="button" id="unsaved-save">Salvar e reiniciar</button>
+          <button type="button" id="unsaved-discard" class="secondary">Descartar</button>
+        </div>
+      </div>
     </div>
     <script src="/dist/onboarding-logic.js"></script>
     <script type="module" src="/dist/panel.js"></script>

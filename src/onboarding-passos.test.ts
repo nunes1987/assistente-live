@@ -29,6 +29,8 @@ async function loadLogic(): Promise<Record<string, any>> {
     "onbFalhaDeIa",
     "onbAvisoLlm",
     "onbTentarCopiar",
+    "onbAssinaturaConfig",
+    "onbFormularioAlterado",
   ];
   vm.runInContext(`${js}\n;globalThis.__onb = { ${names.join(", ")} };`, context, { filename: "onboarding-logic.js" });
   return (context as any).__onb;

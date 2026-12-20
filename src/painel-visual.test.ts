@@ -331,3 +331,51 @@ test("painel: botão de rever o primeiro uso e seção de ajuda", async () => {
   assert.match(ts, /showWelcomeButton\.addEventListener\("click", \(\) => \{\s*onbAbrir\(1, false\)/);
   assert.match(html, /id="ajuda"[\s\S]*README\.md/);
 });
+
+test("painel: barra fixa de alterações não salvas fica fora do formulário e começa escondida", async () => {
+  const { html, ts } = await readPanel();
+  const form = /<form id="config-form"[\s\S]*?<\/form>/.exec(html);
+  assert.ok(form, "formulário de configuração não encontrado");
+  assert.doesNotMatch(form[0], /unsaved-bar/, "a barra não pode ficar dentro de #config-form");
+  const barIdx = html.indexOf('id="unsaved-bar"');
+  assert.ok(barIdx > html.indexOf("</form>", html.indexOf('id="config-form"')));
+  const tag = /<div id="unsaved-bar"[^>]*>/.exec(html)?.[0] ?? "";
+  assert.match(tag, /\bhidden\b/, "a barra começa escondida");
+  assert.match(html, /id="unsaved-message"[^>]*role="status"[^>]*aria-live="polite"/);
+  assert.match(html, /id="unsaved-message"[^>]*>\s*Você tem alterações não salvas\s*<\/p>/);
+  assert.match(html, /<button type="button" id="unsaved-save">Salvar e reiniciar<\/button>/);
+  assert.match(html, /<button type="button" id="unsaved-discard"[^>]*>Descartar<\/button>/);
+  assert.match(ts, /unsavedSaveButton\.addEventListener\("click"/);
+  assert.match(ts, /configForm\.requestSubmit\(saveButton\)/, "botão da barra dispara o mesmo submit de #save-config");
+  assert.match(ts, /unsavedDiscardButton\.addEventListener\("click"/);
+  assert.match(
+    ts,
+    /if \(await loadConfig\(\)\) setStatus\(configStatus, "Alterações descartadas\.", "ok"\)/,
+    "Descartar recarrega /api/config sem reiniciar",
+  );
+  assert.match(
+    ts,
+    /window\.addEventListener\("beforeunload", \(event\) => \{[\s\S]*?if \(!formularioSujo\(\)\) return;[\s\S]*?event\.preventDefault\(\);/,
+  );
+});
+
+test("painel: barra fixa fica acima da barra de abas no modo estreito e não cobre o campo focado", async () => {
+  const { css, ts } = await readPanel();
+  assert.match(css, /\.unsaved-bar\s*\{[^}]*position:\s*fixed;[^}]*bottom:\s*0;/);
+  assert.match(css, /\.unsaved-bar\s*\{[^}]*z-index:\s*25;/);
+  assert.match(css, /\.nav\s*\{[^}]*position:\s*fixed;[\s\S]*?z-index:\s*30;/);
+  assert.match(css, /\.unsaved-bar-inner\s*\{[^}]*flex-wrap:\s*wrap;/);
+  assert.match(
+    css,
+    /@media\s*\(max-width:\s*560px\)[\s\S]*\.unsaved-bar\s*\{[^}]*bottom:\s*calc\(var\(--tabbar-h\)\s*\+\s*4px\);/,
+    "a barra precisa ficar acima da barra de abas inferior",
+  );
+  assert.match(css, /@media\s*\(max-width:\s*560px\)[\s\S]*\.unsaved-bar \.actions\s*\{[^}]*grid-template-columns:\s*1fr 1fr;/);
+  assert.match(css, /\.panel-body\.com-barra-salvar \.main\s*\{[^}]*padding-bottom:/);
+  assert.match(css, /scroll-padding-bottom:/, "campos focados não podem parar atrás da barra");
+  assert.match(ts, /scrollIntoView\(\{ block: "nearest" \}\)/);
+  assert.match(ts, /const SECOES_COM_CONFIG: PainelSecaoId\[\] = \["personalidade", "memoria", "configuracoes"\];/);
+  assert.match(ts, /const visivel = !onbAberto && SECOES_COM_CONFIG\.includes\(painelSecaoAtual\) && formularioSujo\(\);/);
+  assert.match(ts, /document\.body\.classList\.toggle\("com-barra-salvar", visivel\)/);
+});
+
