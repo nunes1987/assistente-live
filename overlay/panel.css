@@ -88,10 +88,12 @@ body.panel-body {
   outline-offset: 2px;
 }
 
-/* Títulos recebem foco só para leitores de tela ao trocar de seção. */
-.view-title:focus-visible,
-#welcome-title:focus-visible {
-  outline: none;
+/* Títulos recebem foco programático ao trocar de seção, de passo ou concluir o guia. */
+[tabindex="-1"]:focus,
+.view-title:focus,
+#welcome-title:focus {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .skip-link {
@@ -755,11 +757,6 @@ button:disabled {
   margin: 0;
   font: 500 19px/1.2 "Pixelify Sans", "Nunito", sans-serif;
   color: var(--ink);
-}
-
-.onb-step h3:focus-visible,
-#welcome-title:focus-visible {
-  outline: none;
 }
 
 .onb-step h4,

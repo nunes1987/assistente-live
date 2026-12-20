@@ -140,6 +140,18 @@ test("painel: todo id usado por byId em panel.ts existe no HTML", async () => {
 test("painel: :focus-visible, alvos >= 40px e prefers-reduced-motion no CSS", async () => {
   const { css } = await readPanel();
   assert.match(css, /:focus-visible\s*\{[^}]*outline:\s*3px solid/);
+  assert.match(
+    css,
+    /\[tabindex="-1"\]:focus[^{]*\{[^}]*outline:\s*3px solid var\(--focus\)[^}]*outline-offset:\s*2px/,
+    "títulos com tabindex=-1 precisam de anel de foco visível",
+  );
+  assert.match(css, /#welcome-title:focus[^{]*\{[^}]*outline:\s*3px solid/);
+  assert.doesNotMatch(
+    css,
+    /(?:\.view-title|#welcome-title|\[tabindex="-1"\])[^{]*\{[^}]*outline:\s*(?:none|0)\b/,
+    "nenhum título pode remover o foco sem substituto",
+  );
+  assert.doesNotMatch(css, /:focus\s*\{[^}]*outline:\s*none/);
   assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
   assert.match(css, /@media\s*\(max-width:\s*560px\)/, "layout estreito em <= 560px");
   assert.match(css, /position:\s*fixed;[\s\S]*?bottom:\s*0/, "barra de abas inferior no modo estreito");
@@ -163,6 +175,9 @@ test("painel: temas claro e escuro passam no contraste WCAG dos pares usados", a
     ["err", "panel", 4.5],
     ["line-strong", "panel", 3],
     ["line-strong", "bg2", 3],
+    ["focus", "bg", 3],
+    ["focus", "panel", 3],
+    ["focus", "bg2", 3],
   ];
   for (const tema of ["dark", "light"] as const) {
     const t = tokens(tokenBlock(css, tema));
