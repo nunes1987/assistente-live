@@ -71,7 +71,23 @@ interface ConfigData {
     follows: boolean;
     minBits: number;
   };
+  memory: {
+    enabled: boolean;
+    notes: boolean;
+  };
   appearance: PanelAppearance;
+}
+
+interface ViewerEntry {
+  key: string;
+  platform: string;
+  userId: string;
+  user: string;
+  firstSeen: number;
+  lastSeen: number;
+  lives: number;
+  messages: number;
+  notes: string[];
 }
 
 interface PanelAppearance {
@@ -214,6 +230,12 @@ const alertTestResult = byId<HTMLParagraphElement>("alert-test-result");
 const searchEnabled = byId<HTMLInputElement>("search-enabled");
 const searchCooldown = byId<HTMLInputElement>("search-cooldown");
 const searchKeyStatus = byId<HTMLParagraphElement>("search-key-status");
+const memoryEnabled = byId<HTMLInputElement>("memory-enabled");
+const memoryNotes = byId<HTMLInputElement>("memory-notes");
+const viewersRefreshButton = byId<HTMLButtonElement>("viewers-refresh");
+const viewersClearButton = byId<HTMLButtonElement>("viewers-clear");
+const viewersStatus = byId<HTMLParagraphElement>("viewers-status");
+const viewersBody = byId<HTMLTableSectionElement>("viewers-body");
 const voiceListenButton = byId<HTMLButtonElement>("voice-listen");
 const voiceStatus = byId<HTMLParagraphElement>("voice-status");
 const voiceTranscript = byId<HTMLSpanElement>("voice-transcript");
@@ -373,6 +395,9 @@ function fillForm(data: ConfigResponse): void {
   alertsFollows.checked = c.alerts.follows;
   alertsMinBits.value = String(c.alerts.minBits);
 
+  memoryEnabled.checked = c.memory?.enabled !== false;
+  memoryNotes.checked = c.memory?.notes !== false;
+
   searchEnabled.checked = c.search.enabled;
   searchCooldown.value = String(c.search.cooldownSeconds);
   searchKeyStatus.textContent = data.searchKeyFromEnv
@@ -482,6 +507,10 @@ function buildConfig(): ConfigData {
       enabled: alertsEnabled.checked,
       follows: alertsFollows.checked,
       minBits: num(alertsMinBits),
+    },
+    memory: {
+      enabled: memoryEnabled.checked,
+      notes: memoryNotes.checked,
     },
     appearance: {
       bubbleStyle: appBubbleStyle.value,
@@ -824,6 +853,96 @@ configForm.addEventListener("submit", async (event) => {
   }
   await waitForServer(panelUrl);
   location.href = panelUrl;
+});
+
+function formatDay(epochMs: number): string {
+  const date = new Date(epochMs);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString("pt-BR");
+}
+
+function renderViewers(viewers: ViewerEntry[]): void {
+  viewersBody.textContent = "";
+  if (viewers.length === 0) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 7;
+    cell.textContent = "Nenhum viewer lembrado ainda.";
+    row.appendChild(cell);
+    viewersBody.appendChild(row);
+    return;
+  }
+  for (const entry of viewers) {
+    const row = document.createElement("tr");
+    const cells = [
+      entry.user,
+      entry.platform,
+      String(entry.lives),
+      String(entry.messages),
+      entry.notes.join("; "),
+      formatDay(entry.lastSeen),
+    ];
+    for (const text of cells) {
+      const cell = document.createElement("td");
+      cell.textContent = text;
+      row.appendChild(cell);
+    }
+    const actionCell = document.createElement("td");
+    const forgetButton = document.createElement("button");
+    forgetButton.type = "button";
+    forgetButton.className = "secondary";
+    forgetButton.textContent = "Esquecer";
+    forgetButton.addEventListener("click", () => void forgetViewer(entry.key));
+    actionCell.appendChild(forgetButton);
+    row.appendChild(actionCell);
+    viewersBody.appendChild(row);
+  }
+}
+
+async function loadViewers(): Promise<void> {
+  try {
+    const response = await fetch("/api/viewers");
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = (await response.json()) as { viewers?: unknown };
+    if (!Array.isArray(data.viewers)) throw new Error("resposta inválida");
+    const viewers = data.viewers as ViewerEntry[];
+    renderViewers(viewers);
+    setStatus(viewersStatus, `${viewers.length} viewer(s) lembrado(s).`, "ok");
+  } catch {
+    setStatus(viewersStatus, "Não foi possível carregar a lista de viewers.", "error");
+  }
+}
+
+async function forgetViewer(key: string): Promise<void> {
+  try {
+    const response = await fetch("/api/viewers/forget", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key }),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    await loadViewers();
+  } catch {
+    setStatus(viewersStatus, "Não foi possível esquecer esse viewer.", "error");
+  }
+}
+
+viewersRefreshButton.addEventListener("click", () => void loadViewers());
+
+viewersClearButton.addEventListener("click", () => {
+  if (!confirm("Apagar tudo sobre todos os viewers lembrados?")) return;
+  void (async () => {
+    try {
+      const response = await fetch("/api/viewers/clear", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      await loadViewers();
+    } catch {
+      setStatus(viewersStatus, "Não foi possível apagar a memória dos viewers.", "error");
+    }
+  })();
 });
 
 function renderPersonaCount(): void {

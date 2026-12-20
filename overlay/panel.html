@@ -435,6 +435,41 @@
           </fieldset>
 
           <fieldset>
+            <legend>Memória dos viewers</legend>
+            <label class="toggle" for="memory-enabled">
+              <input id="memory-enabled" type="checkbox" />
+              <span>Lembrar dos viewers</span>
+            </label>
+            <label class="toggle" for="memory-notes">
+              <input id="memory-notes" type="checkbox" />
+              <span>Guardar notas da IA</span>
+            </label>
+            <p class="hint">
+              Fica salvo só neste computador, em <code>memoria/viewers.json</code>. O viewer pode pedir "esquece de mim" no
+              chat. Você pode esquecer um viewer ou apagar tudo aqui.
+            </p>
+            <div class="actions">
+              <button type="button" id="viewers-refresh" class="secondary">Atualizar lista</button>
+              <button type="button" id="viewers-clear" class="secondary">Apagar tudo</button>
+            </div>
+            <p id="viewers-status" class="status" role="status"></p>
+            <table>
+              <thead>
+                <tr>
+                  <th>Nome</th>
+                  <th>Plataforma</th>
+                  <th>Lives</th>
+                  <th>Mensagens</th>
+                  <th>Notas</th>
+                  <th>Último dia</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="viewers-body"></tbody>
+            </table>
+          </fieldset>
+
+          <fieldset>
             <legend>Servidor</legend>
             <label class="field" for="server-port">
               <span>Porta do painel e do overlay</span>
