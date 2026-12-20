@@ -39,6 +39,7 @@ interface CheckActionsResponse {
   missing: string[];
   found: string[];
   message: string;
+  similar: Array<{ expected: string; found: string }>;
 }
 
 interface LlmTestResponse {
@@ -360,8 +361,12 @@ const onbActionKick = byId<HTMLElement>("onb-action-kick");
 const onbCopyTwitch = byId<HTMLButtonElement>("onb-copy-twitch");
 const onbCopyYoutube = byId<HTMLButtonElement>("onb-copy-youtube");
 const onbCopyKick = byId<HTMLButtonElement>("onb-copy-kick");
+const onbJeitoRapido = byId<HTMLDivElement>("onb-jeito-rapido");
+const onbCopyPack = byId<HTMLButtonElement>("onb-copy-pack");
+const onbPackIndisponivel = byId<HTMLParagraphElement>("onb-pack-indisponivel");
 const onbCheckActions = byId<HTMLButtonElement>("onb-check-actions");
 const onbActionsResult = byId<HTMLParagraphElement>("onb-actions-result");
+const onbActionsSimilar = byId<HTMLUListElement>("onb-actions-similar");
 const onbConfirmReply = byId<HTMLInputElement>("onb-confirm-reply");
 const onbReplyTwitch = byId<HTMLButtonElement>("onb-reply-twitch");
 const onbReplyYoutube = byId<HTMLButtonElement>("onb-reply-youtube");
@@ -1567,6 +1572,11 @@ function onbSincronizarCampos(): void {
   onbActionTwitch.textContent = actionTwitch.value.trim();
   onbActionYoutube.textContent = actionYoutube.value.trim();
   onbActionKick.textContent = actionKick.value.trim();
+  if (onbConfigSalva) {
+    const padrao = onbUsaAcoesPadrao(onbConfigSalva);
+    onbJeitoRapido.hidden = !padrao;
+    onbPackIndisponivel.hidden = padrao;
+  }
 }
 
 function onbLigarTexto(canonico: HTMLInputElement, espelho: HTMLInputElement): void {
@@ -1754,6 +1764,17 @@ for (const botao of Array.from(document.querySelectorAll<HTMLButtonElement>(".on
 onbCopyTwitch.addEventListener("click", () => onbCopiarComBotao(onbCopyTwitch, onbActionTwitch.textContent ?? ""));
 onbCopyYoutube.addEventListener("click", () => onbCopiarComBotao(onbCopyYoutube, onbActionYoutube.textContent ?? ""));
 onbCopyKick.addEventListener("click", () => onbCopiarComBotao(onbCopyKick, onbActionKick.textContent ?? ""));
+onbCopyPack.addEventListener("click", () => onbCopiarComBotao(onbCopyPack, ONB_ACOES_PRONTAS));
+
+function onbMostrarSimilares(similares: Array<{ expected: string; found: string }>): void {
+  onbActionsSimilar.textContent = "";
+  onbActionsSimilar.hidden = similares.length === 0;
+  for (const item of similares) {
+    const li = document.createElement("li");
+    li.textContent = `Encontrei '${item.found}': renomeie para exatamente '${item.expected}'`;
+    onbActionsSimilar.appendChild(li);
+  }
+}
 
 onbCheck1.addEventListener("click", () => {
   const nome = onbBotName.value.trim();
@@ -1804,6 +1825,7 @@ onbCheckActions.addEventListener("click", async () => {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = (await response.json()) as CheckActionsResponse;
     onbAcoesResultado = { connected: data.connected, missing: data.missing };
+    onbMostrarSimilares(data.similar ?? []);
     const completo = data.connected && data.missing.length === 0;
     let texto = data.message;
     if (data.connected && data.missing.length > 0) {
@@ -1812,6 +1834,7 @@ onbCheckActions.addEventListener("click", async () => {
     setStatus(onbActionsResult, `${completo ? "ok" : "pendente"} — ${texto}`, completo ? "ok" : "error");
     onbAtualizarDinamicos();
   } catch {
+    onbMostrarSimilares([]);
     setStatus(onbActionsResult, "Não foi possível conferir as ações agora. Tente de novo.", "error");
   } finally {
     onbCheckActions.disabled = false;

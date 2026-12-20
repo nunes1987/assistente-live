@@ -817,6 +817,18 @@ button:disabled {
   font-weight: 900;
 }
 
+.onb-similar {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
 .onb-url-row {
   display: flex;
   flex-wrap: wrap;

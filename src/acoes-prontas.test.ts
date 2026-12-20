@@ -116,6 +116,14 @@ test("ações prontas: pacote do repositório decodifica e tem exatamente as 3 a
   assert.deepEqual([...nomes].sort(), Object.values(DEFAULT_CONFIG.streamerbot.replyActions).sort());
 });
 
+test("ações prontas: texto embutido no guia é idêntico ao arquivo docs", () => {
+  const docs = readFileSync(PACK_PATH, "utf8").trim();
+  const logic = readFileSync(new URL("../overlay/src/onboarding-logic.ts", import.meta.url), "utf8");
+  const embutido = /const ONB_ACOES_PRONTAS =\s*"([A-Za-z0-9+/=]+)";/.exec(logic)?.[1];
+  assert.ok(embutido, "onboarding-logic.ts deve embutir ONB_ACOES_PRONTAS em base64");
+  assert.equal(embutido, docs, "ONB_ACOES_PRONTAS deve ser igual a docs/streamerbot/acoes-streamerbot.txt");
+});
+
 test("ações prontas: teste hostil rejeita autor, trigger, comando, nome errado, sub-ação errada e dado sensível", () => {
   const hostil = (mudar: (pack: Record<string, any>) => void): string => {
     const pack = JSON.parse(JSON.stringify(decodePack(readFileSync(PACK_PATH, "utf8")))) as Record<string, any>;

@@ -214,51 +214,74 @@
                 <p id="onb-sb-result" class="status" role="status" aria-live="polite"></p>
 
                 <h4>As 3 ações de resposta</h4>
-                <p class="hint">
-                  Crie cada ação com o nome exato abaixo: Add &gt; Twitch|Kick|YouTube &gt; Send Message to Channel,
-                  texto <code>%message%</code>, sem trigger.
-                </p>
-                <div class="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Plataforma</th>
-                        <th>Nome da ação</th>
-                        <th></th>
-                        <th>Instrução</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td>Twitch</td>
-                        <td><code id="onb-action-twitch"></code></td>
-                        <td>
-                          <button type="button" class="secondary onb-copy" id="onb-copy-twitch">Copiar nome</button>
-                        </td>
-                        <td class="hint">Add &gt; Twitch &gt; Send Message to Channel, texto %message%, sem trigger.</td>
-                      </tr>
-                      <tr>
-                        <td>Kick</td>
-                        <td><code id="onb-action-kick"></code></td>
-                        <td>
-                          <button type="button" class="secondary onb-copy" id="onb-copy-kick">Copiar nome</button>
-                        </td>
-                        <td class="hint">
-                          Add &gt; Kick &gt; Send Message to Channel, texto %message%, sem trigger. O suporte a variáveis
-                          no Kick não foi confirmado.
-                        </td>
-                      </tr>
-                      <tr>
-                        <td>YouTube</td>
-                        <td><code id="onb-action-youtube"></code></td>
-                        <td>
-                          <button type="button" class="secondary onb-copy" id="onb-copy-youtube">Copiar nome</button>
-                        </td>
-                        <td class="hint">Add &gt; YouTube &gt; Send Message to Channel, texto %message%, sem trigger.</td>
-                      </tr>
-                    </tbody>
-                  </table>
+                <div id="onb-jeito-rapido" class="card onb-option">
+                  <h4>Jeito rápido</h4>
+                  <p class="hint">
+                    Clique em "Copiar ações prontas". No Streamer.bot, clique em Import na barra de ferramentas, cole
+                    o texto e clique em Import. As 3 ações são criadas com os nomes abaixo, cada uma com Send Message
+                    to Channel e texto <code>%message%</code>, sem trigger.
+                  </p>
+                  <div class="actions">
+                    <button type="button" id="onb-copy-pack" class="secondary">Copiar ações prontas</button>
+                  </div>
+                  <p class="onb-warning">
+                    Se você já tem ações com esses nomes, o Streamer.bot cria cópias com (Copy). Apague as antigas e
+                    renomeie as novas para o nome exato.
+                  </p>
                 </div>
+                <p id="onb-pack-indisponivel" class="onb-warning" hidden>
+                  Seus nomes de ação são diferentes dos padrões: crie à mão ou ajuste os nomes
+                </p>
+                <details id="onb-criar-mao" class="card config-group">
+                  <summary>Criar à mão</summary>
+                  <div class="details-body">
+                    <p class="hint">
+                      Crie cada ação com o nome exato abaixo: Add &gt; Twitch|Kick|YouTube &gt; Send Message to
+                      Channel, texto <code>%message%</code>, sem trigger.
+                    </p>
+                    <div class="table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Plataforma</th>
+                            <th>Nome da ação</th>
+                            <th></th>
+                            <th>Instrução</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr>
+                            <td>Twitch</td>
+                            <td><code id="onb-action-twitch"></code></td>
+                            <td>
+                              <button type="button" class="secondary onb-copy" id="onb-copy-twitch">Copiar nome</button>
+                            </td>
+                            <td class="hint">Add &gt; Twitch &gt; Send Message to Channel, texto %message%, sem trigger.</td>
+                          </tr>
+                          <tr>
+                            <td>Kick</td>
+                            <td><code id="onb-action-kick"></code></td>
+                            <td>
+                              <button type="button" class="secondary onb-copy" id="onb-copy-kick">Copiar nome</button>
+                            </td>
+                            <td class="hint">
+                              Add &gt; Kick &gt; Send Message to Channel, texto %message%, sem trigger. O suporte a
+                              variáveis no Kick não foi confirmado.
+                            </td>
+                          </tr>
+                          <tr>
+                            <td>YouTube</td>
+                            <td><code id="onb-action-youtube"></code></td>
+                            <td>
+                              <button type="button" class="secondary onb-copy" id="onb-copy-youtube">Copiar nome</button>
+                            </td>
+                            <td class="hint">Add &gt; YouTube &gt; Send Message to Channel, texto %message%, sem trigger.</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </details>
                 <p id="onb-youtube-warning" class="onb-warning">
                   Pode falhar: a documentação do Streamer.bot diz que essa sub-ação aceita só texto simples. Não foi
                   testado. Se aparecer %message% no chat, use o plano B
@@ -288,6 +311,7 @@
                   <button type="button" id="onb-check-actions" class="secondary">Conferir ações</button>
                 </div>
                 <p id="onb-actions-result" class="status" role="status" aria-live="polite"></p>
+                <ul id="onb-actions-similar" class="onb-similar" hidden></ul>
                 <label class="toggle" for="onb-confirm-reply">
                   <input id="onb-confirm-reply" type="checkbox" />
                   <span>Entendi que isso escreve no meu chat ao vivo</span>

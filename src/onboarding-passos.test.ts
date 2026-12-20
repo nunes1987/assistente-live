@@ -16,6 +16,7 @@ async function loadLogic(): Promise<Record<string, any>> {
     "onbSugestaoTeste",
     "onbTextoComGatilho",
     "onbAcoesEsperadas",
+    "onbUsaAcoesPadrao",
     "onbLerProgresso",
     "onbSalvarProgresso",
     "onbPodeTestarReply",
@@ -116,6 +117,27 @@ test("onboarding-logic: ações esperadas vêm da config", async () => {
   );
   assert.equal(acoes[1].name, "Mascote: Responder YouTube");
   assert.deepEqual(plain(onb.onbAcoesEsperadas(null)), []);
+});
+
+test("onboarding-logic: ações prontas só são oferecidas com os nomes padrão", async () => {
+  const onb = await loadLogic();
+  const config = ctxBase().config;
+  assert.equal(onb.onbUsaAcoesPadrao(config), true);
+  assert.equal(onb.onbUsaAcoesPadrao(null), false);
+  for (const [chave, valor] of [
+    ["twitch", "Outra Twitch"],
+    ["youtube", "Mascote: Responder Youtube"],
+    ["kick", "Outra Kick"],
+  ] as const) {
+    const mudado = plain({
+      ...config,
+      streamerbot: {
+        ...config.streamerbot,
+        replyActions: { ...config.streamerbot.replyActions, [chave]: valor },
+      },
+    });
+    assert.equal(onb.onbUsaAcoesPadrao(mudado), false, `nome diferente em ${chave} não pode oferecer o pacote`);
+  }
 });
 
 test("onboarding-logic: progresso local tolera lixo e salva ok/pulado", async () => {
@@ -321,6 +343,30 @@ test("onboarding: aviso do YouTube e plano B marcado como nao testado", async ()
   assert.ok(wizard.includes('if (!CPH.TryGetArg("message", out string message) || string.IsNullOrWhiteSpace(message)) return false;'));
   assert.ok(wizard.includes("CPH.SendYouTubeMessage(message);"));
   assert.ok(wizard.includes("public class CPHInline"));
+});
+
+test("onboarding: passo 3 oferece ações prontas e mantém o criar à mão recolhido", async () => {
+  const { html, ts } = await readFiles();
+  const wizard = wizardHtml(html).replace(/\s+/g, " ");
+  assert.match(wizard, /id="onb-jeito-rapido"[^>]*> <h4>Jeito rápido<\/h4>/);
+  assert.match(wizard, /id="onb-copy-pack"[^>]*>Copiar ações prontas</);
+  assert.ok(
+    wizard.includes(
+      "Se você já tem ações com esses nomes, o Streamer.bot cria cópias com (Copy). Apague as antigas e renomeie as novas para o nome exato.",
+    ),
+    "aviso de cópia (Copy) mudou",
+  );
+  assert.ok(
+    wizard.includes("Seus nomes de ação são diferentes dos padrões: crie à mão ou ajuste os nomes"),
+    "aviso de nomes diferentes mudou",
+  );
+  const detalhes = wizard.indexOf('<details id="onb-criar-mao"');
+  assert.ok(detalhes > 0, "detalhes Criar à mão ausente");
+  assert.match(wizard.slice(detalhes, detalhes + 160), /<summary>Criar à mão<\/summary>/);
+  assert.ok(wizard.indexOf('id="onb-action-youtube"') > detalhes, "tabela manual deve ficar dentro de Criar à mão");
+  assert.match(ts, /onbCopyPack\.addEventListener\("click"/);
+  assert.match(ts, /onbUsaAcoesPadrao\(onbConfigSalva\)/);
+  assert.ok(ts.includes("Encontrei '${item.found}': renomeie para exatamente '${item.expected}'"));
 });
 
 test("onboarding: test-reply só é chamado depois do checkbox de confirmação", async () => {

@@ -44,6 +44,16 @@ interface OnbContexto {
 
 const ONB_PASSOS = [1, 2, 3, 4, 5, 6];
 
+const ONB_ACOES_PADRAO = {
+  twitch: "Mascote: Responder Twitch",
+  youtube: "Mascote: Responder YouTube",
+  kick: "Mascote: Responder Kick",
+};
+
+// Conteúdo de docs/streamerbot/acoes-streamerbot.txt embutido: script global não busca rota nova.
+const ONB_ACOES_PRONTAS =
+  "U0JBRR+LCAAAAAAAAv/NlW1r2zAQx7+KMBQ2iIL8bOddV/bENhhtGIzRF2fpnIjalifJSUvJd++5cbKu7Yu9KKwGG+l80t39fz7rNmjRQ7C4DTpoMVgEp85p57HzyL7qDTLOQBp0TCGz6HrjyHsWwODXxpI7jTdonTYdTcK5mAuyKHTS6t7vrUta93QT9ma51V6uZ+yLllcz9tMMy6HCt6wHC8ywR3nM2RkoYEMLDLuNBnbSonOwwhMGhsk1+Pk+LXM+dKdyH7obmmYWtLrT7dD+OKQ5WneUJOzrhntnFyx+3QZaUb5xjJkUUc7zNAx5EmYRhzBVXEIJMdS5inCU4PeAwyiYmC7+zONwkTt2UDVI+3s7IE2vZTMo/GBN+4nqNPYmWNTQuL9ffcdO6W51fDUx+gZOGo8Ldj6K2Sm0bC8mxVlZM/R7MNBs4caRHsf1Fjpl2oM8k1GaTg7WktRHk7d6tSK9SJTLWeCG6vSBSB6vyTM4AqBIvf6zHY2X5sJbhPZ9p47mweE74w/lk7GpQF4d5vfCl1EiqrJMeFqg4olKYw5ZkvEyx1REQkq6KdgW9WpNO9G3Rpne9KRISCP6bqiEz+qA/ZHgmmS6pkW7y7HipoHeofo4inVf5W420U/zSkWhBB5WNdHP85hXVSx5KOq8VGGWFkX06uiPLfS/2P8DWBBFJWqsqJnKiCdJlHGo65RnGZRCiliopHwebJwKEb4YW5mHRVIq4CqsSp5kZcGLIk95UuYZ5ZgnsghfHdvpx/g68VbWgJLgRmoTbFEIpCaOeJXXyJNIUhen8dhPeVxgkWGK+Dzs5CVYX078pgKlaVtSZpptsXJGXqG/QLs5inC0njWaQk9Wr9vJY/fgjIuSEWNvrEc1cpxOvTx4es7sj0MOTb+GeRjs7gBb4IsGawcAAA==";
+
 const ONB_DESCARTES: Record<string, string> = {
   too_long: "Mensagem maior que o limite configurado em Moderação.",
   blocked: "Mensagem bloqueada pela lista de bloqueio.",
@@ -124,6 +134,16 @@ function onbAcoesEsperadas(config: OnbContexto["config"]): Array<{ platform: "tw
     { platform: "youtube", name: actions.youtube },
     { platform: "kick", name: actions.kick },
   ];
+}
+
+function onbUsaAcoesPadrao(config: OnbContexto["config"]): boolean {
+  if (!config) return false;
+  const atual = config.streamerbot.replyActions;
+  return (
+    atual.twitch === ONB_ACOES_PADRAO.twitch &&
+    atual.youtube === ONB_ACOES_PADRAO.youtube &&
+    atual.kick === ONB_ACOES_PADRAO.kick
+  );
 }
 
 function onbProgressoVazio(): OnbProgresso {
