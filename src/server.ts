@@ -15,9 +15,11 @@ import { TTS_PRESETS } from "./tts.ts";
 import type { ViewerEntry } from "./viewers.ts";
 
 const DEFAULT_OVERLAY_ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..", "overlay");
+const DEFAULT_SKIN_ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..", "skin");
 const MAX_BODY_BYTES = 16 * 1024;
 const AUDIO_PATH = /^\/audio\/([0-9a-f-]{36})\.mp3$/;
 const OVERLAY_TEST_TEXT = "Teste do overlay: se voce esta vendo isso no OBS, deu certo!";
+const SKIN_SPRITE_PNG = /^sprites\/([A-Za-z0-9_-]+\.png)$/;
 
 const CONTENT_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -102,6 +104,7 @@ export interface ServerOptions {
   port: number;
   pipeline: ServerPipeline;
   overlayRoot?: string;
+  skinDir?: string;
   admin?: ServerAdmin;
   audio?: { get(id: string): Buffer | undefined };
   appearance?: () => Appearance;
@@ -195,6 +198,7 @@ function readJsonBody(req: IncomingMessage): Promise<BodyResult> {
 export async function startServer(options: ServerOptions): Promise<StartedServer> {
   const { pipeline, admin, audio } = options;
   const overlayRoot = resolve(options.overlayRoot ?? DEFAULT_OVERLAY_ROOT);
+  const skinRoot = resolve(options.skinDir ?? DEFAULT_SKIN_ROOT);
   const wss = new WebSocketServer({ noServer: true });
   const panels = new Set<WebSocket>();
   wss.on("connection", (ws, req) => {
@@ -237,6 +241,20 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
     if (relative.includes("\0")) {
       sendText(res, 404, "Não encontrado");
       return;
+    }
+    const skinMatch = SKIN_SPRITE_PNG.exec(relative);
+    if (skinMatch) {
+      const skinTarget = resolve(skinRoot, skinMatch[1]);
+      if (skinTarget.startsWith(skinRoot + sep)) {
+        try {
+          const data = await readFile(skinTarget);
+          res.writeHead(200, { "Content-Type": "image/png", "Content-Length": data.length });
+          res.end(data);
+          return;
+        } catch {
+          // sem override na skin: cai para overlay/sprites
+        }
+      }
     }
     const target = resolve(overlayRoot, relative);
     if (target !== overlayRoot && !target.startsWith(overlayRoot + sep)) {
