@@ -1,0 +1,268 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const panelHtmlUrl = new URL("../overlay/panel.html", import.meta.url);
+const panelCssUrl = new URL("../overlay/panel.css", import.meta.url);
+const panelTsUrl = new URL("../overlay/src/panel.ts", import.meta.url);
+
+async function readPanel(): Promise<{ html: string; css: string; ts: string }> {
+  const [html, css, ts] = await Promise.all([
+    readFile(panelHtmlUrl, "utf8"),
+    readFile(panelCssUrl, "utf8"),
+    readFile(panelTsUrl, "utf8"),
+  ]);
+  return { html, css, ts };
+}
+
+const SECOES = ["ao-vivo", "personalidade", "memoria", "configuracoes", "ajuda"];
+
+function attrValues(html: string, tag: string, attr: string): string[] {
+  const tags = html.match(new RegExp(`<${tag}\\b[^>]*>`, "gi")) ?? [];
+  const out: string[] = [];
+  for (const t of tags) {
+    const m = new RegExp(`\\b${attr}="([^"]*)"`, "i").exec(t);
+    if (m) out.push(m[1]);
+  }
+  return out;
+}
+
+function tokenBlock(css: string, theme: "dark" | "light"): string {
+  const re = new RegExp(`html\\[data-theme="${theme}"\\][^{]*\\{([^}]*)\\}`, "i");
+  const m = re.exec(css);
+  assert.ok(m, `bloco de tokens do tema ${theme} não encontrado em panel.css`);
+  return m[1];
+}
+
+function tokens(block: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const m of block.matchAll(/--([a-z0-9-]+)\s*:\s*([^;]+);/gi)) {
+    out[m[1]] = m[2].trim();
+  }
+  return out;
+}
+
+function luminance(hex: string): number {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex.trim());
+  assert.ok(m, `cor hex inválida: ${hex}`);
+  const n = parseInt(m[1], 16);
+  const channels = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+function contrast(a: string, b: string): number {
+  const la = luminance(a);
+  const lb = luminance(b);
+  const [hi, lo] = la >= lb ? [la, lb] : [lb, la];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+test("painel: html em pt-BR, título genérico e folhas de estilo ligadas", async () => {
+  const { html, css } = await readPanel();
+  assert.match(html, /<html\s+lang="pt-BR"/);
+  assert.match(html, /<title>Painel do assistente<\/title>/);
+  assert.match(html, /<link\s+rel="stylesheet"\s+href="\/style\.css"\s*\/?>/);
+  assert.match(html, /<link\s+rel="stylesheet"\s+href="\/panel\.css"\s*\/?>/);
+  assert.ok(html.indexOf("/style.css") < html.indexOf("/panel.css"), "panel.css deve vir depois de style.css");
+  assert.doesNotMatch(css, /@font-face/i, "font-face fica em style.css, não duplicar em panel.css");
+});
+
+test("painel: sem nome fixo do mascote e sem handlers inline", async () => {
+  const { html, css, ts } = await readPanel();
+  for (const [nome, texto] of [
+    ["panel.html", html],
+    ["panel.css", css],
+    ["panel.ts", ts],
+  ] as const) {
+    assert.doesNotMatch(texto, /bolinha/i, `${nome} não pode fixar o nome "Bolinha"`);
+  }
+  assert.doesNotMatch(html, /\son[a-z]+\s*=\s*["']/i, "sem atributos de evento inline no HTML");
+});
+
+test("painel: pontos de referência (header, nav, main) e 5 seções navegáveis", async () => {
+  const { html, ts } = await readPanel();
+  assert.match(html, /<header\b/);
+  assert.match(html, /<nav\b[^>]*aria-label="[^"]+"/);
+  assert.match(html, /<main\b/);
+  const navMatch = /<nav\b[^>]*>([\s\S]*?)<\/nav>/.exec(html);
+  assert.ok(navMatch, "nav não encontrado");
+  const hrefs = [...navMatch[1].matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(hrefs, SECOES);
+  assert.match(navMatch[1], /aria-current="page"/, "item ativo do menu deve começar marcado");
+  for (const secao of SECOES) {
+    assert.match(html, new RegExp(`<section\\b[^>]*id="${secao}"[^>]*aria-labelledby="titulo-${secao}"`));
+  }
+  assert.match(html, /id="titulo-ao-vivo"[^>]*tabindex="-1"/, "títulos das seções recebem foco programático");
+  assert.match(ts, /setAttribute\("aria-current", "page"\)/);
+  assert.match(ts, /removeAttribute\("aria-current"\)/);
+  assert.match(ts, /addEventListener\("hashchange"/);
+});
+
+test("painel: toda section tem aria-labelledby apontando para um id existente", async () => {
+  const { html } = await readPanel();
+  const allIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+  const ids = new Set(allIds);
+  assert.equal(new Set(allIds).size, allIds.length, "não pode haver id duplicado");
+  const sections = html.match(/<section\b[^>]*>/gi) ?? [];
+  assert.ok(sections.length >= 12);
+  for (const tag of sections) {
+    const m = /\baria-labelledby="([^"]+)"/.exec(tag);
+    assert.ok(m, `section sem aria-labelledby: ${tag}`);
+    assert.ok(ids.has(m[1]), `aria-labelledby aponta para id inexistente: ${m[1]}`);
+  }
+});
+
+test("painel: todo campo de formulário tem label com for ou aria-label", async () => {
+  const { html } = await readPanel();
+  const labelsFor = new Set(attrValues(html, "label", "for"));
+  const controls = html.match(/<(input|select|textarea)\b[^>]*>/gi) ?? [];
+  assert.ok(controls.length >= 60, "esperava todos os campos atuais no painel");
+  for (const tag of controls) {
+    const id = /\bid="([^"]+)"/.exec(tag)?.[1];
+    const aria = /\baria-label="[^"]+"/.test(tag);
+    assert.ok(aria || (id !== undefined && labelsFor.has(id)), `campo sem label: ${tag}`);
+  }
+});
+
+test("painel: todo id usado por byId em panel.ts existe no HTML", async () => {
+  const { html, ts } = await readPanel();
+  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+  const byIds = [...ts.matchAll(/byId<[^>]+>\("([^"]+)"\)/g)].map((m) => m[1]);
+  assert.ok(byIds.length >= 80);
+  for (const id of byIds) {
+    assert.ok(ids.has(id), `panel.ts procura #${id}, que não existe em panel.html`);
+  }
+});
+
+test("painel: :focus-visible, alvos >= 40px e prefers-reduced-motion no CSS", async () => {
+  const { css } = await readPanel();
+  assert.match(css, /:focus-visible\s*\{[^}]*outline:\s*3px solid/);
+  assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+  assert.match(css, /@media\s*\(max-width:\s*560px\)/, "layout estreito em <= 560px");
+  assert.match(css, /position:\s*fixed;[\s\S]*?bottom:\s*0/, "barra de abas inferior no modo estreito");
+  assert.match(css, /min-height:\s*4[0-9]px/);
+  for (const regra of [/\.nav a\s*\{[^}]*min-height:\s*4[0-9]px/, /button\s*\{[^}]*min-height:\s*4[0-9]px/]) {
+    assert.match(css, regra);
+  }
+  assert.match(css, /box-shadow:\s*4px 4px 0 var\(--shadow\)/, "cartões com sombra dura");
+  assert.match(css, /\*,\s*\*::before,\s*\*::after\s*\{[^}]*animation-duration/, "reduced-motion desliga animações");
+});
+
+test("painel: temas claro e escuro passam no contraste WCAG dos pares usados", async () => {
+  const { css } = await readPanel();
+  const pares: Array<[string, string, number]> = [
+    ["ink", "bg", 4.5],
+    ["ink", "panel", 4.5],
+    ["acc-ink", "acc", 4.5],
+    ["muted", "panel", 4.5],
+    ["muted", "bg", 4.5],
+    ["soft", "panel", 4.5],
+    ["err", "panel", 4.5],
+    ["line-strong", "panel", 3],
+    ["line-strong", "bg2", 3],
+  ];
+  for (const tema of ["dark", "light"] as const) {
+    const t = tokens(tokenBlock(css, tema));
+    for (const [fg, bg, minimo] of pares) {
+      assert.ok(t[fg] && t[bg], `token ausente no tema ${tema}: --${fg} ou --${bg}`);
+      const valor = contrast(t[fg], t[bg]);
+      assert.ok(
+        valor >= minimo,
+        `tema ${tema}: --${fg} (${t[fg]}) sobre --${bg} (${t[bg]}) tem contraste ${valor.toFixed(2)} < ${minimo}`,
+      );
+    }
+  }
+});
+
+test("painel: tokens do tema seguem a direção aprovada", async () => {
+  const { css } = await readPanel();
+  const escuro = tokens(tokenBlock(css, "dark"));
+  const claro = tokens(tokenBlock(css, "light"));
+  assert.equal(escuro.bg.toLowerCase(), "#121a14");
+  assert.equal(escuro.panel.toLowerCase(), "#1b261d");
+  assert.equal(escuro.acc.toLowerCase(), "#5cbf6a");
+  assert.equal(escuro.soft.toLowerCase(), "#b8e986");
+  assert.equal(escuro.line.toLowerCase(), "#2b3a2e");
+  assert.equal(claro.bg.toLowerCase(), "#fffdf5");
+});
+
+test("painel: tema salvo em painel-tema, query tema e toggle presente", async () => {
+  const { html, ts } = await readPanel();
+  assert.match(html, /id="theme-toggle"/);
+  assert.match(ts, /"painel-tema"/);
+  assert.match(ts, /new URLSearchParams\(location\.search\)\.get\("tema"\)/);
+  assert.match(ts, /prefers-color-scheme:\s*light/);
+  assert.match(ts, /dataset\.theme/);
+  assert.match(ts, /localStorage\.setItem\(PAINEL_TEMA_KEY/);
+});
+
+test("painel: mascote por expressão, nome da config e fallback genérico no painel.ts", async () => {
+  const { html, ts } = await readPanel();
+  assert.match(html, /id="mascot-img"[^>]*src="\/sprites\/neutro-0\.png"[^>]*alt=""/);
+  assert.match(html, /Seu assistente/);
+  assert.match(ts, /PAINEL_NOME_PADRAO = "Seu assistente"/);
+  assert.match(ts, /\/sprites\/\$\{expr\}-0\.png/);
+  for (const expr of ["neutro", "feliz", "bravo", "pensando"]) {
+    assert.match(ts, new RegExp(`"${expr}"`));
+  }
+  assert.match(ts, /painelDefinirNome\(c\.bot\.name\)/);
+  assert.match(ts, /sbEnabled\.checked && state\.streamerbot === "disconnected"/);
+  assert.match(ts, /entry\.kind === "error" && recente\(entry\.time\)/);
+  assert.match(ts, /ultima\.kind === "in" && recente\(ultima\.time\)/);
+});
+
+test("painel: sem innerHTML com dado dinâmico e texto sempre por textContent", async () => {
+  const { ts } = await readPanel();
+  assert.doesNotMatch(ts, /\.innerHTML\s*=/);
+  assert.doesNotMatch(ts, /insertAdjacentHTML|outerHTML\s*=|document\.write/);
+  assert.match(ts, /textContent/);
+});
+
+test("painel: registro com filtros por tipo e chips acessíveis", async () => {
+  const { html, ts } = await readPanel();
+  for (const filtro of ["all", "in", "out", "drop", "error"]) {
+    assert.match(html, new RegExp(`data-log-filter="${filtro}"[^>]*aria-pressed="(true|false)"`));
+  }
+  const chips = html.match(/data-log-filter="/g) ?? [];
+  assert.equal(chips.length, 5);
+  assert.match(ts, /painelLogFiltro === "all" \? entries : entries\.filter/);
+  assert.match(ts, /setAttribute\("aria-pressed"/);
+});
+
+test("painel: toda id do painel original continua presente", async () => {
+  const { html } = await readPanel();
+  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+  const originais = [
+    "afk", "afk-state", "ai-status", "alerts-enabled", "alerts-follows", "alerts-min-bits", "alert-test-result",
+    "app-border-color", "app-bubble-color", "app-bubble-side", "app-bubble-style", "app-font", "app-font-size",
+    "app-hold-seconds", "app-mascot-scale", "app-preview", "app-preview-balloon", "app-preview-mascot",
+    "app-text-color", "app-typing-speed", "app-typing-speed-range", "bot-ignore", "bot-name", "bot-triggers",
+    "config-form", "config-status", "copy-overlay-url", "copy-status", "llm-api-key", "llm-base-url",
+    "llm-clear-key", "llm-key-note", "llm-max-tokens", "llm-model", "llm-preset", "llm-temperature",
+    "llm-test-result", "llm-timeout", "log", "memory-enabled", "memory-notes", "mod-anti-spam", "mod-blocklist",
+    "mod-global-cooldown", "mod-max-chars", "mod-max-queue", "mod-user-cooldown", "mute", "mute-state",
+    "obs-clear-password", "obs-dot", "obs-enabled", "obs-host", "obs-password", "obs-port", "obs-status",
+    "overlay-url", "persona-count", "persona-form", "persona-status", "persona-text", "save-config", "save-persona",
+    "sb-action-kick", "sb-action-twitch", "sb-action-youtube", "sb-dot", "sb-enabled", "sb-endpoint", "sb-host",
+    "sb-port", "sb-status", "search-cooldown", "search-enabled", "search-key-status", "server-port",
+    "spontaneous-enabled", "spontaneous-interval", "test-alert", "test-form", "test-llm", "test-status",
+    "test-text", "test-tts", "test-user", "tts-enabled", "tts-preset", "tts-test-result", "viewers-body",
+    "viewers-clear", "viewers-refresh", "viewers-status", "voice-clip-action", "voice-enabled", "voice-listen",
+    "voice-listen-action", "voice-outcome", "voice-replay-action", "voice-scene-action", "voice-scenes",
+    "voice-source-action", "voice-sources", "voice-status", "voice-timeout-kick", "voice-timeout-seconds",
+    "voice-timeout-twitch", "voice-timeout-youtube", "voice-transcript", "welcome-card",
+  ];
+  const faltando = originais.filter((id) => !ids.has(id));
+  assert.deepEqual(faltando, []);
+});
+
+test("painel: botão de rever o primeiro uso e seção de ajuda", async () => {
+  const { html, ts } = await readPanel();
+  assert.match(html, /id="show-welcome"[^>]*>Rever o primeiro uso</);
+  assert.match(ts, /showWelcomeButton\.addEventListener\("click"/);
+  assert.match(ts, /painelBoasVindasFixas = true/);
+  assert.match(html, /id="ajuda"[\s\S]*README\.md/);
+});
