@@ -275,6 +275,30 @@ test("painel: toda id do painel original continua presente", async () => {
   assert.deepEqual(faltando, []);
 });
 
+test("painel: número dos passos e dígitos da marca saem do Pixelify Sans para o Nunito", async () => {
+  const { html, css, ts } = await readPanel();
+  for (let n = 1; n <= 6; n++) {
+    const heading = new RegExp(`<h3 id="onb-step-${n}-title"[^>]*>(.*?)</h3>`).exec(html);
+    assert.ok(heading, `título do passo ${n} não encontrado`);
+    assert.match(
+      heading[1],
+      new RegExp(`^<span class="num">${n}\\.</span> [^0-9<][^<]*$`),
+      `título do passo ${n} não pode começar com dígito solto no Pixelify: ${heading[1]}`,
+    );
+  }
+  const regraH3 = /\.onb-step h3\s*\{([^}]*)\}/.exec(css);
+  assert.ok(regraH3, "regra .onb-step h3 ausente");
+  const fonteH3 = /font:\s*(\d+)\s+[^;]*"Pixelify Sans"/.exec(regraH3[1]);
+  assert.ok(fonteH3, ".onb-step h3 deve usar Pixelify Sans");
+  assert.ok(Number(fonteH3[1]) <= 500, "peso das palavras no Pixelify deve ser <= 500");
+  const regraNum = /\.onb-step h3 \.num,\s*\.brand-name \.num\s*\{([^}]*)\}/.exec(css);
+  assert.ok(regraNum, "regra .num para títulos e marca ausente");
+  assert.match(regraNum[1], /font-family:\s*"Nunito"/, "números precisam usar Nunito");
+  assert.match(ts, /painelNomeComNumeros\(assistantNameEl, painelNome\)/);
+  assert.match(ts, /num\.className = "num"/);
+  assert.match(ts, /num\.textContent = parte/);
+});
+
 test("painel: subtítulo do guia tem vírgula e artigo com ou sem nome salvo", async () => {
   const { html, ts } = await readPanel();
   assert.match(html, /id="onboarding-sub"[^>]*>Em 6 passos, seu assistente fica pronto para a sua live\.<\/p>/);

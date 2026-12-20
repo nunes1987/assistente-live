@@ -1531,10 +1531,25 @@ function painelInicializarRotas(): void {
   window.addEventListener("hashchange", () => aplicar(true));
 }
 
+function painelNomeComNumeros(el: HTMLElement, texto: string): void {
+  el.textContent = "";
+  for (const parte of texto.split(/(\d+)/)) {
+    if (parte === "") continue;
+    if (/^\d+$/.test(parte)) {
+      const num = document.createElement("span");
+      num.className = "num";
+      num.textContent = parte;
+      el.appendChild(num);
+    } else {
+      el.appendChild(document.createTextNode(parte));
+    }
+  }
+}
+
 function painelDefinirNome(nome: string): void {
   const limpo = nome.trim();
   painelNome = limpo === "" ? PAINEL_NOME_PADRAO : limpo;
-  assistantNameEl.textContent = painelNome;
+  painelNomeComNumeros(assistantNameEl, painelNome);
 }
 
 function painelAtualizarBoasVindas(): void {

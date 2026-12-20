@@ -761,6 +761,13 @@ button:disabled {
   color: var(--ink);
 }
 
+/* O "2" da fonte dos títulos parece "8": números em títulos e na marca usam Nunito. */
+.onb-step h3 .num,
+.brand-name .num {
+  font-family: "Nunito", system-ui, sans-serif;
+  font-weight: 800;
+}
+
 .onb-step h4,
 .onb-option h4 {
   margin: 0;
