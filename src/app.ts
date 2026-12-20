@@ -291,17 +291,27 @@ async function main(): Promise<void> {
     },
   };
 
-  server = await startServer({
-    port: config.server.port,
-    pipeline,
-    admin,
-    audio: audioStore,
-    appearance: () => config.appearance,
-    voice: {
-      enabled: () => config.voice.enabled,
-      start: (text) => voice.start(text),
-    },
-  });
+  try {
+    server = await startServer({
+      port: config.server.port,
+      pipeline,
+      admin,
+      audio: audioStore,
+      appearance: () => config.appearance,
+      voice: {
+        enabled: () => config.voice.enabled,
+        start: (text) => voice.start(text),
+      },
+    });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "EADDRINUSE") {
+      console.error(
+        `A porta ${config.server.port} ja esta em uso. Feche o outro assistente ou mude server.port no config.json.`,
+      );
+      process.exit(1);
+    }
+    throw err;
+  }
 
   if (config.streamerbot.enabled) {
     streamerbot = connectStreamerbot(config.streamerbot, (msg) => pipeline.handle(msg), (line) => console.error(line), {

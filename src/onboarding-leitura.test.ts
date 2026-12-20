@@ -117,6 +117,20 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function waitFor<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(message)), ms);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 const APP_PATH = fileURLToPath(new URL("./app.ts", import.meta.url));
 
 function getFreePort(): Promise<number> {
@@ -171,7 +185,7 @@ async function spawnApp(config: Config): Promise<RunningApp> {
   }
   if (port === null) {
     if (child.exitCode === null) child.kill();
-    await Promise.race([exit, delay(2000)]);
+    await waitFor(exit, 2000, "app não saiu").catch(() => {});
     rmSync(dir, { recursive: true, force: true });
     throw new Error(`app não anunciou o painel: stdout=${out} stderr=${err}`);
   }
@@ -185,7 +199,7 @@ async function spawnApp(config: Config): Promise<RunningApp> {
       try {
         if (child.exitCode === null && child.signalCode === null) {
           child.kill();
-          await Promise.race([exit, delay(3000)]);
+          await waitFor(exit, 3000, "app não saiu").catch(() => {});
         }
       } finally {
         rmSync(dir, { recursive: true, force: true });
@@ -737,6 +751,45 @@ test("pipeline adds hint on error log entries only when friendlyError changes th
   assert.equal(errors.length, 2);
   assert.equal(errors[1].text, "boom");
   assert.equal(errors[1].hint, undefined);
+});
+
+test("app sai com codigo diferente de 75 e mensagem em pt-BR quando a porta esta em uso", async () => {
+  const blocker = createNetServer();
+  await new Promise<void>((resolve) => blocker.listen(0, "127.0.0.1", () => resolve()));
+  const address = blocker.address();
+  const port = typeof address === "object" && address !== null ? address.port : 0;
+  const dir = mkdtempSync(join(tmpdir(), "al-porta-"));
+  const config = structuredClone(DEFAULT_CONFIG);
+  config.server.port = port;
+  config.streamerbot.enabled = false;
+  config.llm.baseUrl = "http://127.0.0.1:9/v1";
+  writeFileSync(join(dir, "config.json"), JSON.stringify(config, null, 2), "utf8");
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  delete env.LLM_API_KEY;
+  delete env.TAVILY_API_KEY;
+  const child = spawn(process.execPath, [APP_PATH], { cwd: dir, env, stdio: ["ignore", "pipe", "pipe"] });
+  let err = "";
+  child.stderr?.on("data", (chunk: Buffer) => {
+    err += chunk.toString("utf8");
+  });
+  const exit = new Promise<number | null>((resolve) => {
+    child.once("exit", (code) => resolve(code));
+  });
+  try {
+    const code = await waitFor(exit, 10000, "app não saiu a tempo");
+    assert.notEqual(code, 0);
+    assert.notEqual(code, 75);
+    assert.ok(
+      err.includes(
+        `A porta ${port} ja esta em uso. Feche o outro assistente ou mude server.port no config.json.`,
+      ),
+      err,
+    );
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+    await new Promise<void>((resolve) => blocker.close(() => resolve()));
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("connectStreamerbot keeps name/version and lastError and lists actions from the fake Streamer.bot", async () => {
