@@ -80,5 +80,11 @@
   "spontaneous": {
     "enabled": false,
     "intervalMinutes": 5
+  },
+  "obs": {
+    "enabled": false,
+    "host": "127.0.0.1",
+    "port": 4455,
+    "password": ""
   }
 }

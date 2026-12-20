@@ -5,6 +5,8 @@ import { loadConfigOrDefault, saveConfig as writeConfig } from "./config.ts";
 import { createLiveStart } from "./live-start.ts";
 import { buildSystemPrompt, createLlm } from "./llm.ts";
 import { createModeration } from "./moderation.ts";
+import { createObsHealth, HEALTH_LOG_TEXT } from "./obs.ts";
+import type { HealthKind, ObsHealth } from "./obs.ts";
 import { loadPersona, savePersona as writePersona } from "./persona.ts";
 import { createPipeline } from "./pipeline.ts";
 import { createSearch, createSearchGate } from "./search.ts";
@@ -24,11 +26,25 @@ const PERSONA_TEMPLATE_PATH = "personalidade.exemplo.md";
 const ANOTACOES_DIR = "anotacoes";
 const VIEWERS_PATH = join("memoria", "viewers.json");
 const TTS_TEST_TEXT = "Oi, tripulação! Essa é a minha voz.";
+const HEALTH_LINES: Record<HealthKind, string> = {
+  reconectando: "Opa, a live tá reconectando... segura aí, galera!",
+  quadros: "Ei, a conexão tá engasgando, a live tá perdendo quadros!",
+  obs_caiu: "Xi, perdi o contato com o OBS!",
+};
 
 function fileHasApiKey(path: string): boolean {
   try {
     const raw = JSON.parse(readFileSync(path, "utf8")) as { llm?: { apiKey?: unknown } } | null;
     return typeof raw?.llm?.apiKey === "string" && raw.llm.apiKey !== "";
+  } catch {
+    return false;
+  }
+}
+
+function fileHasObsPassword(path: string): boolean {
+  try {
+    const raw = JSON.parse(readFileSync(path, "utf8")) as { obs?: { password?: unknown } } | null;
+    return typeof raw?.obs?.password === "string" && raw.obs.password !== "";
   } catch {
     return false;
   }
@@ -49,6 +65,7 @@ async function main(): Promise<void> {
 
   let server: StartedServer | null = null;
   let streamerbot: StreamerbotConnection | null = null;
+  let obs: ObsHealth | null = null;
   const chatters = createChatters({ botName: config.bot.name, ignoreUsers: config.bot.ignoreUsers });
   const liveStart = createLiveStart(join(ANOTACOES_DIR, ".inicio-live.json"));
 
@@ -109,10 +126,28 @@ async function main(): Promise<void> {
     record: (text) => pipeline.record("voice", "voz", "Streamer", text),
   });
 
+  if (config.obs.enabled) {
+    obs = createObsHealth({
+      config: config.obs,
+      onWarning: (kind) => {
+        pipeline.record("error", "saude", "OBS", HEALTH_LOG_TEXT[kind]);
+        if (!pipeline.state().muted) {
+          void pipeline.speak(HEALTH_LINES[kind], "pensando").catch(() => {});
+        }
+      },
+      onLog: (text) => {
+        pipeline.record("error", "saude", "OBS", text);
+        console.error(text);
+      },
+    });
+    obs.start();
+  }
+
   let closing = false;
   const shutdown = async (code: number) => {
     if (closing) return;
     closing = true;
+    obs?.stop();
     viewers.flush();
     await streamerbot?.disconnect();
     await server?.close();
@@ -125,19 +160,22 @@ async function main(): Promise<void> {
       if (!config.streamerbot.enabled) return "disabled";
       return streamerbot ? streamerbot.status() : "connecting";
     },
+    obsStatus: () => obs?.status() ?? "disabled",
     getConfig: () => {
       const copy = structuredClone(config);
       copy.llm.apiKey = "";
+      copy.obs.password = "";
       return {
         config: copy,
         hasApiKey: fileHasApiKey(CONFIG_PATH),
+        hasObsPassword: fileHasObsPassword(CONFIG_PATH),
         apiKeyFromEnv: process.env.LLM_API_KEY !== undefined && process.env.LLM_API_KEY !== "",
         searchKeyFromEnv: process.env.TAVILY_API_KEY !== undefined && process.env.TAVILY_API_KEY !== "",
         configured,
       };
     },
-    saveConfig: (input, clearApiKey) => {
-      const saved = writeConfig(CONFIG_PATH, input, clearApiKey);
+    saveConfig: (input, clearApiKey, clearObsPassword) => {
+      const saved = writeConfig(CONFIG_PATH, input, clearApiKey, clearObsPassword);
       return { panelUrl: `http://127.0.0.1:${saved.server.port}/panel` };
     },
     testLlm: async () => {

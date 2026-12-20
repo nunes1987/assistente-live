@@ -7,6 +7,7 @@ interface LogEntry {
 }
 
 type SbStatus = "disabled" | "connecting" | "connected" | "disconnected";
+type ObsStatus = "disabled" | "connecting" | "ok" | "auth_failed" | "offline";
 
 interface StateResponse {
   muted: boolean;
@@ -14,6 +15,7 @@ interface StateResponse {
   log: LogEntry[];
   configured?: boolean;
   streamerbot?: SbStatus;
+  obs?: ObsStatus;
 }
 
 interface ConfigData {
@@ -79,6 +81,12 @@ interface ConfigData {
     enabled: boolean;
     intervalMinutes: number;
   };
+  obs: {
+    enabled: boolean;
+    host: string;
+    port: number;
+    password: string;
+  };
   appearance: PanelAppearance;
 }
 
@@ -110,6 +118,7 @@ interface PanelAppearance {
 interface ConfigResponse {
   config: ConfigData;
   hasApiKey: boolean;
+  hasObsPassword?: boolean;
   apiKeyFromEnv: boolean;
   searchKeyFromEnv: boolean;
   configured: boolean;
@@ -149,6 +158,22 @@ const SB_DOT_CLASS: Record<SbStatus, string> = {
   disconnected: "dot-error",
 };
 
+const OBS_LABELS: Record<ObsStatus, string> = {
+  disabled: "OBS: desligado",
+  connecting: "OBS: conectando…",
+  ok: "OBS: conectado",
+  auth_failed: "OBS: senha recusada",
+  offline: "OBS: sem conexão",
+};
+
+const OBS_DOT_CLASS: Record<ObsStatus, string> = {
+  disabled: "dot-off",
+  connecting: "dot-warn",
+  ok: "dot-on",
+  auth_failed: "dot-error",
+  offline: "dot-error",
+};
+
 const TTS_AUDIO_PATH = /^\/audio\/[0-9a-f-]{36}\.mp3$/;
 const MAX_PERSONA_CHARS = 8000;
 const REFRESH_MS = 2000;
@@ -174,6 +199,8 @@ const logList = byId<HTMLUListElement>("log");
 const sbDot = byId<HTMLSpanElement>("sb-dot");
 const sbStatusText = byId<HTMLSpanElement>("sb-status");
 const aiStatusText = byId<HTMLSpanElement>("ai-status");
+const obsDot = byId<HTMLSpanElement>("obs-dot");
+const obsStatusText = byId<HTMLSpanElement>("obs-status");
 const welcomeCard = byId<HTMLElement>("welcome-card");
 const overlayUrlEl = byId<HTMLElement>("overlay-url");
 const copyButton = byId<HTMLButtonElement>("copy-overlay-url");
@@ -238,6 +265,11 @@ const memoryEnabled = byId<HTMLInputElement>("memory-enabled");
 const memoryNotes = byId<HTMLInputElement>("memory-notes");
 const spontaneousEnabled = byId<HTMLInputElement>("spontaneous-enabled");
 const spontaneousInterval = byId<HTMLInputElement>("spontaneous-interval");
+const obsEnabled = byId<HTMLInputElement>("obs-enabled");
+const obsHost = byId<HTMLInputElement>("obs-host");
+const obsPort = byId<HTMLInputElement>("obs-port");
+const obsPassword = byId<HTMLInputElement>("obs-password");
+const obsClearPassword = byId<HTMLInputElement>("obs-clear-password");
 const viewersRefreshButton = byId<HTMLButtonElement>("viewers-refresh");
 const viewersClearButton = byId<HTMLButtonElement>("viewers-clear");
 const viewersStatus = byId<HTMLParagraphElement>("viewers-status");
@@ -327,6 +359,11 @@ function renderSbStatus(status: SbStatus): void {
   sbDot.className = `dot ${SB_DOT_CLASS[status] ?? "dot-off"}`;
 }
 
+function renderObsStatus(status: ObsStatus): void {
+  obsStatusText.textContent = OBS_LABELS[status] ?? `OBS: ${status}`;
+  obsDot.className = `dot ${OBS_DOT_CLASS[status] ?? "dot-off"}`;
+}
+
 function renderAiStatus(): void {
   if (modelName === "") {
     aiStatusText.textContent = "IA: …";
@@ -406,6 +443,12 @@ function fillForm(data: ConfigResponse): void {
 
   spontaneousEnabled.checked = c.spontaneous?.enabled === true;
   spontaneousInterval.value = String(c.spontaneous?.intervalMinutes ?? 5);
+
+  obsEnabled.checked = c.obs?.enabled === true;
+  obsHost.value = c.obs?.host ?? "127.0.0.1";
+  obsPort.value = String(c.obs?.port ?? 4455);
+  obsPassword.value = "";
+  obsClearPassword.checked = false;
 
   searchEnabled.checked = c.search.enabled;
   searchCooldown.value = String(c.search.cooldownSeconds);
@@ -524,6 +567,12 @@ function buildConfig(): ConfigData {
     spontaneous: {
       enabled: spontaneousEnabled.checked,
       intervalMinutes: num(spontaneousInterval),
+    },
+    obs: {
+      enabled: obsEnabled.checked,
+      host: obsHost.value.trim(),
+      port: num(obsPort),
+      password: obsPassword.value,
     },
     appearance: {
       bubbleStyle: appBubbleStyle.value,
@@ -653,6 +702,7 @@ async function refresh(): Promise<void> {
       voiceOutcome.textContent = sep >= 0 ? lastVoice.text.slice(sep + 4) : "—";
     }
     if (state.streamerbot) renderSbStatus(state.streamerbot);
+    if (state.obs) renderObsStatus(state.obs);
     if (typeof state.configured === "boolean") {
       configuredFlag = state.configured;
       welcomeCard.hidden = configuredFlag;
@@ -847,7 +897,11 @@ configForm.addEventListener("submit", async (event) => {
     const response = await fetch("/api/config", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ config: buildConfig(), clearApiKey: clearKeyInput.checked }),
+      body: JSON.stringify({
+        config: buildConfig(),
+        clearApiKey: clearKeyInput.checked,
+        clearObsPassword: obsClearPassword.checked,
+      }),
     });
     if (response.status === 400) {
       const data = (await response.json()) as { error?: string };

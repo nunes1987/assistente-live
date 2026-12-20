@@ -2,11 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { request } from "node:http";
 import type { IncomingHttpHeaders } from "node:http";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import WebSocket from "ws";
-import { DEFAULT_CONFIG } from "./config.ts";
+import { DEFAULT_CONFIG, loadConfig, saveConfig } from "./config.ts";
 import type { Appearance, Config } from "./config.ts";
 import { createModeration } from "./moderation.ts";
 import { createPipeline } from "./pipeline.ts";
@@ -19,6 +19,7 @@ interface FakeAdmin {
   state: {
     savedInput: unknown;
     savedClear: boolean | null;
+    savedObsClear: boolean | null;
     savedCalls: number;
     onSavedCalls: number;
     ttsCalls: Array<string | undefined>;
@@ -35,6 +36,7 @@ function makeAdmin(overrides: Partial<ServerAdmin> = {}): FakeAdmin {
   const state = {
     savedInput: null as unknown,
     savedClear: null as boolean | null,
+    savedObsClear: null as boolean | null,
     savedCalls: 0,
     onSavedCalls: 0,
     ttsCalls: [] as Array<string | undefined>,
@@ -50,11 +52,12 @@ function makeAdmin(overrides: Partial<ServerAdmin> = {}): FakeAdmin {
       searchKeyFromEnv: false,
       configured: true,
     }),
-    saveConfig: (input, clearApiKey) => {
+    saveConfig: (input, clearApiKey, clearObsPassword) => {
       const port = (input as { server?: { port?: unknown } } | null)?.server?.port;
       if (port === 70000) throw new Error("Configuração inválida: server.port deve ser um inteiro entre 1 e 65535");
       state.savedInput = input;
       state.savedClear = clearApiKey;
+      state.savedObsClear = clearObsPassword;
       state.savedCalls++;
       return { panelUrl: `http://127.0.0.1:${typeof port === "number" ? port : 3737}/panel` };
     },
@@ -380,6 +383,7 @@ test("/api/mute then /api/state reflects it", async () => {
       log: [],
       configured: true,
       streamerbot: "disabled",
+      obs: "disabled",
     });
 
     const mute = await httpRequest(port, "/api/mute", {
@@ -691,6 +695,142 @@ test("POST /api/config passes clearApiKey through and rejects non-boolean", asyn
     assert.equal(fake.state.savedCalls, 1);
   } finally {
     await cleanup();
+  }
+});
+
+test("/api/state includes obs status and defaults to disabled", async () => {
+  const { port, cleanup } = await setup();
+  try {
+    const res = await httpRequest(port, "/api/state");
+    assert.equal(JSON.parse(res.body).obs, "disabled");
+  } finally {
+    await cleanup();
+  }
+  const fake = makeAdmin({ obsStatus: () => "ok" });
+  const second = await setup(fake.admin);
+  try {
+    const res = await httpRequest(second.port, "/api/state");
+    assert.equal(JSON.parse(res.body).obs, "ok");
+  } finally {
+    await second.cleanup();
+  }
+});
+
+test("GET /api/config blanks obs.password and reports hasObsPassword", async () => {
+  const fake = makeAdmin({
+    getConfig: () => {
+      const c = structuredClone(DEFAULT_CONFIG);
+      c.obs = { enabled: true, host: "127.0.0.1", port: 4455, password: "obs-secret-password" };
+      return {
+        config: c,
+        hasApiKey: false,
+        hasObsPassword: true,
+        apiKeyFromEnv: false,
+        searchKeyFromEnv: false,
+        configured: true,
+      };
+    },
+  });
+  const { port, cleanup } = await setup(fake.admin);
+  try {
+    const res = await httpRequest(port, "/api/config");
+    assert.equal(res.status, 200);
+    assert.ok(!res.body.includes("obs-secret-password"), "corpo não pode conter a senha do OBS");
+    const body = JSON.parse(res.body);
+    assert.equal(body.config.obs.password, "");
+    assert.equal(body.config.obs.enabled, true);
+    assert.equal(body.hasObsPassword, true);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("POST /api/config passes clearObsPassword through and rejects non-boolean", async () => {
+  const fake = makeAdmin();
+  const { port, cleanup } = await setup(fake.admin);
+  try {
+    const res = await httpRequest(port, "/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ config: {}, clearObsPassword: true }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(fake.state.savedObsClear, true);
+    assert.equal(fake.state.savedClear, false);
+
+    const bad = await httpRequest(port, "/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ config: {}, clearObsPassword: "x" }),
+    });
+    assert.equal(bad.status, 400);
+    assert.ok(JSON.parse(bad.body).error.includes("clearObsPassword"));
+    assert.equal(fake.state.savedCalls, 1);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("POST /api/config keeps and clears the stored OBS password with a real config file", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "assistente-live-obs-cfg-"));
+  const cfgPath = join(dir, "config.json");
+  try {
+    writeFileSync(
+      cfgPath,
+      JSON.stringify({ server: { port: 3737 }, obs: { enabled: true, password: "segredo-obs" } }),
+      "utf8",
+    );
+    const fake = makeAdmin({
+      getConfig: () => {
+        const cfg = loadConfig(cfgPath);
+        const raw = JSON.parse(readFileSync(cfgPath, "utf8")) as { obs?: { password?: unknown } };
+        const hasObsPassword = typeof raw.obs?.password === "string" && raw.obs.password !== "";
+        const copy = structuredClone(cfg);
+        copy.obs.password = "";
+        return {
+          config: copy,
+          hasApiKey: false,
+          hasObsPassword,
+          apiKeyFromEnv: false,
+          searchKeyFromEnv: false,
+          configured: true,
+        };
+      },
+      saveConfig: (input, clearApiKey, clearObsPassword) => {
+        const saved = saveConfig(cfgPath, input, clearApiKey, clearObsPassword);
+        return { panelUrl: `http://127.0.0.1:${saved.server.port}/panel` };
+      },
+    });
+    const { port, cleanup } = await setup(fake.admin);
+    try {
+      const beforeRes = await httpRequest(port, "/api/config");
+      assert.ok(!beforeRes.body.includes("segredo-obs"));
+      const before = JSON.parse(beforeRes.body);
+      assert.equal(before.config.obs.password, "");
+      assert.equal(before.hasObsPassword, true);
+
+      const keep = await httpRequest(port, "/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ config: before.config }),
+      });
+      assert.equal(keep.status, 200);
+      assert.equal(JSON.parse(readFileSync(cfgPath, "utf8")).obs.password, "segredo-obs");
+
+      const clear = await httpRequest(port, "/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ config: before.config, clearObsPassword: true }),
+      });
+      assert.equal(clear.status, 200);
+      assert.equal(JSON.parse(readFileSync(cfgPath, "utf8")).obs.password, "");
+      const after = JSON.parse((await httpRequest(port, "/api/config")).body);
+      assert.equal(after.hasObsPassword, false);
+    } finally {
+      await cleanup();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

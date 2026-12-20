@@ -19,6 +19,10 @@
           <span class="status-item">
             <span id="ai-status">IA: …</span>
           </span>
+          <span class="status-item">
+            <span id="obs-dot" class="dot dot-off" aria-hidden="true"></span>
+            <span id="obs-status">OBS: …</span>
+          </span>
         </div>
       </header>
 
@@ -482,6 +486,36 @@
             <p class="hint">
               Desligado por padrão. Quando ligado, o mascote responde no máximo uma vez por intervalo a uma pergunta ou
               mensagem que cite o nome dele, sem gatilho e fora do modo AFK.
+            </p>
+          </fieldset>
+
+          <fieldset>
+            <legend>OBS (saúde da live)</legend>
+            <label class="toggle" for="obs-enabled">
+              <input id="obs-enabled" type="checkbox" />
+              <span>Acompanhar a saúde da live pelo OBS</span>
+            </label>
+            <div class="field-row">
+              <label class="field" for="obs-host">
+                <span>Host</span>
+                <input id="obs-host" type="text" />
+              </label>
+              <label class="field" for="obs-port">
+                <span>Porta</span>
+                <input id="obs-port" type="number" min="1" max="65535" step="1" />
+              </label>
+              <label class="field" for="obs-password">
+                <span>Senha</span>
+                <input id="obs-password" type="password" autocomplete="off" placeholder="deixe em branco para manter" />
+              </label>
+            </div>
+            <label class="toggle" for="obs-clear-password">
+              <input id="obs-clear-password" type="checkbox" />
+              <span>Apagar senha salva</span>
+            </label>
+            <p class="hint">
+              Para usar, habilite o servidor WebSocket no OBS em Ferramentas → Configurações do servidor WebSocket (porta
+              padrão 4455). A senha fica só no config.json e nunca volta para o painel.
             </p>
           </fieldset>
 

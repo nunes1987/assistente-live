@@ -711,3 +711,94 @@ test("saveConfig never writes TAVILY_API_KEY and drops unknown search fields", (
     else process.env.TAVILY_API_KEY = previous;
   }
 });
+
+test("obs section defaults to off with localhost:4455, including old configs", () => {
+  assert.deepEqual(parseConfig({}).obs, { enabled: false, host: "127.0.0.1", port: 4455, password: "" });
+  withTempConfig(JSON.stringify({ server: { port: 4000 } }), (path) => {
+    assert.deepEqual(loadConfig(path).obs, { enabled: false, host: "127.0.0.1", port: 4455, password: "" });
+  });
+});
+
+test("obs.port and obs.host reject invalid values naming the field", () => {
+  assert.equal(parseConfig({ obs: { port: 1 } }).obs.port, 1);
+  assert.equal(parseConfig({ obs: { port: 65535 } }).obs.port, 65535);
+  assert.equal(parseConfig({ obs: { password: "segredo" } }).obs.password, "segredo");
+  for (const bad of [0, 70000, 4455.5, "4455", null]) {
+    withTempConfig(JSON.stringify({ obs: { port: bad } }), (path) => {
+      assert.throws(
+        () => loadConfig(path),
+        (err: unknown) => err instanceof Error && err.message.includes("obs.port") && /inválid/i.test(err.message),
+      );
+    });
+  }
+  for (const bad of ["", "   ", 1, null]) {
+    withTempConfig(JSON.stringify({ obs: { host: bad } }), (path) => {
+      assert.throws(
+        () => loadConfig(path),
+        (err: unknown) => err instanceof Error && err.message.includes("obs.host"),
+      );
+    });
+  }
+  for (const bad of ["sim", 1, null]) {
+    withTempConfig(JSON.stringify({ obs: { enabled: bad } }), (path) => {
+      assert.throws(
+        () => loadConfig(path),
+        (err: unknown) => err instanceof Error && err.message.includes("obs.enabled"),
+      );
+    });
+  }
+  withTempConfig(JSON.stringify({ obs: "sim" }), (path) => {
+    assert.throws(
+      () => loadConfig(path),
+      (err: unknown) => err instanceof Error && err.message.includes("obs"),
+    );
+  });
+});
+
+test("old config saves obs defaults and drops unknown obs fields", () => {
+  withTempDir((dir, path) => {
+    writeFileSync(path, JSON.stringify({ server: { port: 4015 } }), "utf8");
+    assert.deepEqual(loadConfig(path).obs, { enabled: false, host: "127.0.0.1", port: 4455, password: "" });
+    const saved = saveConfig(
+      path,
+      { obs: { enabled: true, host: "obs.local", port: 4460, password: "segredo-obs", extra: "x" } },
+      false,
+    );
+    assert.deepEqual(saved.obs, { enabled: true, host: "obs.local", port: 4460, password: "segredo-obs" });
+    const onDisk = JSON.parse(readFileSync(path, "utf8"));
+    assert.deepEqual(onDisk.obs, { enabled: true, host: "obs.local", port: 4460, password: "segredo-obs" });
+    assert.equal("extra" in onDisk.obs, false);
+    assert.equal(existsSync(join(dir, "config.json.tmp")), false);
+  });
+});
+
+test("saveConfig keeps the stored obs.password when empty or missing and clears it only when asked", () => {
+  withTempDir((dir, path) => {
+    writeFileSync(
+      path,
+      JSON.stringify({ server: { port: 4016 }, llm: { apiKey: "chave-llm" }, obs: { enabled: true, password: "senha-antiga" } }),
+      "utf8",
+    );
+
+    const keptWithClearApiKey = saveConfig(path, { obs: { enabled: true, password: "" } }, true);
+    assert.equal(keptWithClearApiKey.obs.password, "senha-antiga");
+    assert.equal(keptWithClearApiKey.llm.apiKey, "");
+    assert.equal(JSON.parse(readFileSync(path, "utf8")).obs.password, "senha-antiga");
+
+    const keptMissing = saveConfig(path, { server: { port: 4017 } }, false);
+    assert.equal(keptMissing.obs.password, "senha-antiga");
+    assert.equal(JSON.parse(readFileSync(path, "utf8")).obs.password, "senha-antiga");
+
+    const replaced = saveConfig(path, { obs: { password: "senha-nova" } }, false);
+    assert.equal(replaced.obs.password, "senha-nova");
+
+    const cleared = saveConfig(path, { obs: { password: "" } }, false, true);
+    assert.equal(cleared.obs.password, "");
+    assert.equal(JSON.parse(readFileSync(path, "utf8")).obs.password, "");
+
+    const clearedBeatsIncoming = saveConfig(path, { obs: { password: "outra" } }, false, true);
+    assert.equal(clearedBeatsIncoming.obs.password, "");
+    assert.equal(JSON.parse(readFileSync(path, "utf8")).obs.password, "");
+    assert.equal(existsSync(join(dir, "config.json.tmp")), false);
+  });
+});

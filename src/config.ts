@@ -59,6 +59,13 @@ export interface Spontaneous {
   intervalMinutes: number;
 }
 
+export interface Obs {
+  enabled: boolean;
+  host: string;
+  port: number;
+  password: string;
+}
+
 export interface Config {
   server: { port: number };
   streamerbot: {
@@ -99,6 +106,7 @@ export interface Config {
   alerts: Alerts;
   memory: Memory;
   spontaneous: Spontaneous;
+  obs: Obs;
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -183,6 +191,12 @@ export const DEFAULT_CONFIG: Config = {
   spontaneous: {
     enabled: false,
     intervalMinutes: 5,
+  },
+  obs: {
+    enabled: false,
+    host: "127.0.0.1",
+    port: 4455,
+    password: "",
   },
 };
 
@@ -390,6 +404,13 @@ function validate(raw: Config): void {
     fail("spontaneous.enabled deve ser true ou false");
   }
   requireInt(raw.spontaneous.intervalMinutes, "spontaneous.intervalMinutes", 1, 60);
+
+  if (typeof raw.obs.enabled !== "boolean") {
+    fail("obs.enabled deve ser true ou false");
+  }
+  requireString(raw.obs.host, "obs.host");
+  requireInt(raw.obs.port, "obs.port", 1, 65535);
+  requireString(raw.obs.password, "obs.password", true);
 }
 
 function mergeRaw(raw: Record<string, unknown>): Config {
@@ -406,6 +427,7 @@ function mergeRaw(raw: Record<string, unknown>): Config {
     alerts: mergeSection(DEFAULT_CONFIG.alerts, raw.alerts, "alerts"),
     memory: mergeSection(DEFAULT_CONFIG.memory, raw.memory, "memory"),
     spontaneous: mergeSection(DEFAULT_CONFIG.spontaneous, raw.spontaneous, "spontaneous"),
+    obs: mergeSection(DEFAULT_CONFIG.obs, raw.obs, "obs"),
   };
   // Only the known search fields are kept; the Tavily key lives in the environment.
   merged.search = { enabled: merged.search.enabled, cooldownSeconds: merged.search.cooldownSeconds };
@@ -421,6 +443,13 @@ function mergeRaw(raw: Record<string, unknown>): Config {
   merged.spontaneous = {
     enabled: merged.spontaneous.enabled,
     intervalMinutes: merged.spontaneous.intervalMinutes,
+  };
+  // Only the known OBS fields are kept.
+  merged.obs = {
+    enabled: merged.obs.enabled,
+    host: merged.obs.host,
+    port: merged.obs.port,
+    password: merged.obs.password,
   };
   merged.voice.scenes = trimNameList(merged.voice.scenes) as string[];
   merged.voice.sources = trimNameList(merged.voice.sources) as string[];
@@ -515,8 +544,19 @@ function currentFileKey(path: string): string {
   return "";
 }
 
-export function saveConfig(path: string, input: unknown, clearApiKey: boolean): Config {
+function currentFileObsPassword(path: string): string {
+  try {
+    const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
+    if (isObject(raw) && isObject(raw.obs) && typeof raw.obs.password === "string") return raw.obs.password;
+  } catch {
+    // missing or malformed current file: no password to preserve
+  }
+  return "";
+}
+
+export function saveConfig(path: string, input: unknown, clearApiKey: boolean, clearObsPassword = false): Config {
   const fileKey = currentFileKey(path);
+  const fileObsPassword = currentFileObsPassword(path);
   let blob: unknown = input;
   if (isObject(blob)) {
     const withLlm: Record<string, unknown> = blob.llm === undefined ? { ...blob, llm: {} } : blob;
@@ -526,6 +566,17 @@ export function saveConfig(path: string, input: unknown, clearApiKey: boolean): 
       blob = { ...withLlm, llm: { ...withLlm.llm, apiKey: key } };
     } else {
       blob = withLlm;
+    }
+  }
+  if (isObject(blob)) {
+    const withObs: Record<string, unknown> = blob.obs === undefined ? { ...blob, obs: {} } : blob;
+    if (isObject(withObs.obs)) {
+      const incoming = withObs.obs.password;
+      const password =
+        clearObsPassword ? "" : incoming === undefined || incoming === "" ? fileObsPassword : incoming;
+      blob = { ...withObs, obs: { ...withObs.obs, password } };
+    } else {
+      blob = withObs;
     }
   }
   const cfg = parseConfig(blob);

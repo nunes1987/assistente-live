@@ -8,6 +8,7 @@ import type { WebSocket } from "ws";
 import type { Alert } from "./alerts.ts";
 import type { Appearance, Config } from "./config.ts";
 import type { Expression } from "./llm.ts";
+import type { ObsStatus } from "./obs.ts";
 import type { ChatMessage, LogEntry, OverlayMessage } from "./pipeline.ts";
 import { TTS_PRESETS } from "./tts.ts";
 import type { ViewerEntry } from "./viewers.ts";
@@ -47,14 +48,16 @@ export interface ServerViewers {
 export interface ServerAdmin {
   configured(): boolean;
   streamerbotStatus(): AdminStreamerbotStatus;
+  obsStatus?(): ObsStatus;
   getConfig(): {
     config: Config;
     hasApiKey: boolean;
+    hasObsPassword?: boolean;
     apiKeyFromEnv: boolean;
     searchKeyFromEnv: boolean;
     configured: boolean;
   };
-  saveConfig(input: unknown, clearApiKey: boolean): { panelUrl: string };
+  saveConfig(input: unknown, clearApiKey: boolean, clearObsPassword: boolean): { panelUrl: string };
   testLlm(): Promise<{ ok: true; text: string; expression: Expression } | { ok: false; error: string }>;
   testTts?(preset?: string): Promise<{ ok: true; audio: string } | { ok: false; error: string }>;
   getPersona(): string;
@@ -269,6 +272,7 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
         log: state.log.slice(-50),
         configured: admin ? admin.configured() : true,
         streamerbot: admin ? admin.streamerbotStatus() : "disabled",
+        obs: admin?.obsStatus ? admin.obsStatus() : "disabled",
       });
       return;
     }
@@ -277,9 +281,11 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
       const stored = admin.getConfig();
       const config = structuredClone(stored.config);
       config.llm.apiKey = "";
+      config.obs.password = "";
       sendJson(res, 200, {
         config,
         hasApiKey: stored.hasApiKey,
+        hasObsPassword: stored.hasObsPassword === true,
         apiKeyFromEnv: stored.apiKeyFromEnv,
         searchKeyFromEnv: stored.searchKeyFromEnv,
         configured: stored.configured,
@@ -299,9 +305,14 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
         sendJson(res, 400, { error: "Campo clearApiKey deve ser booleano" });
         return;
       }
+      const clearObsPassword = fields.clearObsPassword;
+      if (clearObsPassword !== undefined && typeof clearObsPassword !== "boolean") {
+        sendJson(res, 400, { error: "Campo clearObsPassword deve ser booleano" });
+        return;
+      }
       let result: { panelUrl: string };
       try {
-        result = admin.saveConfig(fields.config, clearApiKey === true);
+        result = admin.saveConfig(fields.config, clearApiKey === true, clearObsPassword === true);
       } catch (err) {
         sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
         return;
