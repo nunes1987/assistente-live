@@ -268,6 +268,16 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
     return count;
   }
 
+  function llmContext(): { baseUrl?: string; model?: string } | undefined {
+    if (!admin) return undefined;
+    try {
+      const llm = admin.getConfig().config.llm;
+      return { baseUrl: llm.baseUrl, model: llm.model };
+    } catch {
+      return undefined;
+    }
+  }
+
   async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (!hostAllowed(req)) {
       sendText(res, 403, "Host não permitido");
@@ -462,9 +472,14 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
       llmTestRunning = true;
       try {
         const result = await admin.testLlm();
-        sendJson(res, 200, result);
+        if (result.ok) {
+          sendJson(res, 200, result);
+        } else {
+          sendJson(res, 200, { ...result, friendly: friendlyError(result.error, llmContext()) });
+        }
       } catch (err) {
-        sendJson(res, 200, { ok: false, error: err instanceof Error ? err.message : String(err) });
+        const raw = err instanceof Error ? err.message : String(err);
+        sendJson(res, 200, { ok: false, error: raw, friendly: friendlyError(raw, llmContext()) });
       } finally {
         llmTestRunning = false;
       }

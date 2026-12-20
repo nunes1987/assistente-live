@@ -1,3 +1,4 @@
+import { friendlyError } from "./erros.ts";
 import { buildSystemPrompt, parseReply } from "./llm.ts";
 import type { Config } from "./config.ts";
 import type { Expression, Llm, LlmMessage, LlmReply, ToolLlm } from "./llm.ts";
@@ -59,6 +60,7 @@ export interface LogEntry {
   platform: string;
   user: string;
   text: string;
+  hint?: string;
 }
 
 export type OverlayMessage =
@@ -206,7 +208,12 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
   }
 
   function record(kind: LogKind, platform: string, user: string, text: string): void {
-    log.push({ time: new Date(now()).toISOString(), kind, platform, user, text });
+    const entry: LogEntry = { time: new Date(now()).toISOString(), kind, platform, user, text };
+    if (kind === "error") {
+      const hint = friendlyError(text, { baseUrl: config.llm.baseUrl, model: config.llm.model });
+      if (hint !== text) entry.hint = hint;
+    }
+    log.push(entry);
     if (log.length > LOG_LIMIT) log.shift();
   }
 

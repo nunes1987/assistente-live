@@ -897,7 +897,11 @@ test("POST /api/llm-test returns ok result, ok false error and rejects non-JSON"
       body: "{}",
     });
     assert.equal(res.status, 200);
-    assert.deepEqual(JSON.parse(res.body), { ok: false, error: "LLM HTTP 401" });
+    assert.deepEqual(JSON.parse(res.body), {
+      ok: false,
+      error: "LLM HTTP 401",
+      friendly: "A chave de API foi recusada. Confira a chave e o provedor nas Configurações.",
+    });
   } finally {
     await second.cleanup();
   }

@@ -598,6 +598,94 @@ test("app real: check-actions, test-reply e overlay-test com Streamer.bot falso"
   }
 });
 
+test("POST /api/llm-test adds friendly on failures using the configured model", async () => {
+  const admin = makeAdmin({
+    testLlm: async () => ({ ok: false, error: "LLM HTTP 404" }),
+  });
+  const { server, port } = await startTestServer(admin);
+  try {
+    const res = await postJson(port, "/api/llm-test", {});
+    assert.equal(res.status, 200);
+    const body = JSON.parse(res.body) as { ok: boolean; error: string; friendly: string };
+    assert.equal(body.ok, false);
+    assert.equal(body.error, "LLM HTTP 404");
+    assert.ok(body.friendly.includes("qwen3:4b"));
+    assert.ok(body.friendly.includes("ollama pull qwen3:4b"));
+  } finally {
+    await server.close();
+  }
+
+  const throwing = makeAdmin({
+    testLlm: async () => {
+      throw new Error("fetch failed");
+    },
+  });
+  const second = await startTestServer(throwing);
+  try {
+    const res = await postJson(second.port, "/api/llm-test", {});
+    const body = JSON.parse(res.body) as { ok: boolean; error: string; friendly: string };
+    assert.equal(body.ok, false);
+    assert.equal(body.error, "fetch failed");
+    assert.ok(body.friendly.includes("http://127.0.0.1:11434/v1"));
+  } finally {
+    await second.server.close();
+  }
+});
+
+test("pipeline adds hint on error log entries only when friendlyError changes the text", async () => {
+  const config = structuredClone(DEFAULT_CONFIG);
+  config.moderation.userCooldownSec = 0;
+  config.moderation.globalCooldownSec = 0;
+  let mode = "fetch";
+  const pipeline = createPipeline({
+    config,
+    llm: {
+      ask: async () => {
+        throw new Error(mode === "fetch" ? "fetch failed" : "boom");
+      },
+    },
+    moderation: createModeration(config.moderation, () => 0),
+    overlay: { broadcast: () => {} },
+    reply: async () => {},
+    getPersona: () => "",
+    now: () => 0,
+    setTimer: () => 0,
+  });
+  pipeline.handle({
+    platform: "twitch",
+    userId: "u1",
+    user: "Ana",
+    text: "!mascote oi",
+    isMod: false,
+    isBroadcaster: false,
+  });
+  const deadline = Date.now() + 2000;
+  while (!pipeline.state().log.some((entry) => entry.kind === "error") && Date.now() < deadline) await delay(5);
+  const first = pipeline.state().log.find((entry) => entry.kind === "error");
+  assert.ok(first);
+  assert.equal(first.text, "fetch failed");
+  assert.ok(first.hint?.includes("http://127.0.0.1:11434/v1"));
+  assert.ok(first.hint?.includes("Ollama"));
+
+  mode = "boom";
+  pipeline.handle({
+    platform: "twitch",
+    userId: "u2",
+    user: "Bia",
+    text: "!mascote oi",
+    isMod: false,
+    isBroadcaster: false,
+  });
+  const deadline2 = Date.now() + 2000;
+  while (pipeline.state().log.filter((entry) => entry.kind === "error").length < 2 && Date.now() < deadline2) {
+    await delay(5);
+  }
+  const errors = pipeline.state().log.filter((entry) => entry.kind === "error");
+  assert.equal(errors.length, 2);
+  assert.equal(errors[1].text, "boom");
+  assert.equal(errors[1].hint, undefined);
+});
+
 test("connectStreamerbot keeps name/version and lastError and lists actions from the fake Streamer.bot", async () => {
   const fake = await startFakeStreamerbot(["Mascote: Responder Twitch", "Outra Ação"]);
   let connection: StreamerbotConnection | null = null;

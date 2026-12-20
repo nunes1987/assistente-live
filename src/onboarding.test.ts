@@ -633,7 +633,11 @@ test("POST /api/llm-test devolve 200 com ok true ou ok false conforme o admin", 
         const res = await postJson(port, "/api/llm-test", {});
         assert.equal(res.status, 200);
         assertNoCors(res);
-        assert.deepEqual(res.json(), { ok: false, error: "falha ao chamar o modelo" });
+        assert.deepEqual(res.json(), {
+          ok: false,
+          error: "falha ao chamar o modelo",
+          friendly: "falha ao chamar o modelo",
+        });
       },
     );
   } finally {
