@@ -19,7 +19,7 @@ O assistente é **genérico**: o nome vem de `bot.name` no `config.json` (o pain
 
 Na primeira vez ele instala as dependências, compila o overlay, sobe o mascote e abre o painel no navegador (`http://127.0.0.1:3737/panel`). Não precisa de PowerShell nem editar JSON: Streamer.bot, IA, mascote, moderação e porta são configurados pelo painel, e ao salvar o mascote reinicia sozinho.
 
-Se o `config.json` ainda não existir, o mascote usa os valores padrão (Ollama local + Streamer.bot em `127.0.0.1:8080`) e o painel mostra um passo a passo de primeira execução.
+Se o `config.json` ainda não existir, o mascote usa os valores padrão (Ollama local + Streamer.bot em `127.0.0.1:8080`) e o painel mostra um passo a passo de primeira execução (no passo 3 dele dá para copiar as 3 ações prontas do Streamer.bot).
 
 **Recursos opcionais em instalação nova:** quando ainda não existe `config.json`, os recursos opcionais — voz (Edge TTS), comandos de voz, pesquisa na internet, alertas da live, memória dos viewers (e as notas da IA), conversa espontânea e saúde da live (OBS WebSocket) — começam **desligados**. O painel guia a primeira execução e liga cada um quando você escolher. As seções deste README que dizem "ligado por padrão" descrevem um `config.json` já existente; um arquivo salvo continua valendo exatamente como está.
 
@@ -102,8 +102,12 @@ Baixe o Streamer.bot em https://streamer.bot/downloads (o suporte oficial ao Kic
    - `Mascote: Responder YouTube`
    - `Mascote: Responder Kick`
 
-   Cada ação deve ter **uma única sub-ação "Send Message to Channel"** apontando para a sua plataforma, com a mensagem `%message%`. No painel de sub-ações, adicione em **Add > Twitch**, **Add > Kick** ou **Add > YouTube** e escolha **Send Message to Channel** (dá para exportar e importar ações por string: https://docs.streamer.bot/guide/core/import-export). O mascote chama essas ações enviando os argumentos `message` (texto da resposta) e `user` (quem perguntou); os argumentos viram as variáveis `%message%` e `%user%` na ação (https://streamerbot.github.io/client/guide/actions).
-4. Os nomes das ações precisam ser **exatamente** iguais aos valores de `streamerbot.replyActions` no `config.json` (maiúsculas e minúsculas contam). Para desligar a integração (por exemplo, para testar só pelo painel), use `"enabled": false`.
+   **Jeito rápido (ações prontas):** o passo 3 do primeiro uso no painel tem o botão **Copiar ações prontas**; o mesmo texto está em [`docs/streamerbot/acoes-streamerbot.txt`](docs/streamerbot/acoes-streamerbot.txt). No Streamer.bot, clique em **Import** na barra de ferramentas, cole o texto e confirme em **Import** (https://docs.streamer.bot/guide/core/import-export). O pacote cria as 3 ações com esses nomes, sem trigger, cada uma com uma sub-ação **Send Message to Channel** e a mensagem `%message%` (o pacote só é oferecido quando os nomes em `streamerbot.replyActions` são os padrões).
+
+   **Atenção ao (Copy):** se você já tem ações com esses nomes, o Streamer.bot cria cópias chamadas `Nome (Copy)`. Apague as antigas e renomeie as novas para o nome exato. O arquivo do pacote é fixo (não regenere nem substitua por um export seu, que pode trazer dados pessoais) e o autor vem vazio.
+
+   **Criar à mão:** no passo 3 do painel, abra **Criar à mão**. Cada ação deve ter **uma única sub-ação "Send Message to Channel"** apontando para a sua plataforma, com a mensagem `%message%`. No painel de sub-ações, adicione em **Add > Twitch**, **Add > Kick** ou **Add > YouTube** e escolha **Send Message to Channel**. O mascote chama essas ações enviando os argumentos `message` (texto da resposta) e `user` (quem perguntou); os argumentos viram as variáveis `%message%` e `%user%` na ação (https://streamerbot.github.io/client/guide/actions).
+4. Os nomes das ações precisam ser **exatamente** iguais aos valores de `streamerbot.replyActions` no `config.json` (maiúsculas e minúsculas contam). O botão **Conferir ações** do painel é sensível a maiúsculas e minúsculas e avisa quando encontra um nome parecido, como `Mascote: Responder Youtube` ou `Mascote: Responder Twitch (Copy)` ("renomeie para exatamente ..."). Para desligar a integração (por exemplo, para testar só pelo painel), use `"enabled": false`.
 
 **YouTube (pode falhar, não testado):** a documentação oficial da sub-ação "Send Message to Channel" do YouTube diz que ela envia **texto puro e não aceita variáveis** (https://docs.streamer.bot/api/sub-actions/youtube/send-message-to-channel), então `%message%` pode chegar literal ao chat. Use o mesmo processo da Twitch e do Kick, mas saiba que pode não funcionar. **Se não funcionar**, o plano B é trocar a sub-ação por **Execute C# Code** com o código abaixo (também não testado neste repositório):
 
