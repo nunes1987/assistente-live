@@ -1696,8 +1696,8 @@ function onbAtualizarCabecalho(): void {
   const nomeSalvo = configuredFlag && onbConfigSalva ? onbConfigSalva.bot.name.trim() : "";
   onboardingSub.textContent =
     nomeSalvo !== ""
-      ? `Em 6 passos ${nomeSalvo} fica pronto para a sua live.`
-      : "Em 6 passos ele fica pronto para a sua live.";
+      ? `Em 6 passos, ${nomeSalvo} fica pronto para a sua live.`
+      : "Em 6 passos, seu assistente fica pronto para a sua live.";
 }
 
 function onbAtualizarDinamicos(): void {

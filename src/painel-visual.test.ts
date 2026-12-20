@@ -275,6 +275,15 @@ test("painel: toda id do painel original continua presente", async () => {
   assert.deepEqual(faltando, []);
 });
 
+test("painel: subtítulo do guia tem vírgula e artigo com ou sem nome salvo", async () => {
+  const { html, ts } = await readPanel();
+  assert.match(html, /id="onboarding-sub"[^>]*>Em 6 passos, seu assistente fica pronto para a sua live\.<\/p>/);
+  assert.match(ts, /`Em 6 passos, \$\{nomeSalvo\} fica pronto para a sua live\.`/);
+  assert.match(ts, /"Em 6 passos, seu assistente fica pronto para a sua live\."/);
+  assert.doesNotMatch(ts, /Em 6 passos \$\{/, "nome inserido no subtítulo precisa da vírgula");
+  assert.doesNotMatch(html, /Em 6 passos ele fica/);
+});
+
 test("painel: botão de rever o primeiro uso e seção de ajuda", async () => {
   const { html, ts } = await readPanel();
   assert.match(html, /id="show-welcome"[^>]*>Rever o primeiro uso</);
