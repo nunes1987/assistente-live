@@ -167,8 +167,11 @@ function onbStatusPasso(passo: number, ctx: OnbContexto): OnbStatusPasso {
     case 2:
       return ctx.llmTest?.ok === true ? "ok" : "pendente";
     case 3:
-      if (ctx.checkActions?.connected === true && ctx.checkActions.missing.length === 0) return "ok";
-      return ctx.streamerbotInfo?.status === "connected" && salvo === "ok" ? "ok" : "pendente";
+      return ctx.streamerbotInfo?.status === "connected" &&
+        ctx.checkActions?.connected === true &&
+        ctx.checkActions.missing.length === 0
+        ? "ok"
+        : "pendente";
     case 4:
       return ctx.overlayClients >= 1 ? "ok" : "pendente";
     case 5:

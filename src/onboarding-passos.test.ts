@@ -139,6 +139,7 @@ test("onboarding-logic: passos só ficam ok com verificação real e pulo não b
   }
   const ok = ctxBase({
     llmTest: { ok: true },
+    streamerbotInfo: { status: "connected", host: "127.0.0.1", port: 8080 },
     checkActions: { connected: true, missing: [] },
     overlayClients: 1,
     finalTestOk: true,
@@ -155,6 +156,49 @@ test("onboarding-logic: passos só ficam ok com verificação real e pulo não b
     "ação faltando não pode marcar ok",
   );
   assert.equal(onb.onbStatusPasso(2, ctxBase({ llmTest: { ok: false } })), "pendente");
+});
+
+test("onboarding-logic: passos 2, 3 e 4 são fatos ao vivo e voltam a pendente quando o serviço cai", async () => {
+  const onb = await loadLogic();
+  const conectado = ctxBase({
+    llmTest: { ok: true },
+    streamerbotInfo: { status: "connected", host: "127.0.0.1", port: 8080 },
+    checkActions: { connected: true, missing: [] },
+    overlayClients: 1,
+  });
+  for (const passo of [2, 3, 4]) {
+    assert.equal(onb.onbStatusPasso(passo, conectado), "ok", `passo ${passo} com tudo no ar`);
+  }
+  assert.equal(
+    onb.onbStatusPasso(3, {
+      ...conectado,
+      streamerbotInfo: { status: "disconnected", host: "127.0.0.1", port: 8080, lastError: "ECONNREFUSED" },
+    }),
+    "pendente",
+    "Streamer.bot caiu depois de conectado",
+  );
+  assert.equal(
+    onb.onbStatusPasso(3, { ...conectado, checkActions: { connected: false, missing: [] } }),
+    "pendente",
+    "conferência de ações sem conexão",
+  );
+  assert.equal(onb.onbStatusPasso(2, { ...conectado, llmTest: { ok: false } }), "pendente", "reconferência da IA falhou");
+  assert.equal(onb.onbStatusPasso(4, { ...conectado, overlayClients: 0 }), "pendente", "overlay desconectou");
+  const antigo = ctxBase({
+    llmTest: { ok: false },
+    streamerbotInfo: { status: "disconnected", host: "127.0.0.1", port: 8080 },
+    localProgress: { done: false, steps: { "2": "ok", "3": "ok" } },
+  });
+  assert.equal(onb.onbStatusPasso(2, antigo), "pendente", "ok salvo de sessão antiga não vale com a IA fora");
+  assert.equal(onb.onbStatusPasso(3, antigo), "pendente", "ok salvo de sessão antiga não vale com o Streamer.bot fora");
+  assert.equal(
+    onb.onbStatusPasso(3, ctxBase({
+      streamerbotInfo: { status: "connected", host: "127.0.0.1", port: 8080 },
+      localProgress: { done: false, steps: { "3": "ok" } },
+    })),
+    "pendente",
+    "ok salvo de sessão antiga não vale sem conferir as ações ao vivo",
+  );
 });
 
 test("onboarding-logic: resumo final e estado textual sem depender só de cor", async () => {

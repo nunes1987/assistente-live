@@ -1675,6 +1675,10 @@ function onbAtualizarDinamicos(): void {
   onbAtualizarCabecalho();
   if (!onbAberto) return;
   onbAtualizarProgresso();
+  if (onbPasso === 3 && onbStatusPasso(3, onbContexto()) === "pendente") {
+    const info = onbUltimoEstado?.streamerbotInfo ?? null;
+    if (info?.status !== "connected") setStatus(onbSbResult, onbInfoSb(info), "error");
+  }
   if (onbPasso === 4) onbAtualizarObs(false);
   if (onbPasso === 6) onbAtualizarResumo();
   const estado = onbStatusPasso(onbPasso, onbContexto());
@@ -1766,8 +1770,7 @@ async function onbConferirLlm(button: HTMLButtonElement): Promise<void> {
   const data = await painelTestarLlm(onbLlmResult, button);
   if (!data) return;
   onbLlmResultado = { ok: data.ok };
-  if (data.ok) onbMarcar(2, "ok");
-  else onbAtualizarDinamicos();
+  onbAtualizarDinamicos();
 }
 
 onbCheckLocal.addEventListener("click", () => void onbConferirLlm(onbCheckLocal));
@@ -1807,8 +1810,7 @@ onbCheckActions.addEventListener("click", async () => {
       texto += ` (encontradas: ${data.found.join(", ") || "nenhuma"}; faltando: ${data.missing.join(", ")})`;
     }
     setStatus(onbActionsResult, `${completo ? "ok" : "pendente"} — ${texto}`, completo ? "ok" : "error");
-    if (completo) onbMarcar(3, "ok");
-    else onbAtualizarDinamicos();
+    onbAtualizarDinamicos();
   } catch {
     setStatus(onbActionsResult, "Não foi possível conferir as ações agora. Tente de novo.", "error");
   } finally {
