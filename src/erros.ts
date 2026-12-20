@@ -13,6 +13,7 @@ const REDACT_PATTERNS: Array<[RegExp, string]> = [
 ];
 
 const FALLBACK_MAX_CHARS = 300;
+const CTX_MAX_CHARS = 120;
 
 export function redact(text: string): string {
   let out = text;
@@ -20,14 +21,20 @@ export function redact(text: string): string {
   return out;
 }
 
+function cleanCtx(text: string): string {
+  const limpo = redact(text);
+  return limpo.length > CTX_MAX_CHARS ? limpo.slice(0, CTX_MAX_CHARS) : limpo;
+}
+
 export function friendlyError(raw: string, ctx: FriendlyErrorContext = {}): string {
   if (/fetch failed|ECONNREFUSED/i.test(raw)) {
-    const where = ctx.baseUrl ? ` em ${redact(ctx.baseUrl)}` : "";
+    const where = ctx.baseUrl ? ` em ${cleanCtx(ctx.baseUrl)}` : "";
     return `Não consegui falar com a IA${where}. Se for o Ollama, abra o programa e tente de novo.`;
   }
   if (/LLM HTTP 404/i.test(raw)) {
     if (ctx.model) {
-      return `O modelo ${ctx.model} não está disponível. No Ollama, rode \`ollama pull ${ctx.model}\`.`;
+      const modelo = cleanCtx(ctx.model);
+      return `O modelo ${modelo} não está disponível. No Ollama, rode \`ollama pull ${modelo}\`.`;
     }
     return "O modelo configurado não está disponível. No Ollama, rode `ollama pull <modelo>`.";
   }

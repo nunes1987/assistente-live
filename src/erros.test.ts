@@ -96,6 +96,37 @@ test("friendlyError redige a URL com usuario:senha no fetch failed", () => {
   );
 });
 
+test("friendlyError redige e limita modelo e URL no contexto (404 e fetch failed)", () => {
+  const modelo = friendlyError("LLM HTTP 404", { model: "gpt-x sk-AAAAAAAAAAAAAAAAAAAA" });
+  assert.ok(modelo.includes("[oculto]"), modelo);
+  assert.ok(!modelo.includes("sk-AAAAAAAAAAAAAAAAAAAA"), modelo);
+  assert.ok(!modelo.includes("sk-"), modelo);
+
+  const url = friendlyError("fetch failed", { baseUrl: "https://admin:senhaforte@example.com/v1" });
+  assert.ok(url.includes("[oculto]"), url);
+  assert.ok(!url.includes("admin"), url);
+  assert.ok(!url.includes("senhaforte"), url);
+
+  const modeloLongo = friendlyError("LLM HTTP 404", { model: "mod.elo.".repeat(20) });
+  assert.ok(!modeloLongo.includes("mod.elo.".repeat(16)), "modelo limitado a 120 caracteres");
+  assert.ok(modeloLongo.includes("mod.elo.".repeat(15)));
+
+  const urlLonga = friendlyError("fetch failed", { baseUrl: `http://127.0.0.1:11434/${"ab.".repeat(100)}` });
+  assert.ok(!urlLonga.includes(`http://127.0.0.1:11434/${"ab.".repeat(33)}`), "URL limitada a 120 caracteres");
+  assert.ok(urlLonga.includes(`http://127.0.0.1:11434/${"ab.".repeat(32)}`));
+
+  assert.equal(
+    friendlyError("LLM HTTP 404", { model: "qwen3:4b" }),
+    "O modelo qwen3:4b não está disponível. No Ollama, rode `ollama pull qwen3:4b`.",
+    "modelo normal continua igual",
+  );
+  assert.equal(
+    friendlyError("fetch failed", { baseUrl: "http://127.0.0.1:11434/v1" }),
+    "Não consegui falar com a IA em http://127.0.0.1:11434/v1. Se for o Ollama, abra o programa e tente de novo.",
+    "URL normal continua igual",
+  );
+});
+
 test("friendlyError mantém inalteradas as mensagens mapeadas de 401, 404 e fetch failed", () => {
   assert.equal(
     friendlyError("LLM HTTP 401 Authorization: token=abc"),
