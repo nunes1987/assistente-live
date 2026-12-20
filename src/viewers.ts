@@ -84,12 +84,28 @@ function cleanNote(raw: string): string {
   return note;
 }
 
+function sanitizeNote(raw: string, moderation: Pick<Moderation, "checkOutput">): string | null {
+  const note = cleanNote(raw);
+  if (note === "") return null;
+  if (note.length > VIEWER_NOTE_MAX_CHARS) return null;
+  const normalized = normalizeForMatch(note);
+  if (normalized === "nada") return null;
+  if (URL_LIKE.test(note)) return null;
+  if (HANDLE_LIKE.test(note)) return null;
+  if (/\d{6,}/.test(note.replace(/[\s.()\-\u2013\u2014]/g, ""))) return null;
+  if (!moderation.checkOutput(note).ok) return null;
+  return note;
+}
+
 function parseViewerPlatform(value: unknown): ViewerRecord["platform"] | null {
   if (value === "twitch" || value === "youtube" || value === "kick") return value;
   return null;
 }
 
-function parseRecord(raw: unknown): ViewerRecord | null {
+function parseRecord(
+  raw: unknown,
+  moderation: Pick<Moderation, "checkOutput">,
+): { record: ViewerRecord; dropped: boolean } | null {
   if (!isObject(raw)) return null;
   const platform = parseViewerPlatform(raw.platform);
   if (platform === null) return null;
@@ -99,18 +115,38 @@ function parseRecord(raw: unknown): ViewerRecord | null {
   if (typeof raw.lastSeen !== "number" || !Number.isFinite(raw.lastSeen)) return null;
   if (typeof raw.lives !== "number" || !Number.isInteger(raw.lives) || raw.lives < 1) return null;
   if (typeof raw.messages !== "number" || !Number.isInteger(raw.messages) || raw.messages < 1) return null;
-  const notes = Array.isArray(raw.notes)
-    ? raw.notes.filter((note): note is string => typeof note === "string" && note.length <= VIEWER_NOTE_MAX_CHARS)
-    : [];
+  let dropped = raw.notes !== undefined && !Array.isArray(raw.notes);
+  const notes: string[] = [];
+  for (const item of Array.isArray(raw.notes) ? raw.notes : []) {
+    if (typeof item !== "string") {
+      dropped = true;
+      continue;
+    }
+    const note = sanitizeNote(item, moderation);
+    if (note === null) {
+      dropped = true;
+      continue;
+    }
+    const normalized = normalizeForMatch(note);
+    if (notes.some((existing) => normalizeForMatch(existing) === normalized)) {
+      dropped = true;
+      continue;
+    }
+    notes.push(note);
+  }
+  if (notes.length > VIEWER_MAX_NOTES) dropped = true;
   return {
-    platform,
-    userId: raw.userId,
-    user: raw.user,
-    firstSeen: raw.firstSeen,
-    lastSeen: raw.lastSeen,
-    lives: raw.lives,
-    messages: raw.messages,
-    notes: notes.slice(-VIEWER_MAX_NOTES),
+    record: {
+      platform,
+      userId: raw.userId,
+      user: raw.user,
+      firstSeen: raw.firstSeen,
+      lastSeen: raw.lastSeen,
+      lives: raw.lives,
+      messages: raw.messages,
+      notes: notes.slice(-VIEWER_MAX_NOTES),
+    },
+    dropped,
   };
 }
 
@@ -153,16 +189,22 @@ export function createViewerMemory(options: ViewerMemoryOptions): ViewerMemory {
     notifyError("Memória dos viewers ilegível ou inválida; começando vazia.");
   }
 
-  function prune(): void {
+  function prune(): boolean {
+    let removed = false;
     const cutoff = now() - VIEWER_RETENTION_MS;
     for (const [key, entry] of entries) {
-      if (entry.lastSeen < cutoff) entries.delete(key);
+      if (entry.lastSeen < cutoff) {
+        entries.delete(key);
+        removed = true;
+      }
     }
     if (entries.size > VIEWER_MAX_ENTRIES) {
       const newest = [...entries.entries()].sort((a, b) => b[1].lastSeen - a[1].lastSeen);
       entries.clear();
       for (const [key, entry] of newest.slice(0, VIEWER_MAX_ENTRIES)) entries.set(key, entry);
+      removed = true;
     }
+    return removed;
   }
 
   function load(): void {
@@ -188,11 +230,20 @@ export function createViewerMemory(options: ViewerMemoryOptions): ViewerMemory {
       handleCorrupt();
       return;
     }
+    let changed = false;
     for (const item of items) {
-      const record = parseRecord(item);
-      if (record) entries.set(keyOf(record), record);
+      const parsed = parseRecord(item, moderation);
+      if (!parsed) {
+        changed = true;
+        continue;
+      }
+      const key = keyOf(parsed.record);
+      if (entries.has(key)) changed = true;
+      if (parsed.dropped) changed = true;
+      entries.set(key, parsed.record);
     }
-    prune();
+    if (prune()) changed = true;
+    if (changed) markDirty();
   }
 
   function save(): boolean {
@@ -253,15 +304,9 @@ export function createViewerMemory(options: ViewerMemoryOptions): ViewerMemory {
   function addNote(key: string, raw: string): boolean {
     const entry = entries.get(key);
     if (!entry) return false;
-    const note = cleanNote(raw);
-    if (note === "") return false;
-    if (note.length > VIEWER_NOTE_MAX_CHARS) return false;
+    const note = sanitizeNote(raw, moderation);
+    if (note === null) return false;
     const normalized = normalizeForMatch(note);
-    if (normalized === "nada") return false;
-    if (URL_LIKE.test(note)) return false;
-    if (HANDLE_LIKE.test(note)) return false;
-    if (/\d{6,}/.test(note.replace(/[\s.()\-\u2013\u2014]/g, ""))) return false;
-    if (!moderation.checkOutput(note).ok) return false;
     if (entry.notes.some((existing) => normalizeForMatch(existing) === normalized)) return false;
     entry.notes.push(note);
     if (entry.notes.length > VIEWER_MAX_NOTES) entry.notes.splice(0, entry.notes.length - VIEWER_MAX_NOTES);

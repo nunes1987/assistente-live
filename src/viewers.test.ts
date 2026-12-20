@@ -379,6 +379,62 @@ test("load validates entries, filters notes and drops unknown platforms", () => 
   }
 });
 
+test("load filters notes like addNote and rewrites the file without dropped notes or expired entries", () => {
+  const clock = 1_700_000_000_000;
+  const base = {
+    platform: "twitch",
+    userId: "u1",
+    user: "Ana",
+    firstSeen: clock - 1000,
+    lastSeen: clock - 10,
+    lives: 2,
+    messages: 5,
+  };
+  const initial = JSON.stringify([
+    {
+      ...base,
+      notes: [
+        "joga Valorant",
+        "meu zap 11 99999-9999",
+        "NADA",
+        "www.x.com",
+        "@fulano",
+        "123456",
+        "palavrao",
+        "Joga valorant",
+        '  "gosta de gatos"  ',
+      ],
+    },
+    {
+      ...base,
+      userId: "velho",
+      user: "Velho",
+      firstSeen: clock - 181 * DAY_MS,
+      lastSeen: clock - 181 * DAY_MS,
+      lives: 1,
+      messages: 1,
+      notes: [],
+    },
+  ]);
+  const ctx = makeCtx({ clock, initial });
+  try {
+    assert.equal(ctx.timers.length, 1, "carregar com dados removidos agenda a gravação adiada");
+    assert.equal(ctx.timers[0].ms, 10000);
+    const u1 = ctx.memory.list().find((e) => e.key === "twitch:u1");
+    assert.deepEqual(u1?.notes, ["joga Valorant", "gosta de gatos"]);
+    ctx.fireTimer();
+    const raw = readFileSync(ctx.filePath, "utf8");
+    for (const removed of ["99999-9999", "velho", "NADA", "www.x.com", "@fulano", "123456", "palavrao"]) {
+      assert.equal(raw.includes(removed), false, `arquivo não pode conter ${removed}`);
+    }
+    assert.equal(raw.includes("joga Valorant"), true);
+    assert.equal(raw.includes("gosta de gatos"), true);
+    assert.deepEqual(readFileEntries(ctx.filePath).map((e) => e.key), ["twitch:u1"]);
+  } finally {
+    ctx.cleanup();
+  }
+});
+
 test("retention drops entries older than 180 days on load and before save, and keeps at most 5000", () => {
   const clock = 1_700_000_000_000;
   const entry = (userId: string, lastSeen: number) => ({
