@@ -8,6 +8,7 @@ import {
   SPAM_CAPS_RATIO,
   SPAM_FLOOD_MAX,
   SPAM_FLOOD_WINDOW_MS,
+  SPAM_HISTORY_MAX,
   SPAM_REPEAT_WINDOW_MS,
 } from "./moderation.ts";
 
@@ -260,6 +261,25 @@ test("checkSpam exempts mods, broadcaster, platform teste and antiSpam false, an
   const { mod: m } = makeMod();
   for (let i = 0; i < 6; i++) m.checkSpam({ ...viewer, isBroadcaster: true }, "OI");
   assert.deepEqual(m.checkSpam(viewer, "OI"), { ok: true }, "exempt calls do not feed the user history");
+});
+
+test("checkSpam per-user history keeps at most the 6 most recent entries and still detects repeat and flood", () => {
+  const { mod: m, advance } = makeMod();
+  assert.equal(SPAM_HISTORY_MAX, 6);
+  for (let i = 0; i < 100; i++) {
+    m.checkSpam(viewer, `mensagem ${i}`);
+    advance(100);
+  }
+  assert.equal(m.spamHistorySize("twitch:1"), 6, "histórico por usuário limitado a 6 entradas");
+  advance(31_000);
+  assert.deepEqual(m.checkSpam(viewer, "mensagem 98"), { ok: false, reason: "repeated" });
+  for (let i = 1; i <= 4; i++) {
+    advance(1_000);
+    assert.deepEqual(m.checkSpam(viewer, `nova ${i}`), { ok: true }, `nova ${i}`);
+  }
+  advance(1_000);
+  assert.deepEqual(m.checkSpam(viewer, "nova 5"), { ok: false, reason: "flood" });
+  assert.ok(m.spamHistorySize("twitch:1") <= 6);
 });
 
 test("checkSpam history keeps at most 1000 users, evicting the oldest last message", () => {

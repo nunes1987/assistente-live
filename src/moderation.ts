@@ -26,6 +26,7 @@ export const SPAM_CAPS_RATIO = 0.7;
 export const SPAM_REPEAT_WINDOW_MS = 300_000;
 export const SPAM_FLOOD_WINDOW_MS = 30_000;
 export const SPAM_FLOOD_MAX = 5;
+export const SPAM_HISTORY_MAX = 6;
 
 const SPAM_MAX_USERS = 1000;
 const LINK_PATTERN =
@@ -103,6 +104,7 @@ export function createModeration(config: ModerationConfig, now: () => number = D
     const history = (spamHistory.get(key) ?? []).filter((entry) => time - entry.at < SPAM_REPEAT_WINDOW_MS);
     const previous = history.slice(-3);
     history.push({ at: time, text: normalized });
+    if (history.length > SPAM_HISTORY_MAX) history.splice(0, history.length - SPAM_HISTORY_MAX);
     spamHistory.set(key, history);
 
     if (spamHistory.size > SPAM_MAX_USERS) {
@@ -133,6 +135,10 @@ export function createModeration(config: ModerationConfig, now: () => number = D
     if (floodCount > SPAM_FLOOD_MAX) return { ok: false, reason: "flood" };
 
     return { ok: true };
+  }
+
+  function spamHistorySize(key: string): number {
+    return spamHistory.get(key)?.length ?? 0;
   }
 
   function checkInput(msg: ModerationSubject, prompt: string): CheckResult {
@@ -170,7 +176,7 @@ export function createModeration(config: ModerationConfig, now: () => number = D
     return `${cut}…`;
   }
 
-  return { checkInput, checkOutput, checkSpam, truncate };
+  return { checkInput, checkOutput, checkSpam, spamHistorySize, truncate };
 }
 
 export type Moderation = ReturnType<typeof createModeration>;
