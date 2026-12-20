@@ -284,6 +284,8 @@ html[data-theme="light"] .icon-sun {
   flex-direction: column;
   gap: 14px;
   min-width: 0;
+  /* Navegar por # até a seção não pode esconder o título sob a borda de cima. */
+  scroll-margin-top: 22px;
 }
 
 .view-title {
