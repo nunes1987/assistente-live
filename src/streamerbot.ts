@@ -218,6 +218,12 @@ export function nextStatus(current: StreamerbotStatus, event: StreamerbotStatusE
   return current;
 }
 
+export interface StreamerbotConnectionInfo {
+  name?: string;
+  version?: string;
+  lastError?: string;
+}
+
 export interface StreamerbotConnection {
   reply(platform: "twitch" | "youtube" | "kick", text: string, user: string): Promise<void>;
   doAction(
@@ -227,6 +233,8 @@ export interface StreamerbotConnection {
   ): Promise<unknown>;
   disconnect(): Promise<void>;
   status(): StreamerbotStatus;
+  info?(): StreamerbotConnectionInfo;
+  getActions?(): Promise<string[]>;
 }
 
 export interface StreamerbotHooks {
@@ -288,6 +296,9 @@ export function connectStreamerbot(
 ): StreamerbotConnection {
   let client: StreamerbotClient | null = null;
   let currentStatus: StreamerbotStatus = "connecting";
+  let infoName: string | undefined;
+  let infoVersion: string | undefined;
+  let lastError: string | undefined;
   try {
     client = new StreamerbotClient({
       host: config.host,
@@ -300,6 +311,9 @@ export function connectStreamerbot(
       logLevel: "none",
       onConnect: (info) => {
         currentStatus = nextStatus(currentStatus, "connect");
+        if (typeof info.name === "string" && info.name !== "") infoName = info.name;
+        if (typeof info.version === "string" && info.version !== "") infoVersion = info.version;
+        lastError = undefined;
         log(`Streamer.bot conectado (${info.name} ${info.version})`);
       },
       onDisconnect: () => {
@@ -308,6 +322,7 @@ export function connectStreamerbot(
       },
       onError: (error) => {
         currentStatus = nextStatus(currentStatus, "error");
+        lastError = error.message;
         log(`Erro na conexão com o Streamer.bot: ${error.message}`);
       },
     });
@@ -349,7 +364,8 @@ export function connectStreamerbot(
     });
   } catch (err) {
     currentStatus = nextStatus(currentStatus, "disconnect");
-    log(`Não foi possível iniciar o cliente do Streamer.bot: ${err instanceof Error ? err.message : String(err)}`);
+    lastError = err instanceof Error ? err.message : String(err);
+    log(`Não foi possível iniciar o cliente do Streamer.bot: ${lastError}`);
   }
 
   async function reply(platform: "twitch" | "youtube" | "kick", text: string, user: string): Promise<void> {
@@ -381,5 +397,25 @@ export function connectStreamerbot(
     }
   }
 
-  return { reply, doAction, disconnect, status: () => currentStatus };
+  function info(): StreamerbotConnectionInfo {
+    const result: StreamerbotConnectionInfo = {};
+    if (infoName !== undefined) result.name = infoName;
+    if (infoVersion !== undefined) result.version = infoVersion;
+    if (lastError !== undefined) result.lastError = lastError;
+    return result;
+  }
+
+  async function getActions(): Promise<string[]> {
+    if (!client) throw new Error("Cliente do Streamer.bot não iniciado");
+    const response = await client.getActions();
+    const actions = Array.isArray(response.actions) ? response.actions : [];
+    const names: string[] = [];
+    for (const action of actions) {
+      const name = (action as { name?: unknown } | null)?.name;
+      if (typeof name === "string" && name !== "") names.push(name);
+    }
+    return names;
+  }
+
+  return { reply, doAction, disconnect, status: () => currentStatus, info, getActions };
 }

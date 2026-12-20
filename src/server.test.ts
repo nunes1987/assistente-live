@@ -383,6 +383,8 @@ test("/api/mute then /api/state reflects it", async () => {
       log: [],
       configured: true,
       streamerbot: "disabled",
+      streamerbotInfo: { status: "disabled", host: "", port: 0 },
+      overlayClients: 0,
       obs: "disabled",
     });
 

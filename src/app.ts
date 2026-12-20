@@ -14,7 +14,7 @@ import type { SearchAccess } from "./search.ts";
 import { connectStreamerbot } from "./streamerbot.ts";
 import type { StreamerbotConnection } from "./streamerbot.ts";
 import { startServer } from "./server.ts";
-import type { ServerAdmin, StartedServer } from "./server.ts";
+import type { AdminStreamerbotInfo, ServerAdmin, StartedServer } from "./server.ts";
 import { createNoteAppender, createTools } from "./tools.ts";
 import { createAudioStore, createTts } from "./tts.ts";
 import { createViewerMemory } from "./viewers.ts";
@@ -160,6 +160,17 @@ async function main(): Promise<void> {
     streamerbotStatus: () => {
       if (!config.streamerbot.enabled) return "disabled";
       return streamerbot ? streamerbot.status() : "connecting";
+    },
+    streamerbotInfo: () => {
+      const base = { host: config.streamerbot.host, port: config.streamerbot.port };
+      if (!config.streamerbot.enabled) return { status: "disabled", ...base };
+      const status = streamerbot ? streamerbot.status() : "connecting";
+      const extra = streamerbot?.info?.() ?? {};
+      const info: AdminStreamerbotInfo = { status, ...base };
+      if (extra.name !== undefined) info.name = extra.name;
+      if (extra.version !== undefined) info.version = extra.version;
+      if (extra.lastError !== undefined) info.lastError = extra.lastError;
+      return info;
     },
     obsStatus: () => obs?.status() ?? "disabled",
     getConfig: () => {

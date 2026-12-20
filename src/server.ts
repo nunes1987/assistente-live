@@ -39,6 +39,15 @@ export interface ServerPipeline {
 
 export type AdminStreamerbotStatus = "disabled" | "connecting" | "connected" | "disconnected";
 
+export interface AdminStreamerbotInfo {
+  status: AdminStreamerbotStatus;
+  host: string;
+  port: number;
+  name?: string;
+  version?: string;
+  lastError?: string;
+}
+
 export interface ServerViewers {
   list(): ViewerEntry[];
   forget(key: string): boolean;
@@ -48,6 +57,7 @@ export interface ServerViewers {
 export interface ServerAdmin {
   configured(): boolean;
   streamerbotStatus(): AdminStreamerbotStatus;
+  streamerbotInfo?(): AdminStreamerbotInfo;
   obsStatus?(): ObsStatus;
   getConfig(): {
     config: Config;
@@ -233,6 +243,15 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
     res.end(data);
   }
 
+  function overlayClientCount(): number {
+    let count = 0;
+    for (const client of wss.clients) {
+      if (panels.has(client)) continue;
+      if (client.readyState === client.OPEN) count++;
+    }
+    return count;
+  }
+
   async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (!hostAllowed(req)) {
       sendText(res, 403, "Host não permitido");
@@ -266,12 +285,18 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
 
     if (method === "GET" && pathname === "/api/state") {
       const state = pipeline.state();
+      const streamerbotStatus = admin ? admin.streamerbotStatus() : "disabled";
+      const streamerbotInfo: AdminStreamerbotInfo = admin?.streamerbotInfo
+        ? admin.streamerbotInfo()
+        : { status: streamerbotStatus, host: "", port: 0 };
       sendJson(res, 200, {
         muted: state.muted,
         afk: state.afk,
         log: state.log.slice(-50),
         configured: admin ? admin.configured() : true,
-        streamerbot: admin ? admin.streamerbotStatus() : "disabled",
+        streamerbot: streamerbotStatus,
+        streamerbotInfo,
+        overlayClients: overlayClientCount(),
         obs: admin?.obsStatus ? admin.obsStatus() : "disabled",
       });
       return;
