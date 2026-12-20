@@ -75,6 +75,10 @@ interface ConfigData {
     enabled: boolean;
     notes: boolean;
   };
+  spontaneous: {
+    enabled: boolean;
+    intervalMinutes: number;
+  };
   appearance: PanelAppearance;
 }
 
@@ -232,6 +236,8 @@ const searchCooldown = byId<HTMLInputElement>("search-cooldown");
 const searchKeyStatus = byId<HTMLParagraphElement>("search-key-status");
 const memoryEnabled = byId<HTMLInputElement>("memory-enabled");
 const memoryNotes = byId<HTMLInputElement>("memory-notes");
+const spontaneousEnabled = byId<HTMLInputElement>("spontaneous-enabled");
+const spontaneousInterval = byId<HTMLInputElement>("spontaneous-interval");
 const viewersRefreshButton = byId<HTMLButtonElement>("viewers-refresh");
 const viewersClearButton = byId<HTMLButtonElement>("viewers-clear");
 const viewersStatus = byId<HTMLParagraphElement>("viewers-status");
@@ -398,6 +404,9 @@ function fillForm(data: ConfigResponse): void {
   memoryEnabled.checked = c.memory?.enabled !== false;
   memoryNotes.checked = c.memory?.notes !== false;
 
+  spontaneousEnabled.checked = c.spontaneous?.enabled === true;
+  spontaneousInterval.value = String(c.spontaneous?.intervalMinutes ?? 5);
+
   searchEnabled.checked = c.search.enabled;
   searchCooldown.value = String(c.search.cooldownSeconds);
   searchKeyStatus.textContent = data.searchKeyFromEnv
@@ -511,6 +520,10 @@ function buildConfig(): ConfigData {
     memory: {
       enabled: memoryEnabled.checked,
       notes: memoryNotes.checked,
+    },
+    spontaneous: {
+      enabled: spontaneousEnabled.checked,
+      intervalMinutes: num(spontaneousInterval),
     },
     appearance: {
       bubbleStyle: appBubbleStyle.value,

@@ -470,6 +470,22 @@
           </fieldset>
 
           <fieldset>
+            <legend>Conversa espontânea</legend>
+            <label class="toggle" for="spontaneous-enabled">
+              <input id="spontaneous-enabled" type="checkbox" />
+              <span>Entrar na conversa sem ser chamada</span>
+            </label>
+            <label class="field" for="spontaneous-interval">
+              <span>Intervalo mínimo (minutos)</span>
+              <input id="spontaneous-interval" type="number" min="1" max="60" step="1" />
+            </label>
+            <p class="hint">
+              Desligado por padrão. Quando ligado, o mascote responde no máximo uma vez por intervalo a uma pergunta ou
+              mensagem que cite o nome dele, sem gatilho e fora do modo AFK.
+            </p>
+          </fieldset>
+
+          <fieldset>
             <legend>Servidor</legend>
             <label class="field" for="server-port">
               <span>Porta do painel e do overlay</span>

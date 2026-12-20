@@ -54,6 +54,11 @@ export interface Memory {
   notes: boolean;
 }
 
+export interface Spontaneous {
+  enabled: boolean;
+  intervalMinutes: number;
+}
+
 export interface Config {
   server: { port: number };
   streamerbot: {
@@ -93,6 +98,7 @@ export interface Config {
   search: Search;
   alerts: Alerts;
   memory: Memory;
+  spontaneous: Spontaneous;
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -173,6 +179,10 @@ export const DEFAULT_CONFIG: Config = {
   memory: {
     enabled: true,
     notes: true,
+  },
+  spontaneous: {
+    enabled: false,
+    intervalMinutes: 5,
   },
 };
 
@@ -375,6 +385,11 @@ function validate(raw: Config): void {
   if (typeof raw.memory.notes !== "boolean") {
     fail("memory.notes deve ser true ou false");
   }
+
+  if (typeof raw.spontaneous.enabled !== "boolean") {
+    fail("spontaneous.enabled deve ser true ou false");
+  }
+  requireInt(raw.spontaneous.intervalMinutes, "spontaneous.intervalMinutes", 1, 60);
 }
 
 function mergeRaw(raw: Record<string, unknown>): Config {
@@ -390,6 +405,7 @@ function mergeRaw(raw: Record<string, unknown>): Config {
     search: mergeSection(DEFAULT_CONFIG.search, raw.search, "search"),
     alerts: mergeSection(DEFAULT_CONFIG.alerts, raw.alerts, "alerts"),
     memory: mergeSection(DEFAULT_CONFIG.memory, raw.memory, "memory"),
+    spontaneous: mergeSection(DEFAULT_CONFIG.spontaneous, raw.spontaneous, "spontaneous"),
   };
   // Only the known search fields are kept; the Tavily key lives in the environment.
   merged.search = { enabled: merged.search.enabled, cooldownSeconds: merged.search.cooldownSeconds };
@@ -401,6 +417,11 @@ function mergeRaw(raw: Record<string, unknown>): Config {
   };
   // Only the known memory fields are kept.
   merged.memory = { enabled: merged.memory.enabled, notes: merged.memory.notes };
+  // Only the known spontaneous fields are kept.
+  merged.spontaneous = {
+    enabled: merged.spontaneous.enabled,
+    intervalMinutes: merged.spontaneous.intervalMinutes,
+  };
   merged.voice.scenes = trimNameList(merged.voice.scenes) as string[];
   merged.voice.sources = trimNameList(merged.voice.sources) as string[];
   if (isObject(raw.voice) && raw.voice.timeoutActions !== undefined) {

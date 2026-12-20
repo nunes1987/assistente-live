@@ -15,9 +15,17 @@ import {
   buildAfkReplyMessage,
   buildAfkSystemPrompt,
   buildProactiveMessage,
+  mentionsBot,
   pickTarget,
 } from "./afk.ts";
 import type { AfkEntry } from "./afk.ts";
+import {
+  SPONTANEOUS_FRESH_MS,
+  SPONTANEOUS_MAX_CANDIDATES,
+  SPONTANEOUS_TICK_MS,
+  buildSpontaneousMessage,
+  buildSpontaneousSystemPrompt,
+} from "./spontaneous.ts";
 import {
   ALERT_FOLLOW_BATCH_MS,
   ALERT_MAX_PENDING,
@@ -111,6 +119,8 @@ interface QueueJob {
   deferred?: { consulta: string };
   afk?: "reply" | "proactive";
   afkTarget?: AfkEntry;
+  spontaneous?: boolean;
+  spontaneousTarget?: AfkEntry;
   alert?: Alert;
   forget?: boolean;
 }
@@ -144,6 +154,9 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
   let lastChatAt = 0;
   let proactiveStreak = 0;
   let afkGeneration = 0;
+  const spontaneousCandidates: Array<{ entry: AfkEntry; at: number }> = [];
+  let lastSpontaneousAt = config.spontaneous.enabled ? now() : 0;
+  let runningSpontaneous = false;
   let pendingAlerts = 0;
   let followTimerPending = false;
   let followPlatform: Alert["platform"] = "twitch";
@@ -396,6 +409,78 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     if (memory.length > AFK_MEMORY) memory.shift();
     lastChatAt = now();
     proactiveStreak = 0;
+  }
+
+  function storeSpontaneousCandidate(msg: ChatMessage): void {
+    const text = msg.text.trim().slice(0, config.moderation.maxInputChars);
+    if (text === "") return;
+    if (!moderation.checkOutput(text).ok) return;
+    if (!mentionsBot(text, config.bot.name) && !text.includes("?")) return;
+    spontaneousCandidates.push({
+      entry: {
+        platform: msg.platform,
+        user: msg.user,
+        text,
+        msg,
+        candidate: true,
+        answered: false,
+      },
+      at: now(),
+    });
+    if (spontaneousCandidates.length > SPONTANEOUS_MAX_CANDIDATES) spontaneousCandidates.shift();
+  }
+
+  function scheduleSpontaneousTick(): void {
+    setTimer(() => {
+      scheduleSpontaneousTick();
+      spontaneousTick();
+    }, SPONTANEOUS_TICK_MS);
+  }
+
+  function spontaneousTick(): void {
+    if (afk || muted || running || queue.length > 0) return;
+    const time = now();
+    if (time - lastSpontaneousAt < config.spontaneous.intervalMinutes * 60000) return;
+    for (let i = spontaneousCandidates.length - 1; i >= 0; i--) {
+      if (time - spontaneousCandidates[i].at > SPONTANEOUS_FRESH_MS) spontaneousCandidates.splice(i, 1);
+    }
+    const target = pickTarget(
+      spontaneousCandidates.map((item) => item.entry),
+      config.bot.name,
+    );
+    if (target === null) return;
+    spontaneousCandidates.length = 0;
+    lastSpontaneousAt = time;
+    addLog("in", target.msg, target.text);
+    queue.push({
+      msg: target.msg,
+      prompt: target.text,
+      spontaneous: true,
+      spontaneousTarget: target,
+    });
+    void drain();
+  }
+
+  async function runSpontaneous(target: AfkEntry): Promise<void> {
+    const msg = target.msg;
+    const context = viewers ? viewerContextPrefix(viewers, msg) : "";
+    let result;
+    try {
+      result = await llm.ask(
+        buildSpontaneousSystemPrompt(config.bot, getPersona()),
+        buildSpontaneousMessage(target, context),
+      );
+    } catch (err) {
+      addLog("error", msg, errorText(err));
+      broadcastIdle();
+      return;
+    }
+    if (result === null) {
+      addLog("error", msg, "LLM não retornou resposta");
+      broadcastIdle();
+      return;
+    }
+    await deliver(msg, result);
   }
 
   function scheduleAfkTick(generation: number): void {
@@ -681,6 +766,18 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       await runAfkProactive(msg);
       return;
     }
+    if (job.spontaneous) {
+      const target: AfkEntry = job.spontaneousTarget ?? {
+        platform: msg.platform,
+        user: msg.user,
+        text: msg.text,
+        msg,
+        candidate: true,
+        answered: true,
+      };
+      await runSpontaneous(target);
+      return;
+    }
     if (job.alert) {
       await runAlert(job.alert, msg);
       return;
@@ -728,6 +825,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       while (queue.length > 0) {
         const job = queue.shift()!;
         if (job.alert) pendingAlerts--;
+        runningSpontaneous = job.spontaneous === true;
         try {
           await runJob(job);
         } catch (err) {
@@ -735,6 +833,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
           addLog("error", job.msg, errorText(err));
           broadcastIdle();
         } finally {
+          runningSpontaneous = false;
           if (job.deferred && search) {
             deferredPending--;
             scheduleWaiting(search);
@@ -744,6 +843,11 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     } finally {
       running = false;
     }
+  }
+
+  function chatQueueCount(): number {
+    const queued = queue.reduce((count, job) => count + (job.spontaneous ? 0 : 1), 0);
+    return queued + (running && !runningSpontaneous ? 1 : 0);
   }
 
   function handle(msg: ChatMessage): void {
@@ -756,7 +860,12 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       if (spam.ok) storeAfkChat(msg, prompt !== null);
       else if (prompt === null) addLog("drop", msg, spam.reason);
     }
-    if (prompt === null) return;
+    if (prompt === null) {
+      if (!afk && spam.ok && !muted && !msg.isBroadcaster && config.spontaneous.enabled) {
+        storeSpontaneousCandidate(msg);
+      }
+      return;
+    }
 
     if (!spam.ok) {
       addLog("drop", msg, spam.reason);
@@ -768,7 +877,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       return;
     }
 
-    if (queue.length + (running ? 1 : 0) >= config.moderation.maxQueue) {
+    if (chatQueueCount() >= config.moderation.maxQueue) {
       addLog("drop", msg, "queue_full");
       return;
     }
@@ -812,6 +921,8 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     const spoke = await speakText(text, expression, "twitch", (entry) => record("error", "voz", "Streamer", entry));
     if (!spoke) record("voice", "voz", "Streamer", "output_blocked");
   }
+
+  if (config.spontaneous.enabled) scheduleSpontaneousTick();
 
   return { handle, alert, setMuted, setAfk, state, record, speak };
 }

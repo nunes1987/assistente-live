@@ -639,6 +639,57 @@ test("old config saves memory defaults and drops unknown memory fields", () => {
   });
 });
 
+test("spontaneous section defaults to off with 5 minutes, including old configs", () => {
+  assert.deepEqual(parseConfig({}).spontaneous, { enabled: false, intervalMinutes: 5 });
+  withTempConfig(JSON.stringify({ server: { port: 4000 } }), (path) => {
+    assert.deepEqual(loadConfig(path).spontaneous, { enabled: false, intervalMinutes: 5 });
+  });
+});
+
+test("spontaneous.intervalMinutes accepts 1 to 60 and rejects out-of-range naming the field", () => {
+  assert.equal(parseConfig({ spontaneous: { intervalMinutes: 1 } }).spontaneous.intervalMinutes, 1);
+  assert.equal(parseConfig({ spontaneous: { intervalMinutes: 60 } }).spontaneous.intervalMinutes, 60);
+  assert.equal(parseConfig({ spontaneous: { enabled: true } }).spontaneous.enabled, true);
+  for (const bad of [0, -1, 61, 5.5, "5", null]) {
+    withTempConfig(JSON.stringify({ spontaneous: { intervalMinutes: bad } }), (path) => {
+      assert.throws(
+        () => loadConfig(path),
+        (err: unknown) =>
+          err instanceof Error &&
+          err.message.includes("spontaneous.intervalMinutes") &&
+          /inválid/i.test(err.message),
+      );
+    });
+  }
+  for (const bad of ["sim", 1, null]) {
+    withTempConfig(JSON.stringify({ spontaneous: { enabled: bad } }), (path) => {
+      assert.throws(
+        () => loadConfig(path),
+        (err: unknown) => err instanceof Error && err.message.includes("spontaneous.enabled"),
+      );
+    });
+  }
+  withTempConfig(JSON.stringify({ spontaneous: "sim" }), (path) => {
+    assert.throws(
+      () => loadConfig(path),
+      (err: unknown) => err instanceof Error && err.message.includes("spontaneous"),
+    );
+  });
+});
+
+test("old config saves spontaneous defaults and drops unknown spontaneous fields", () => {
+  withTempDir((dir, path) => {
+    writeFileSync(path, JSON.stringify({ server: { port: 4014 } }), "utf8");
+    assert.deepEqual(loadConfig(path).spontaneous, { enabled: false, intervalMinutes: 5 });
+    const saved = saveConfig(path, { spontaneous: { enabled: true, intervalMinutes: 10, extra: "x" } }, false);
+    assert.deepEqual(saved.spontaneous, { enabled: true, intervalMinutes: 10 });
+    const onDisk = JSON.parse(readFileSync(path, "utf8"));
+    assert.deepEqual(onDisk.spontaneous, { enabled: true, intervalMinutes: 10 });
+    assert.equal("extra" in onDisk.spontaneous, false);
+    assert.equal(existsSync(join(dir, "config.json.tmp")), false);
+  });
+});
+
 test("saveConfig never writes TAVILY_API_KEY and drops unknown search fields", () => {
   const previous = process.env.TAVILY_API_KEY;
   try {

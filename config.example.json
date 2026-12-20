@@ -76,5 +76,9 @@
   "memory": {
     "enabled": true,
     "notes": true
+  },
+  "spontaneous": {
+    "enabled": false,
+    "intervalMinutes": 5
   }
 }

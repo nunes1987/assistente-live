@@ -31,7 +31,7 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function mentionsBot(text: string, botName: string): boolean {
+export function mentionsBot(text: string, botName: string): boolean {
   const name = normalizeForMatch(botName.trim());
   if (name === "") return false;
   const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(name)}(?![\\p{L}\\p{N}])`, "u");
