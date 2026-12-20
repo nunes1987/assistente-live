@@ -311,6 +311,11 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
       return;
     }
 
+    if (pathname.startsWith("/api/") && !originAllowed(req)) {
+      sendText(res, 403, "Origem não permitida");
+      return;
+    }
+
     if (method === "GET" && pathname.startsWith("/audio/")) {
       const match = AUDIO_PATH.exec(pathname);
       const data = match ? audio?.get(match[1]) : undefined;

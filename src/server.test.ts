@@ -534,6 +534,50 @@ test("WS upgrade rejects cross-origin requests, accepts local origins and reques
   }
 });
 
+test("rotas /api/* recusam Origin de fora e aceitam sem Origin, 127.0.0.1 e localhost", async () => {
+  const fake = makeAdmin({
+    testReply: async (platform) => ({ ok: true, action: `Mascote: Responder ${platform}` }),
+  });
+  const { port, cleanup } = await setup(fake.admin, undefined, undefined, {
+    enabled: () => true,
+    start: () => Promise.resolve(),
+  });
+  try {
+    const rotas: Array<{ path: string; method: string; body: string; ok: number }> = [
+      { path: "/api/config", method: "GET", body: "", ok: 200 },
+      { path: "/api/test", method: "POST", body: JSON.stringify({ user: "Tester", text: "oi" }), ok: 202 },
+      {
+        path: "/api/streamerbot/test-reply",
+        method: "POST",
+        body: JSON.stringify({ platform: "twitch", confirm: true }),
+        ok: 200,
+      },
+      { path: "/api/voice", method: "POST", body: JSON.stringify({ text: "oi" }), ok: 202 },
+    ];
+    for (const rota of rotas) {
+      const headers: Record<string, string> = rota.method === "POST" ? { "Content-Type": "application/json" } : {};
+      const base = {
+        method: rota.method,
+        headers,
+        body: rota.method === "POST" ? rota.body : undefined,
+      };
+      const semOrigin = await httpRequest(port, rota.path, base);
+      assert.equal(semOrigin.status, rota.ok, `${rota.path} sem Origin`);
+      for (const origin of [`http://127.0.0.1:${port}`, `http://localhost:${port}`]) {
+        const local = await httpRequest(port, rota.path, { ...base, headers: { ...base.headers, Origin: origin } });
+        assert.equal(local.status, rota.ok, `${rota.path} com Origin ${origin}`);
+      }
+      for (const origin of ["https://evil.example", `http://127.0.0.1:${port + 1}`, "null"]) {
+        const evil = await httpRequest(port, rota.path, { ...base, headers: { ...base.headers, Origin: origin } });
+        assert.equal(evil.status, 403, `${rota.path} com Origin ${origin}`);
+        assert.equal(evil.body, "Origem não permitida");
+      }
+    }
+  } finally {
+    await cleanup();
+  }
+});
+
 test("without admin, new routes return 404 and /api/state gets configured and streamerbot", async () => {
   const { port, cleanup } = await setup();
   try {
