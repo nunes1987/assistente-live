@@ -128,6 +128,16 @@ test("triggered CAPS message is dropped as caps without LLM", async () => {
   );
 });
 
+test("AFK: triggered spam message is dropped once, not twice", async () => {
+  const ctx = makeCtx();
+  ctx.pipeline.setAfk(true);
+  ctx.pipeline.handle(msg({ text: "!mascote olha www.site.com" }));
+  await flush();
+  assert.equal(ctx.askCalls.length, 0);
+  const drops = ctx.pipeline.state().log.filter((e) => e.kind === "drop");
+  assert.deepEqual(drops.map((e) => e.text), ["link"]);
+});
+
 test("AFK: untriggered CAPS message is not stored and logs drop caps", async () => {
   const ctx = makeCtx();
   ctx.pipeline.setAfk(true);

@@ -697,7 +697,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     const spam = moderation.checkSpam(msg, msg.text);
     if (afk) {
       if (spam.ok) storeAfkChat(msg, prompt !== null);
-      else addLog("drop", msg, spam.reason);
+      else if (prompt === null) addLog("drop", msg, spam.reason);
     }
     if (prompt === null) return;
 
