@@ -1047,6 +1047,7 @@ textInput.addEventListener("input", () => {
 
 async function painelTestarLlm(resultEl: HTMLElement, button: HTMLButtonElement): Promise<LlmTestResponse | null> {
   setStatus(resultEl, "Testando…");
+  const tinhaFoco = document.activeElement === button;
   button.disabled = true;
   try {
     const response = await fetch("/api/llm-test", {
@@ -1068,6 +1069,7 @@ async function painelTestarLlm(resultEl: HTMLElement, button: HTMLButtonElement)
     return null;
   } finally {
     button.disabled = false;
+    if (tinhaFoco && document.activeElement === document.body) button.focus();
   }
 }
 
@@ -1853,6 +1855,7 @@ onbCheckSb.addEventListener("click", async () => {
 
 onbCheckActions.addEventListener("click", async () => {
   setStatus(onbActionsResult, "Conferindo…");
+  const tinhaFoco = document.activeElement === onbCheckActions;
   onbCheckActions.disabled = true;
   try {
     const response = await fetch("/api/streamerbot/check-actions", {
@@ -1876,6 +1879,7 @@ onbCheckActions.addEventListener("click", async () => {
     setStatus(onbActionsResult, "Não foi possível conferir as ações agora. Tente de novo.", "error");
   } finally {
     onbCheckActions.disabled = false;
+    if (tinhaFoco && document.activeElement === document.body) onbCheckActions.focus();
   }
 });
 
@@ -1919,6 +1923,7 @@ onbCheck4.addEventListener("click", () => onbAtualizarObs(true));
 
 onbTestOverlay.addEventListener("click", async () => {
   setStatus(onbOverlayTestResult, "Enviando teste para o overlay…");
+  const tinhaFoco = document.activeElement === onbTestOverlay;
   onbTestOverlay.disabled = true;
   try {
     const response = await fetch("/api/overlay-test", {
@@ -1936,6 +1941,7 @@ onbTestOverlay.addEventListener("click", async () => {
     setStatus(onbOverlayTestResult, "Não foi possível enviar o teste para o overlay.", "error");
   } finally {
     onbTestOverlay.disabled = false;
+    if (tinhaFoco && document.activeElement === document.body) onbTestOverlay.focus();
   }
 });
 
@@ -1977,6 +1983,7 @@ onbTestSend.addEventListener("click", async () => {
     setStatus(onbTestResult, "A mensagem precisa começar com um gatilho; sem gatilho o assistente não responde.", "error");
     return;
   }
+  const tinhaFoco = document.activeElement === onbTestSend;
   onbTestSend.disabled = true;
   setStatus(onbTestResult, "Enviando…");
   try {
@@ -1996,6 +2003,7 @@ onbTestSend.addEventListener("click", async () => {
     setStatus(onbTestResult, "Não foi possível enviar o teste.", "error");
   } finally {
     onbTestSend.disabled = false;
+    if (tinhaFoco && document.activeElement === document.body) onbTestSend.focus();
   }
 });
 

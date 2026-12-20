@@ -308,6 +308,22 @@ test("painel: subtítulo do guia tem vírgula e artigo com ou sem nome salvo", a
   assert.doesNotMatch(html, /Em 6 passos ele fica/);
 });
 
+test("painel: botão desabilitado durante conferência devolve o foco ao teclado", async () => {
+  const { ts } = await readPanel();
+  for (const botao of ["button", "onbCheckActions", "onbTestOverlay", "onbTestSend"]) {
+    assert.match(
+      ts,
+      new RegExp(`const tinhaFoco = document\\.activeElement === ${botao};`),
+      `${botao}: guarda se o foco estava no botão antes de desabilitar`,
+    );
+    assert.match(
+      ts,
+      new RegExp(`if \\(tinhaFoco && document\\.activeElement === document\\.body\\) ${botao}\\.focus\\(\\);`),
+      `${botao}: devolve o foco depois de reabilitar`,
+    );
+  }
+});
+
 test("painel: botão de rever o primeiro uso e seção de ajuda", async () => {
   const { html, ts } = await readPanel();
   assert.match(html, /id="show-welcome"[^>]*>Rever o primeiro uso</);
