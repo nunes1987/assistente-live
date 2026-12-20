@@ -463,7 +463,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
 
   async function runSpontaneous(target: AfkEntry): Promise<void> {
     const msg = target.msg;
-    const context = viewers ? viewerContextPrefix(viewers, msg) : "";
+    const context = viewerContext(msg);
     let result;
     try {
       result = await llm.ask(

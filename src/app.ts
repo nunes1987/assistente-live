@@ -59,6 +59,7 @@ async function main(): Promise<void> {
     filePath: VIEWERS_PATH,
     moderation,
     onError: (message) => console.error(message),
+    enabled: () => config.memory.enabled,
   });
   const tts = createTts();
   const audioStore = createAudioStore();
