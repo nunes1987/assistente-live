@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { friendlyError } from "./erros.ts";
+import { friendlyError, redact } from "./erros.ts";
 
 test("friendlyError maps unreachable AI and includes baseUrl when given", () => {
   const withUrl = friendlyError("fetch failed", { baseUrl: "http://127.0.0.1:11434/v1" });
@@ -42,4 +42,80 @@ test("friendlyError returns unknown text unchanged and never echoes keys", () =>
   const leaky = friendlyError("LLM HTTP 401 Authorization: Bearer sk-FAKE-SECRET", { model: "m" });
   assert.ok(!leaky.includes("sk-FAKE-SECRET"));
   assert.ok(!leaky.includes("Authorization"));
+});
+
+test("friendlyError redige credenciais no fallback e corta em 300 caracteres", () => {
+  const bearer = friendlyError("falha Authorization: Bearer abc123def456");
+  assert.ok(!bearer.includes("abc123def456"), bearer);
+  assert.ok(!bearer.toLowerCase().includes("authorization"), bearer);
+  assert.ok(bearer.includes("[oculto]"), bearer);
+
+  const sk = friendlyError("erro ao chamar sk-abcdef1234567890 no provedor");
+  assert.ok(!sk.includes("sk-abcdef1234567890"), sk);
+  assert.ok(sk.includes("[oculto]"), sk);
+
+  const comToken = friendlyError("api_key=segredo123 retornou 500");
+  assert.ok(!comToken.includes("segredo123"), comToken);
+  assert.ok(comToken.includes("[oculto]"), comToken);
+
+  const comSenha = friendlyError("password: hunter2recusada");
+  assert.ok(!comSenha.includes("hunter2recusada"), comSenha);
+
+  const hex = friendlyError("id inválido 0123456789abcdef0123456789abcdef0123456789abcdef");
+  assert.ok(!hex.includes("0123456789abcdef0123456789abcdef"), hex);
+
+  const base64 = friendlyError(`corpo: ${"QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU2Nzg5"} fim`);
+  assert.ok(!base64.includes("QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU2Nzg5"), base64);
+
+  const corpoOllama = friendlyError(
+    '{"error":{"message":"invalid api key sk-or-v1-abcdef1234567890","type":"invalid_request_error"}}',
+  );
+  assert.ok(!corpoOllama.includes("sk-or-v1-abcdef1234567890"), corpoOllama);
+  assert.ok(corpoOllama.includes("[oculto]"), corpoOllama);
+
+  const curto = friendlyError('{"error":"model not found"}');
+  assert.equal(curto, '{"error":"model not found"}', "corpo curto sem segredo passa igual");
+
+  const longo = friendlyError("falha ".repeat(80));
+  assert.equal(longo.length, 301, "fallback cortado em 300 + reticências");
+  assert.ok(longo.endsWith("…"));
+});
+
+test("friendlyError redige a URL com usuario:senha no fetch failed", () => {
+  const comSenha = friendlyError("fetch failed", { baseUrl: "https://user:secretpass@example.com/v1" });
+  assert.ok(!comSenha.includes("secretpass"), comSenha);
+  assert.ok(!comSenha.includes("user:"), comSenha);
+  assert.ok(comSenha.includes("https://[oculto]@example.com/v1"), comSenha);
+  assert.ok(comSenha.startsWith("Não consegui falar com a IA em "), comSenha);
+
+  const normal = friendlyError("fetch failed", { baseUrl: "http://127.0.0.1:11434/v1" });
+  assert.equal(
+    normal,
+    "Não consegui falar com a IA em http://127.0.0.1:11434/v1. Se for o Ollama, abra o programa e tente de novo.",
+    "mensagem mapeada com URL normal fica inalterada",
+  );
+});
+
+test("friendlyError mantém inalteradas as mensagens mapeadas de 401, 404 e fetch failed", () => {
+  assert.equal(
+    friendlyError("LLM HTTP 401 Authorization: token=abc"),
+    "A chave de API foi recusada. Confira a chave e o provedor nas Configurações.",
+  );
+  assert.equal(
+    friendlyError("LLM HTTP 404"),
+    "O modelo configurado não está disponível. No Ollama, rode `ollama pull <modelo>`.",
+  );
+  assert.equal(
+    friendlyError("LLM HTTP 404", { model: "qwen3:4b" }),
+    "O modelo qwen3:4b não está disponível. No Ollama, rode `ollama pull qwen3:4b`.",
+  );
+  assert.equal(
+    friendlyError("fetch failed"),
+    "Não consegui falar com a IA. Se for o Ollama, abra o programa e tente de novo.",
+  );
+  assert.equal(
+    friendlyError("Request failed"),
+    "O Streamer.bot recusou a ação. O nome da ação precisa ser EXATAMENTE o que está no painel.",
+  );
+  assert.equal(redact("texto normal sem segredo"), "texto normal sem segredo");
 });

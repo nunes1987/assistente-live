@@ -3,9 +3,26 @@ export interface FriendlyErrorContext {
   model?: string;
 }
 
+const REDACT_PATTERNS: Array<[RegExp, string]> = [
+  [/Bearer\s+\S+/gi, "[oculto]"],
+  [/sk-[A-Za-z0-9_-]{8,}/g, "[oculto]"],
+  [/(api[_-]?key|token|authorization|password|senha)\s*[:=]\s*\S+/gi, "[oculto]"],
+  [/\/\/[^/\s:@]+:[^/\s@]+@/g, "//[oculto]@"],
+  [/[A-Fa-f0-9]{32,}/g, "[oculto]"],
+  [/[A-Za-z0-9+/=_-]{32,}/g, "[oculto]"],
+];
+
+const FALLBACK_MAX_CHARS = 300;
+
+export function redact(text: string): string {
+  let out = text;
+  for (const [pattern, replacement] of REDACT_PATTERNS) out = out.replace(pattern, replacement);
+  return out;
+}
+
 export function friendlyError(raw: string, ctx: FriendlyErrorContext = {}): string {
   if (/fetch failed|ECONNREFUSED/i.test(raw)) {
-    const where = ctx.baseUrl ? ` em ${ctx.baseUrl}` : "";
+    const where = ctx.baseUrl ? ` em ${redact(ctx.baseUrl)}` : "";
     return `Não consegui falar com a IA${where}. Se for o Ollama, abra o programa e tente de novo.`;
   }
   if (/LLM HTTP 404/i.test(raw)) {
@@ -26,5 +43,6 @@ export function friendlyError(raw: string, ctx: FriendlyErrorContext = {}): stri
   if (/Request failed/i.test(raw)) {
     return "O Streamer.bot recusou a ação. O nome da ação precisa ser EXATAMENTE o que está no painel.";
   }
-  return raw;
+  const limpo = redact(raw);
+  return limpo.length > FALLBACK_MAX_CHARS ? `${limpo.slice(0, FALLBACK_MAX_CHARS)}…` : limpo;
 }
