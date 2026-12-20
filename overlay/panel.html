@@ -3,338 +3,248 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Mascote — Painel</title>
+    <title>Painel do assistente</title>
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/panel.css" />
   </head>
   <body class="panel-body">
-    <main class="panel">
-      <header class="panel-header">
-        <h1>Painel do Mascote</h1>
-        <p class="hint">Controle local do mascote. A página atualiza o registro a cada 2 segundos.</p>
-        <div class="status-bar" aria-live="polite">
-          <span class="status-item">
-            <span id="sb-dot" class="dot dot-off" aria-hidden="true"></span>
-            <span id="sb-status">Streamer.bot: …</span>
-          </span>
-          <span class="status-item">
-            <span id="ai-status">IA: …</span>
-          </span>
-          <span class="status-item">
-            <span id="obs-dot" class="dot dot-off" aria-hidden="true"></span>
-            <span id="obs-status">OBS: …</span>
-          </span>
+    <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+    <div class="app">
+      <header class="side">
+        <div class="brand">
+          <img id="mascot-img" class="brand-mascot" src="/sprites/neutro-0.png" alt="" width="101" height="170" />
+          <div class="brand-info">
+            <p id="assistant-name" class="brand-name">Seu assistente</p>
+            <p id="mascot-mood" class="brand-mood">carregando…</p>
+          </div>
+          <button
+            type="button"
+            id="theme-toggle"
+            class="icon-btn"
+            aria-label="Mudar para tema claro"
+            title="Mudar para tema claro"
+          >
+            <svg class="icon icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" />
+            </svg>
+            <svg class="icon icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+            </svg>
+          </button>
         </div>
+        <nav id="panel-nav" class="nav" aria-label="Seções do painel">
+          <a href="#ao-vivo" aria-current="page">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h4l2-5 4 10 2-5h4" /></svg>
+            <span class="nav-label">Ao vivo</span>
+          </a>
+          <a href="#personalidade">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 20s-7-4.4-7-9.5A3.9 3.9 0 0 1 12 7a3.9 3.9 0 0 1 7 3.5C19 15.6 12 20 12 20Z" />
+            </svg>
+            <span class="nav-label">Personalidade</span>
+          </a>
+          <a href="#memoria">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Z" />
+              <path d="M8 20a3 3 0 0 1 0-6h11" />
+            </svg>
+            <span class="nav-label">Memória</span>
+          </a>
+          <a href="#configuracoes">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+              <circle cx="16" cy="7" r="2" />
+              <circle cx="8" cy="17" r="2" />
+            </svg>
+            <span class="nav-label">Configurações</span>
+          </a>
+          <a href="#ajuda">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7" />
+              <path d="M12 17h.01" />
+            </svg>
+            <span class="nav-label">Ajuda</span>
+          </a>
+        </nav>
       </header>
 
-      <section id="welcome-card" class="card welcome" hidden>
-        <h2>Primeira vez aqui? Configure em 3 passos</h2>
-        <ol class="welcome-steps">
-          <li>
-            <strong>Streamer.bot:</strong> abra <em>Servers/Clients → WebSocket Server</em> (confirme no seu
-            Streamer.bot), habilite o servidor e deixe a porta <code>8080</code>.
-          </li>
-          <li>
-            <strong>Ações de resposta:</strong> crie as 3 ações com os mesmos nomes do formulário abaixo, cada uma
-            com uma sub-ação "Send Message" usando <code>%message%</code> (confirme no seu Streamer.bot).
-          </li>
-          <li>
-            <strong>OBS:</strong> adicione uma Browser Source com a URL
-            <code id="overlay-url"></code>
-            <button type="button" id="copy-overlay-url" class="secondary">Copiar</button>
-            <span id="copy-status" class="hint" role="status"></span>
-          </li>
-        </ol>
-        <p class="hint">Preencha a configuração abaixo e clique em "Salvar e reiniciar".</p>
-      </section>
+      <main id="conteudo" class="main">
+        <section id="ao-vivo" class="view" aria-labelledby="titulo-ao-vivo">
+          <h1 id="titulo-ao-vivo" class="view-title" tabindex="-1">Ao vivo</h1>
+          <p class="view-sub">O que você precisa durante a live. O resto fica em Configurações.</p>
 
-      <section class="card">
-        <h2>Controle</h2>
-        <label class="toggle" for="mute">
-          <input id="mute" type="checkbox" />
-          <span>Silenciar o mascote</span>
-        </label>
-        <p id="mute-state" class="status" role="status">Carregando…</p>
-        <label class="toggle" for="afk">
-          <input id="afk" type="checkbox" />
-          <span>Modo AFK</span>
-        </label>
-        <p id="afk-state" class="status" role="status">Estado AFK: desligado</p>
-      </section>
+          <div class="status-bar" aria-live="polite">
+            <span class="status-item">
+              <span id="sb-dot" class="dot dot-off" aria-hidden="true"></span>
+              <span id="sb-status">Streamer.bot: …</span>
+            </span>
+            <span class="status-item">
+              <span id="ai-status">IA: …</span>
+            </span>
+            <span class="status-item">
+              <span id="obs-dot" class="dot dot-off" aria-hidden="true"></span>
+              <span id="obs-status">OBS: …</span>
+            </span>
+          </div>
 
-      <section class="card">
-        <h2>Mensagem de teste</h2>
-        <form id="test-form" class="form">
-          <label class="field" for="test-user">
-            <span>Usuário</span>
-            <input id="test-user" name="user" type="text" value="Painel" required maxlength="60" />
-          </label>
-          <label class="field" for="test-text">
-            <span>Mensagem</span>
-            <textarea
-              id="test-text"
-              name="text"
-              rows="2"
-              required
-              maxlength="300"
-              placeholder="Ex.: !mascote oi, tudo bem?"
-            ></textarea>
-          </label>
-          <p class="hint">A mensagem passa pelo mesmo pipeline do chat (gatilho, moderação, LLM) e aparece só no overlay.</p>
-          <button type="submit">Enviar teste</button>
-          <p id="test-status" class="status" role="status"></p>
-        </form>
-      </section>
+          <section id="welcome-card" class="card leaf welcome" aria-labelledby="welcome-title" hidden>
+            <h2 id="welcome-title" tabindex="-1">Primeira vez aqui? Configure em 3 passos</h2>
+            <ol class="welcome-steps">
+              <li>
+                <strong>Streamer.bot:</strong> abra <em>Servers/Clients → WebSocket Server</em> (confirme no seu
+                Streamer.bot), habilite o servidor e deixe a porta <code>8080</code>.
+              </li>
+              <li>
+                <strong>Ações de resposta:</strong> crie as 3 ações com os mesmos nomes do formulário abaixo, cada uma
+                com uma sub-ação "Send Message" usando <code>%message%</code> (confirme no seu Streamer.bot).
+              </li>
+              <li>
+                <strong>OBS:</strong> adicione uma Browser Source com a URL
+                <code id="overlay-url"></code>
+                <button type="button" id="copy-overlay-url" class="secondary">Copiar</button>
+                <span id="copy-status" class="hint" role="status"></span>
+              </li>
+            </ol>
+            <p class="hint">Preencha a configuração e clique em "Salvar e reiniciar" em Configurações.</p>
+          </section>
 
-      <section class="card">
-        <h2>Comando de voz</h2>
-        <p class="hint">
-          O comando é ouvido uma vez pelo microfone do navegador (use o Chrome e mantenha esta aba aberta; minimizada
-          também funciona). O atalho do Streamer.bot dispara a mesma escuta.
-        </p>
-        <button type="button" id="voice-listen" class="secondary">Ouvir agora</button>
-        <p id="voice-status" class="status" role="status"></p>
-        <p class="hint">Última transcrição: <span id="voice-transcript">—</span></p>
-        <p class="hint">O que o mascote fez: <span id="voice-outcome">—</span></p>
-      </section>
-
-      <section class="card">
-        <h2>Personalidade</h2>
-        <p class="hint">
-          A voz do mascote vem do arquivo <code>personalidade.md</code>. As regras de segurança ficam fixas no código e
-          não estão neste arquivo.
-        </p>
-        <form id="persona-form" class="form" novalidate>
-          <fieldset>
-            <legend>Personalidade</legend>
-            <label class="field" for="persona-text">
-              <span>Texto da personalidade (personalidade.md)</span>
-              <textarea id="persona-text" class="persona-text" rows="18" spellcheck="false"></textarea>
-            </label>
-            <p id="persona-count" class="hint" aria-live="off">0 / 8000</p>
-            <button type="submit" id="save-persona">Salvar personalidade</button>
-            <p class="hint">Vale a partir da próxima mensagem, sem reiniciar.</p>
-            <p id="persona-status" class="status" role="status"></p>
-          </fieldset>
-        </form>
-      </section>
-
-      <section class="card">
-        <h2>Configuração</h2>
-        <form id="config-form" class="form" novalidate>
-          <fieldset>
-            <legend>Streamer.bot</legend>
-            <label class="toggle" for="sb-enabled">
-              <input id="sb-enabled" type="checkbox" />
-              <span>Habilitar integração com o Streamer.bot</span>
-            </label>
-            <div class="field-row">
-              <label class="field" for="sb-host">
-                <span>Host</span>
-                <input id="sb-host" type="text" />
+          <div class="grid">
+            <section class="card" aria-labelledby="titulo-controle">
+              <h2 id="titulo-controle">Controle</h2>
+              <label class="toggle" for="mute">
+                <input id="mute" type="checkbox" />
+                <span>Silenciar o assistente</span>
               </label>
-              <label class="field" for="sb-port">
-                <span>Porta</span>
-                <input id="sb-port" type="number" min="1" max="65535" step="1" />
+              <p id="mute-state" class="status" role="status">Carregando…</p>
+              <label class="toggle" for="afk">
+                <input id="afk" type="checkbox" />
+                <span>Modo AFK</span>
               </label>
-              <label class="field" for="sb-endpoint">
-                <span>Endpoint</span>
-                <input id="sb-endpoint" type="text" />
+              <p id="afk-state" class="status" role="status">Estado AFK: desligado</p>
+            </section>
+
+            <section class="card" aria-labelledby="titulo-puxar-papo">
+              <h2 id="titulo-puxar-papo">Puxar papo</h2>
+              <label class="toggle" for="spontaneous-enabled">
+                <input id="spontaneous-enabled" type="checkbox" />
+                <span>Entrar na conversa sem ser chamado</span>
               </label>
+              <label class="field" for="spontaneous-interval">
+                <span>Intervalo mínimo (minutos)</span>
+                <input id="spontaneous-interval" type="number" min="1" max="60" step="1" />
+              </label>
+              <p class="hint">
+                Desligado por padrão. O assistente responde no máximo uma vez por intervalo a uma pergunta ou mensagem
+                que cite o nome dele, sem gatilho e fora do modo AFK. Vale após "Salvar e reiniciar".
+              </p>
+            </section>
+          </div>
+
+          <section class="card" aria-labelledby="titulo-comando-voz">
+            <h2 id="titulo-comando-voz">Comando de voz</h2>
+            <p class="hint">
+              O comando é ouvido uma vez pelo microfone do navegador (use o Chrome e mantenha esta aba aberta;
+              minimizada também funciona). O atalho do Streamer.bot dispara a mesma escuta.
+            </p>
+            <button type="button" id="voice-listen" class="secondary">Ouvir agora</button>
+            <p id="voice-status" class="status" role="status"></p>
+            <p class="hint">Última transcrição: <span id="voice-transcript">—</span></p>
+            <p class="hint">O que o assistente fez: <span id="voice-outcome">—</span></p>
+          </section>
+
+          <section class="card" aria-labelledby="titulo-mensagem-teste">
+            <h2 id="titulo-mensagem-teste">Mensagem de teste</h2>
+            <form id="test-form" class="form">
+              <label class="field" for="test-user">
+                <span>Usuário</span>
+                <input id="test-user" name="user" type="text" value="Painel" required maxlength="60" />
+              </label>
+              <label class="field" for="test-text">
+                <span>Mensagem</span>
+                <textarea
+                  id="test-text"
+                  name="text"
+                  rows="2"
+                  required
+                  maxlength="300"
+                  placeholder="Ex.: !mascote oi, tudo bem?"
+                ></textarea>
+              </label>
+              <p class="hint">
+                A mensagem passa pelo mesmo caminho do chat (gatilho, moderação, IA) e aparece só no overlay.
+              </p>
+              <button type="submit">Enviar teste</button>
+              <p id="test-status" class="status" role="status"></p>
+            </form>
+          </section>
+
+          <section class="card" aria-labelledby="titulo-alerta-teste">
+            <h2 id="titulo-alerta-teste">Testar alerta</h2>
+            <p class="hint">Manda um alerta de exemplo para o overlay, como se alguém tivesse seguido ou mandado bits.</p>
+            <button type="button" id="test-alert" class="secondary">Testar alerta</button>
+            <p id="alert-test-result" class="status" role="status"></p>
+          </section>
+
+          <section class="card" aria-labelledby="titulo-registro">
+            <h2 id="titulo-registro">Registro</h2>
+            <div class="chips" role="group" aria-label="Filtrar registro">
+              <button type="button" class="chip" data-log-filter="all" aria-pressed="true">Tudo</button>
+              <button type="button" class="chip" data-log-filter="in" aria-pressed="false">Entradas</button>
+              <button type="button" class="chip" data-log-filter="out" aria-pressed="false">Respostas</button>
+              <button type="button" class="chip" data-log-filter="drop" aria-pressed="false">Bloqueados</button>
+              <button type="button" class="chip" data-log-filter="error" aria-pressed="false">Erros</button>
             </div>
-            <div class="field-row">
-              <label class="field" for="sb-action-twitch">
-                <span>Ação Twitch</span>
-                <input id="sb-action-twitch" type="text" />
-              </label>
-              <label class="field" for="sb-action-youtube">
-                <span>Ação YouTube</span>
-                <input id="sb-action-youtube" type="text" />
-              </label>
-              <label class="field" for="sb-action-kick">
-                <span>Ação Kick</span>
-                <input id="sb-action-kick" type="text" />
-              </label>
-            </div>
-          </fieldset>
+            <ul id="log" class="log"></ul>
+          </section>
+        </section>
 
-          <fieldset>
-            <legend>IA</legend>
-            <label class="field" for="llm-preset">
-              <span>Provedor</span>
-              <select id="llm-preset">
-                <option value="ollama">Ollama local</option>
-                <option value="openrouter">OpenRouter</option>
-                <option value="groq">Groq</option>
-                <option value="openai">OpenAI</option>
-                <option value="custom">Personalizado</option>
-              </select>
-            </label>
-            <label class="field" for="llm-base-url">
-              <span>URL base (compatível com OpenAI)</span>
-              <input id="llm-base-url" type="url" />
-            </label>
-            <label class="field" for="llm-model">
-              <span>Modelo</span>
-              <input id="llm-model" type="text" />
-            </label>
-            <label class="field" for="llm-api-key">
-              <span>Chave de API</span>
-              <input id="llm-api-key" type="password" autocomplete="off" placeholder="deixe em branco para manter" />
-            </label>
-            <label class="toggle" for="llm-clear-key">
-              <input id="llm-clear-key" type="checkbox" />
-              <span>Remover chave salva</span>
-            </label>
-            <p id="llm-key-note" class="hint" hidden></p>
-            <div class="field-row">
-              <label class="field" for="llm-timeout">
-                <span>Tempo limite (ms)</span>
-                <input id="llm-timeout" type="number" min="1" step="1" />
-              </label>
-              <label class="field" for="llm-max-tokens">
-                <span>Máximo de tokens</span>
-                <input id="llm-max-tokens" type="number" min="1" step="1" />
-              </label>
-              <label class="field" for="llm-temperature">
-                <span>Temperatura</span>
-                <input id="llm-temperature" type="number" min="0" step="any" />
-              </label>
-            </div>
-          </fieldset>
+        <section id="personalidade" class="view" aria-labelledby="titulo-personalidade" hidden>
+          <h1 id="titulo-personalidade" class="view-title" tabindex="-1">Personalidade</h1>
+          <p class="view-sub">Como o assistente fala, é chamado no chat e aparece no overlay.</p>
 
-          <fieldset>
-            <legend>Mascote</legend>
+          <section class="card" aria-labelledby="titulo-persona">
+            <h2 id="titulo-persona">Texto da personalidade</h2>
+            <p class="hint">
+              A voz do assistente vem do arquivo <code>personalidade.md</code>. As regras de segurança ficam fixas no
+              código e não estão neste arquivo.
+            </p>
+            <form id="persona-form" class="form" novalidate>
+              <label class="field" for="persona-text">
+                <span>Texto da personalidade (personalidade.md)</span>
+                <textarea id="persona-text" class="persona-text" rows="18" spellcheck="false"></textarea>
+              </label>
+              <p id="persona-count" class="hint" aria-live="off">0 / 8000</p>
+              <button type="submit" id="save-persona">Salvar personalidade</button>
+              <p class="hint">Vale a partir da próxima mensagem, sem reiniciar.</p>
+              <p id="persona-status" class="status" role="status"></p>
+            </form>
+          </section>
+
+          <section class="card" aria-labelledby="titulo-mascote">
+            <h2 id="titulo-mascote">Nome e chamados no chat</h2>
+            <p class="hint">Estes campos são salvos em Configurações, no botão "Salvar e reiniciar".</p>
             <label class="field" for="bot-name">
               <span>Nome</span>
               <input id="bot-name" type="text" />
             </label>
             <label class="field" for="bot-triggers">
-              <span>Gatilhos (separados por vírgula)</span>
+              <span>Palavras que chamam o assistente (separadas por vírgula)</span>
               <input id="bot-triggers" type="text" />
             </label>
             <label class="field" for="bot-ignore">
               <span>Usuários ignorados (separados por vírgula)</span>
               <input id="bot-ignore" type="text" />
             </label>
-          </fieldset>
+          </section>
 
-          <fieldset>
-            <legend>Voz</legend>
-            <label class="toggle" for="tts-enabled">
-              <input id="tts-enabled" type="checkbox" />
-              <span>Mascote fala as respostas</span>
-            </label>
-            <label class="field" for="tts-preset">
-              <span>Voz</span>
-              <select id="tts-preset">
-                <option value="francisca-mascote">Francisca — mascote</option>
-                <option value="francisca-fofinha">Francisca — fofinha</option>
-              </select>
-            </label>
-            <button type="button" id="test-tts" class="secondary">Ouvir amostra</button>
-            <p id="tts-test-result" class="status" role="status"></p>
-          </fieldset>
-
-          <fieldset>
-            <legend>Comandos de voz</legend>
-            <label class="toggle" for="voice-enabled">
-              <input id="voice-enabled" type="checkbox" />
-              <span>Aceitar comandos de voz</span>
-            </label>
-            <div class="field-row">
-              <label class="field" for="voice-listen-action">
-                <span>Ação para ouvir (Streamer.bot)</span>
-                <input id="voice-listen-action" type="text" />
-              </label>
-              <label class="field" for="voice-clip-action">
-                <span>Ação para criar clipe</span>
-                <input id="voice-clip-action" type="text" />
-              </label>
-              <label class="field" for="voice-timeout-seconds">
-                <span>Timeout padrão (segundos)</span>
-                <input id="voice-timeout-seconds" type="number" min="1" max="1209600" step="1" />
-              </label>
-            </div>
-            <div class="field-row">
-              <label class="field" for="voice-timeout-twitch">
-                <span>Timeout Twitch</span>
-                <input id="voice-timeout-twitch" type="text" />
-              </label>
-              <label class="field" for="voice-timeout-youtube">
-                <span>Timeout YouTube</span>
-                <input id="voice-timeout-youtube" type="text" />
-              </label>
-              <label class="field" for="voice-timeout-kick">
-                <span>Timeout Kick</span>
-                <input id="voice-timeout-kick" type="text" />
-              </label>
-            </div>
-            <div class="field-row">
-              <label class="field" for="voice-scene-action">
-                <span>Ação para trocar cena</span>
-                <input id="voice-scene-action" type="text" />
-              </label>
-              <label class="field" for="voice-source-action">
-                <span>Ação para mutar fonte</span>
-                <input id="voice-source-action" type="text" />
-              </label>
-              <label class="field" for="voice-replay-action">
-                <span>Ação para salvar replay</span>
-                <input id="voice-replay-action" type="text" />
-              </label>
-            </div>
-            <div class="field-row">
-              <label class="field" for="voice-scenes">
-                <span>Cenas do OBS (uma por linha)</span>
-                <textarea id="voice-scenes" rows="3"></textarea>
-              </label>
-              <label class="field" for="voice-sources">
-                <span>Fontes do OBS (uma por linha)</span>
-                <textarea id="voice-sources" rows="3"></textarea>
-              </label>
-            </div>
+          <section class="card" aria-labelledby="titulo-aparencia">
+            <h2 id="titulo-aparencia">Aparência</h2>
             <p class="hint">
-              O timeout nunca é zero (zero seria banimento permanente); durações inválidas usam o padrão acima.
+              O visual do balão e do mascote no overlay. Vale após "Salvar e reiniciar"; a prévia abaixo mostra na hora,
+              sem salvar.
             </p>
-          </fieldset>
-
-          <fieldset>
-            <legend>Alertas</legend>
-            <label class="toggle" for="alerts-enabled">
-              <input id="alerts-enabled" type="checkbox" />
-              <span>Reagir aos alertas da live no overlay</span>
-            </label>
-            <label class="toggle" for="alerts-follows">
-              <input id="alerts-follows" type="checkbox" />
-              <span>Reagir aos follows (agrupados)</span>
-            </label>
-            <label class="field" for="alerts-min-bits">
-              <span>Mínimo de bits para reagir</span>
-              <input id="alerts-min-bits" type="number" min="1" max="1000000" step="1" />
-            </label>
-            <button type="button" id="test-alert" class="secondary">Testar alerta</button>
-            <p id="alert-test-result" class="status" role="status"></p>
-          </fieldset>
-
-          <fieldset>
-            <legend>Pesquisa na internet</legend>
-            <label class="toggle" for="search-enabled">
-              <input id="search-enabled" type="checkbox" />
-              <span>Pesquisar na internet quando não souber a resposta</span>
-            </label>
-            <label class="field" for="search-cooldown">
-              <span>Intervalo entre pesquisas no chat (segundos)</span>
-              <input id="search-cooldown" type="number" min="5" max="600" step="1" />
-            </label>
-            <p id="search-key-status" class="status" role="status"></p>
-            <p class="hint">
-              A chave da Tavily fica na variável de ambiente TAVILY_API_KEY, nunca neste painel. Comandos de voz não esperam o intervalo.
-            </p>
-          </fieldset>
-
-          <fieldset>
-            <legend>Aparência</legend>
             <div class="field-row">
               <label class="field" for="app-bubble-style">
                 <span>Estilo do balão</span>
@@ -407,40 +317,15 @@
                 <img id="app-preview-mascot" class="mascot" src="/sprites/idle-0.png" alt="" />
               </div>
             </div>
-          </fieldset>
+          </section>
+        </section>
 
-          <fieldset>
-            <legend>Moderação</legend>
-            <div class="field-row">
-              <label class="field" for="mod-max-chars">
-                <span>Tamanho máximo da mensagem</span>
-                <input id="mod-max-chars" type="number" min="1" step="1" />
-              </label>
-              <label class="field" for="mod-user-cooldown">
-                <span>Cooldown por usuário (s)</span>
-                <input id="mod-user-cooldown" type="number" min="0" step="any" />
-              </label>
-              <label class="field" for="mod-global-cooldown">
-                <span>Cooldown global (s)</span>
-                <input id="mod-global-cooldown" type="number" min="0" step="any" />
-              </label>
-              <label class="field" for="mod-max-queue">
-                <span>Fila máxima</span>
-                <input id="mod-max-queue" type="number" min="1" step="1" />
-              </label>
-            </div>
-            <label class="field" for="mod-blocklist">
-              <span>Lista de bloqueio (um termo por linha)</span>
-              <textarea id="mod-blocklist" rows="3"></textarea>
-            </label>
-            <label class="toggle" for="mod-anti-spam">
-              <input id="mod-anti-spam" type="checkbox" />
-              <span>Anti-spam (links, CAPS, repetição, flood)</span>
-            </label>
-          </fieldset>
+        <section id="memoria" class="view" aria-labelledby="titulo-memoria" hidden>
+          <h1 id="titulo-memoria" class="view-title" tabindex="-1">Memória</h1>
+          <p class="view-sub">O que o assistente lembra sobre quem passa pelo chat.</p>
 
-          <fieldset>
-            <legend>Memória dos viewers</legend>
+          <section class="card" aria-labelledby="titulo-memoria-viewers">
+            <h2 id="titulo-memoria-viewers">Memória dos viewers</h2>
             <label class="toggle" for="memory-enabled">
               <input id="memory-enabled" type="checkbox" />
               <span>Lembrar dos viewers</span>
@@ -450,99 +335,402 @@
               <span>Guardar notas da IA</span>
             </label>
             <p class="hint">
-              Fica salvo só neste computador, em <code>memoria/viewers.json</code>. O viewer pode pedir "esquece de mim" no
-              chat. Você pode esquecer um viewer ou apagar tudo aqui.
+              Fica salvo só neste computador, em <code>memoria/viewers.json</code>. O viewer pode pedir "esquece de mim"
+              no chat. Você pode esquecer um viewer ou apagar tudo aqui. As opções acima valem após "Salvar e reiniciar".
             </p>
             <div class="actions">
               <button type="button" id="viewers-refresh" class="secondary">Atualizar lista</button>
               <button type="button" id="viewers-clear" class="secondary">Apagar tudo</button>
             </div>
             <p id="viewers-status" class="status" role="status"></p>
-            <table>
-              <thead>
-                <tr>
-                  <th>Nome</th>
-                  <th>Plataforma</th>
-                  <th>Lives</th>
-                  <th>Mensagens</th>
-                  <th>Notas</th>
-                  <th>Último dia</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody id="viewers-body"></tbody>
-            </table>
-          </fieldset>
-
-          <fieldset>
-            <legend>Conversa espontânea</legend>
-            <label class="toggle" for="spontaneous-enabled">
-              <input id="spontaneous-enabled" type="checkbox" />
-              <span>Entrar na conversa sem ser chamada</span>
-            </label>
-            <label class="field" for="spontaneous-interval">
-              <span>Intervalo mínimo (minutos)</span>
-              <input id="spontaneous-interval" type="number" min="1" max="60" step="1" />
-            </label>
-            <p class="hint">
-              Desligado por padrão. Quando ligado, o mascote responde no máximo uma vez por intervalo a uma pergunta ou
-              mensagem que cite o nome dele, sem gatilho e fora do modo AFK.
-            </p>
-          </fieldset>
-
-          <fieldset>
-            <legend>OBS (saúde da live)</legend>
-            <label class="toggle" for="obs-enabled">
-              <input id="obs-enabled" type="checkbox" />
-              <span>Acompanhar a saúde da live pelo OBS</span>
-            </label>
-            <div class="field-row">
-              <label class="field" for="obs-host">
-                <span>Host</span>
-                <input id="obs-host" type="text" />
-              </label>
-              <label class="field" for="obs-port">
-                <span>Porta</span>
-                <input id="obs-port" type="number" min="1" max="65535" step="1" />
-              </label>
-              <label class="field" for="obs-password">
-                <span>Senha</span>
-                <input id="obs-password" type="password" autocomplete="off" placeholder="deixe em branco para manter" />
-              </label>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Nome</th>
+                    <th>Plataforma</th>
+                    <th>Lives</th>
+                    <th>Mensagens</th>
+                    <th>Notas</th>
+                    <th>Último dia</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="viewers-body"></tbody>
+              </table>
             </div>
-            <label class="toggle" for="obs-clear-password">
-              <input id="obs-clear-password" type="checkbox" />
-              <span>Apagar senha salva</span>
-            </label>
-            <p class="hint">
-              Para usar, habilite o servidor WebSocket no OBS em Ferramentas → Configurações do servidor WebSocket (porta
-              padrão 4455). A senha fica só no config.json e nunca volta para o painel.
+          </section>
+        </section>
+
+        <section id="configuracoes" class="view" aria-labelledby="titulo-configuracoes" hidden>
+          <h1 id="titulo-configuracoes" class="view-title" tabindex="-1">Configurações</h1>
+          <p class="view-sub">Tudo o que dá para ajustar. Clique em um bloco para abrir e fechar.</p>
+
+          <form id="config-form" class="form config-form" novalidate>
+            <details class="card config-group" open>
+              <summary>Streamer.bot</summary>
+              <div class="details-body">
+                <label class="toggle" for="sb-enabled">
+                  <input id="sb-enabled" type="checkbox" />
+                  <span>Habilitar integração com o Streamer.bot</span>
+                </label>
+                <div class="field-row">
+                  <label class="field" for="sb-host">
+                    <span>Host</span>
+                    <input id="sb-host" type="text" />
+                  </label>
+                  <label class="field" for="sb-port">
+                    <span>Porta</span>
+                    <input id="sb-port" type="number" min="1" max="65535" step="1" />
+                  </label>
+                  <label class="field" for="sb-endpoint">
+                    <span>Endpoint</span>
+                    <input id="sb-endpoint" type="text" />
+                  </label>
+                </div>
+                <div class="field-row">
+                  <label class="field" for="sb-action-twitch">
+                    <span>Ação Twitch</span>
+                    <input id="sb-action-twitch" type="text" />
+                  </label>
+                  <label class="field" for="sb-action-youtube">
+                    <span>Ação YouTube</span>
+                    <input id="sb-action-youtube" type="text" />
+                  </label>
+                  <label class="field" for="sb-action-kick">
+                    <span>Ação Kick</span>
+                    <input id="sb-action-kick" type="text" />
+                  </label>
+                </div>
+                <p class="hint">
+                  Os nomes das ações precisam ser exatamente iguais aos criados no Streamer.bot.
+                </p>
+              </div>
+            </details>
+
+            <details class="card config-group">
+              <summary>IA</summary>
+              <div class="details-body">
+                <label class="field" for="llm-preset">
+                  <span>Provedor</span>
+                  <select id="llm-preset">
+                    <option value="ollama">Ollama local</option>
+                    <option value="openrouter">OpenRouter</option>
+                    <option value="groq">Groq</option>
+                    <option value="openai">OpenAI</option>
+                    <option value="custom">Personalizado</option>
+                  </select>
+                </label>
+                <label class="field" for="llm-base-url">
+                  <span>URL base (compatível com OpenAI)</span>
+                  <input id="llm-base-url" type="url" />
+                </label>
+                <label class="field" for="llm-model">
+                  <span>Modelo</span>
+                  <input id="llm-model" type="text" />
+                </label>
+                <label class="field" for="llm-api-key">
+                  <span>Chave de API</span>
+                  <input id="llm-api-key" type="password" autocomplete="off" placeholder="deixe em branco para manter" />
+                </label>
+                <label class="toggle" for="llm-clear-key">
+                  <input id="llm-clear-key" type="checkbox" />
+                  <span>Remover chave salva</span>
+                </label>
+                <p id="llm-key-note" class="hint" hidden></p>
+                <div class="field-row">
+                  <label class="field" for="llm-timeout">
+                    <span>Tempo limite (ms)</span>
+                    <input id="llm-timeout" type="number" min="1" step="1" />
+                  </label>
+                  <label class="field" for="llm-max-tokens">
+                    <span>Máximo de tokens</span>
+                    <input id="llm-max-tokens" type="number" min="1" step="1" />
+                  </label>
+                  <label class="field" for="llm-temperature">
+                    <span>Temperatura</span>
+                    <input id="llm-temperature" type="number" min="0" step="any" />
+                  </label>
+                </div>
+              </div>
+            </details>
+
+            <details class="card config-group">
+              <summary>Voz</summary>
+              <div class="details-body">
+                <label class="toggle" for="tts-enabled">
+                  <input id="tts-enabled" type="checkbox" />
+                  <span>O assistente fala as respostas</span>
+                </label>
+                <label class="field" for="tts-preset">
+                  <span>Voz</span>
+                  <select id="tts-preset">
+                    <option value="francisca-mascote">Francisca — mascote</option>
+                    <option value="francisca-fofinha">Francisca — fofinha</option>
+                  </select>
+                </label>
+                <button type="button" id="test-tts" class="secondary">Ouvir amostra</button>
+                <p id="tts-test-result" class="status" role="status"></p>
+              </div>
+            </details>
+
+            <details class="card config-group">
+              <summary>Comandos de voz</summary>
+              <div class="details-body">
+                <label class="toggle" for="voice-enabled">
+                  <input id="voice-enabled" type="checkbox" />
+                  <span>Aceitar comandos de voz</span>
+                </label>
+                <div class="field-row">
+                  <label class="field" for="voice-listen-action">
+                    <span>Ação para ouvir (Streamer.bot)</span>
+                    <input id="voice-listen-action" type="text" />
+                  </label>
+                  <label class="field" for="voice-clip-action">
+                    <span>Ação para criar clipe</span>
+                    <input id="voice-clip-action" type="text" />
+                  </label>
+                  <label class="field" for="voice-timeout-seconds">
+                    <span>Timeout padrão (segundos)</span>
+                    <input id="voice-timeout-seconds" type="number" min="1" max="1209600" step="1" />
+                  </label>
+                </div>
+                <div class="field-row">
+                  <label class="field" for="voice-timeout-twitch">
+                    <span>Timeout Twitch</span>
+                    <input id="voice-timeout-twitch" type="text" />
+                  </label>
+                  <label class="field" for="voice-timeout-youtube">
+                    <span>Timeout YouTube</span>
+                    <input id="voice-timeout-youtube" type="text" />
+                  </label>
+                  <label class="field" for="voice-timeout-kick">
+                    <span>Timeout Kick</span>
+                    <input id="voice-timeout-kick" type="text" />
+                  </label>
+                </div>
+                <div class="field-row">
+                  <label class="field" for="voice-scene-action">
+                    <span>Ação para trocar cena</span>
+                    <input id="voice-scene-action" type="text" />
+                  </label>
+                  <label class="field" for="voice-source-action">
+                    <span>Ação para mutar fonte</span>
+                    <input id="voice-source-action" type="text" />
+                  </label>
+                  <label class="field" for="voice-replay-action">
+                    <span>Ação para salvar replay</span>
+                    <input id="voice-replay-action" type="text" />
+                  </label>
+                </div>
+                <div class="field-row">
+                  <label class="field" for="voice-scenes">
+                    <span>Cenas do OBS (uma por linha)</span>
+                    <textarea id="voice-scenes" rows="3"></textarea>
+                  </label>
+                  <label class="field" for="voice-sources">
+                    <span>Fontes do OBS (uma por linha)</span>
+                    <textarea id="voice-sources" rows="3"></textarea>
+                  </label>
+                </div>
+                <p class="hint">
+                  O timeout nunca é zero (zero seria banimento permanente); durações inválidas usam o padrão acima.
+                </p>
+              </div>
+            </details>
+
+            <details class="card config-group">
+              <summary>Alertas</summary>
+              <div class="details-body">
+                <label class="toggle" for="alerts-enabled">
+                  <input id="alerts-enabled" type="checkbox" />
+                  <span>Reagir aos alertas da live no overlay</span>
+                </label>
+                <label class="toggle" for="alerts-follows">
+                  <input id="alerts-follows" type="checkbox" />
+                  <span>Reagir aos follows (agrupados)</span>
+                </label>
+                <label class="field" for="alerts-min-bits">
+                  <span>Mínimo de bits para reagir</span>
+                  <input id="alerts-min-bits" type="number" min="1" max="1000000" step="1" />
+                </label>
+              </div>
+            </details>
+
+            <details class="card config-group">
+              <summary>Pesquisa na internet</summary>
+              <div class="details-body">
+                <label class="toggle" for="search-enabled">
+                  <input id="search-enabled" type="checkbox" />
+                  <span>Pesquisar na internet quando não souber a resposta</span>
+                </label>
+                <label class="field" for="search-cooldown">
+                  <span>Intervalo entre pesquisas no chat (segundos)</span>
+                  <input id="search-cooldown" type="number" min="5" max="600" step="1" />
+                </label>
+                <p id="search-key-status" class="status" role="status"></p>
+                <p class="hint">
+                  A chave da Tavily fica na variável de ambiente TAVILY_API_KEY, nunca neste painel. Comandos de voz
+                  não esperam o intervalo.
+                </p>
+              </div>
+            </details>
+
+            <details class="card config-group">
+              <summary>Moderação</summary>
+              <div class="details-body">
+                <div class="field-row">
+                  <label class="field" for="mod-max-chars">
+                    <span>Tamanho máximo da mensagem</span>
+                    <input id="mod-max-chars" type="number" min="1" step="1" />
+                  </label>
+                  <label class="field" for="mod-user-cooldown">
+                    <span>Cooldown por usuário (s)</span>
+                    <input id="mod-user-cooldown" type="number" min="0" step="any" />
+                  </label>
+                  <label class="field" for="mod-global-cooldown">
+                    <span>Cooldown global (s)</span>
+                    <input id="mod-global-cooldown" type="number" min="0" step="any" />
+                  </label>
+                  <label class="field" for="mod-max-queue">
+                    <span>Fila máxima</span>
+                    <input id="mod-max-queue" type="number" min="1" step="1" />
+                  </label>
+                </div>
+                <label class="field" for="mod-blocklist">
+                  <span>Lista de bloqueio (um termo por linha)</span>
+                  <textarea id="mod-blocklist" rows="3"></textarea>
+                </label>
+                <label class="toggle" for="mod-anti-spam">
+                  <input id="mod-anti-spam" type="checkbox" />
+                  <span>Anti-spam (links, CAPS, repetição, flood)</span>
+                </label>
+              </div>
+            </details>
+
+            <details class="card config-group">
+              <summary>OBS (saúde da live)</summary>
+              <div class="details-body">
+                <label class="toggle" for="obs-enabled">
+                  <input id="obs-enabled" type="checkbox" />
+                  <span>Acompanhar a saúde da live pelo OBS</span>
+                </label>
+                <div class="field-row">
+                  <label class="field" for="obs-host">
+                    <span>Host</span>
+                    <input id="obs-host" type="text" />
+                  </label>
+                  <label class="field" for="obs-port">
+                    <span>Porta</span>
+                    <input id="obs-port" type="number" min="1" max="65535" step="1" />
+                  </label>
+                  <label class="field" for="obs-password">
+                    <span>Senha</span>
+                    <input id="obs-password" type="password" autocomplete="off" placeholder="deixe em branco para manter" />
+                  </label>
+                </div>
+                <label class="toggle" for="obs-clear-password">
+                  <input id="obs-clear-password" type="checkbox" />
+                  <span>Apagar senha salva</span>
+                </label>
+                <p class="hint">
+                  Para usar, habilite o servidor WebSocket no OBS em Ferramentas → Configurações do servidor WebSocket
+                  (porta padrão 4455). A senha fica só no config.json e nunca volta para o painel.
+                </p>
+              </div>
+            </details>
+
+            <details class="card config-group">
+              <summary>Servidor</summary>
+              <div class="details-body">
+                <label class="field" for="server-port">
+                  <span>Porta do painel e do overlay</span>
+                  <input id="server-port" type="number" min="1" max="65535" step="1" />
+                </label>
+              </div>
+            </details>
+
+            <div class="save-bar">
+              <div class="actions">
+                <button type="button" id="test-llm" class="secondary">Testar IA</button>
+                <button type="submit" id="save-config">Salvar e reiniciar</button>
+              </div>
+              <p class="hint">
+                "Testar IA" usa a configuração já salva; salve antes se mudou o modelo ou a chave. Salvar reinicia o
+                painel por alguns segundos.
+              </p>
+              <p id="llm-test-result" class="status" role="status"></p>
+              <p id="config-status" class="status" role="status"></p>
+            </div>
+          </form>
+        </section>
+
+        <section id="ajuda" class="view" aria-labelledby="titulo-ajuda" hidden>
+          <h1 id="titulo-ajuda" class="view-title" tabindex="-1">Ajuda</h1>
+          <p class="view-sub">Um guia rápido de como usar o painel no dia a dia.</p>
+
+          <section class="card" aria-labelledby="titulo-ajuda-chat">
+            <h2 id="titulo-ajuda-chat">Como conversar com o assistente</h2>
+            <p>
+              No chat, chame o assistente pelas palavras configuradas em <a class="link" href="#personalidade">Personalidade</a>
+              (por exemplo, <code>!mascote</code>). Ele só responde quando é chamado, a não ser que o modo "Puxar papo"
+              esteja ligado.
             </p>
-          </fieldset>
+            <p class="hint">
+              Para testar sem passar pelo chat real, use "Mensagem de teste" em <a class="link" href="#ao-vivo">Ao vivo</a>,
+              começando com uma das palavras que chamam o assistente.
+            </p>
+          </section>
 
-          <fieldset>
-            <legend>Servidor</legend>
-            <label class="field" for="server-port">
-              <span>Porta do painel e do overlay</span>
-              <input id="server-port" type="number" min="1" max="65535" step="1" />
-            </label>
-          </fieldset>
+          <section class="card" aria-labelledby="titulo-ajuda-botoes">
+            <h2 id="titulo-ajuda-botoes">O que cada controle faz</h2>
+            <ul class="links">
+              <li><strong>Silenciar:</strong> o assistente para de responder na hora.</li>
+              <li><strong>Modo AFK:</strong> o assistente segura as respostas enquanto você está fora.</li>
+              <li><strong>Puxar papo:</strong> o assistente entra na conversa de tempos em tempos, sem ser chamado.</li>
+              <li><strong>Ouvir agora:</strong> escuta um comando de voz pelo microfone do navegador.</li>
+              <li><strong>Enviar teste:</strong> passa uma mensagem pelo mesmo caminho do chat e mostra a resposta no overlay.</li>
+              <li><strong>Testar alerta:</strong> manda um alerta de exemplo para o overlay.</li>
+              <li><strong>Salvar e reiniciar:</strong> grava a configuração e reinicia o painel por alguns segundos.</li>
+            </ul>
+          </section>
 
-          <div class="actions">
-            <button type="button" id="test-llm" class="secondary">Testar IA</button>
-            <button type="submit" id="save-config">Salvar e reiniciar</button>
-          </div>
-          <p class="hint">"Testar IA" usa a configuração já salva; salve antes se mudou o modelo ou a chave.</p>
-          <p id="llm-test-result" class="status" role="status"></p>
-          <p id="config-status" class="status" role="status"></p>
-        </form>
-      </section>
+          <section class="card" aria-labelledby="titulo-ajuda-registro">
+            <h2 id="titulo-ajuda-registro">Como ler o registro</h2>
+            <p>
+              O registro mostra o que acontece em tempo real. Cada linha tem uma etiqueta com o tipo:
+            </p>
+            <ul class="links">
+              <li><strong>recebido:</strong> uma mensagem chegou do chat ou do teste.</li>
+              <li><strong>resposta:</strong> o assistente respondeu.</li>
+              <li><strong>descartado:</strong> a mensagem foi bloqueada (moderação, cooldown, mudo ou AFK).</li>
+              <li><strong>erro:</strong> algo falhou ao responder; veja o texto e o registro.</li>
+              <li><strong>voz:</strong> um comando de voz foi ouvido e o que ele fez.</li>
+            </ul>
+            <p class="hint">Use os filtros da seção Ao vivo, acima da lista, para ver só um tipo de linha.</p>
+          </section>
 
-      <section class="card">
-        <h2>Registro</h2>
-        <ul id="log" class="log"></ul>
-      </section>
-    </main>
+          <section class="card" aria-labelledby="titulo-ajuda-primeiro-uso">
+            <h2 id="titulo-ajuda-primeiro-uso">Primeiro uso</h2>
+            <p>
+              O cartão "Primeira vez aqui?" mostra os 3 passos para conectar o Streamer.bot, criar as ações e colocar o
+              overlay no OBS. Você pode revê-lo quando quiser.
+            </p>
+            <button type="button" id="show-welcome" class="secondary">Rever o primeiro uso</button>
+            <p class="hint">O guia completo está no arquivo <code>README.md</code>, na pasta do programa.</p>
+          </section>
+
+          <section class="card" aria-labelledby="titulo-ajuda-links">
+            <h2 id="titulo-ajuda-links">Atalhos</h2>
+            <ul class="links">
+              <li><a href="#ao-vivo">Ir para Ao vivo</a></li>
+              <li><a href="#configuracoes">Abrir Configurações</a></li>
+              <li><a href="#memoria">Ver a Memória dos viewers</a></li>
+            </ul>
+          </section>
+        </section>
+      </main>
+    </div>
     <script type="module" src="/dist/panel.js"></script>
   </body>
 </html>

@@ -8,6 +8,9 @@ interface LogEntry {
 
 type SbStatus = "disabled" | "connecting" | "connected" | "disconnected";
 type ObsStatus = "disabled" | "connecting" | "ok" | "auth_failed" | "offline";
+type PainelSecaoId = "ao-vivo" | "personalidade" | "memoria" | "configuracoes" | "ajuda";
+type PainelLogFiltro = "all" | "in" | "out" | "drop" | "error";
+type PainelMascoteExpr = "neutro" | "feliz" | "bravo" | "pensando";
 
 interface StateResponse {
   muted: boolean;
@@ -297,9 +300,33 @@ const saveButton = byId<HTMLButtonElement>("save-config");
 const llmTestResult = byId<HTMLParagraphElement>("llm-test-result");
 const configStatus = byId<HTMLParagraphElement>("config-status");
 
+const themeToggle = byId<HTMLButtonElement>("theme-toggle");
+const painelMascotImg = byId<HTMLImageElement>("mascot-img");
+const assistantNameEl = byId<HTMLParagraphElement>("assistant-name");
+const mascotMoodEl = byId<HTMLParagraphElement>("mascot-mood");
+const showWelcomeButton = byId<HTMLButtonElement>("show-welcome");
+const painelNavLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>("#panel-nav a"));
+const painelChips = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-log-filter]"));
+
+const PAINEL_SECOES: PainelSecaoId[] = ["ao-vivo", "personalidade", "memoria", "configuracoes", "ajuda"];
+const PAINEL_TEMA_KEY = "painel-tema";
+const PAINEL_NOME_PADRAO = "Seu assistente";
+const PAINEL_MS_RECENTE = 20000;
+const PAINEL_MOODS: Record<PainelMascoteExpr, string> = {
+  neutro: "primeiro uso · configure o assistente",
+  feliz: "feliz · pronto para a live",
+  pensando: "pensando · respondendo…",
+  bravo: "com problema · confira o registro",
+};
+
 let lastLogKey = "";
 let modelName = "";
 let configuredFlag = true;
+let painelTema: "dark" | "light" = "dark";
+let painelNome = PAINEL_NOME_PADRAO;
+let painelMascote: PainelMascoteExpr = "neutro";
+let painelLogFiltro: PainelLogFiltro = "all";
+let painelBoasVindasFixas = false;
 
 function setStatus(el: HTMLElement, text: string, kind: "ok" | "error" | "" = ""): void {
   el.textContent = text;
@@ -323,32 +350,45 @@ function formatTime(iso: string): string {
 }
 
 function renderLog(entries: LogEntry[]): void {
-  const key = JSON.stringify(entries);
+  const visiveis = painelLogFiltro === "all" ? entries : entries.filter((entry) => entry.kind === painelLogFiltro);
+  const key = JSON.stringify([painelLogFiltro, visiveis]);
   if (key === lastLogKey) return;
   lastLogKey = key;
 
   logList.textContent = "";
-  if (entries.length === 0) {
+  if (visiveis.length === 0) {
     const empty = document.createElement("li");
     empty.className = "empty";
-    empty.textContent = "Nenhuma mensagem ainda.";
+    empty.textContent =
+      entries.length === 0 ? "Nenhuma mensagem ainda." : "Nada por aqui com este filtro.";
     logList.appendChild(empty);
     return;
   }
 
-  for (const entry of entries) {
+  for (const entry of visiveis) {
     const item = document.createElement("li");
     item.className = `kind-${entry.kind}`;
 
     const meta = document.createElement("span");
     meta.className = "meta";
-    meta.textContent = `${formatTime(entry.time)} · ${KIND_LABELS[entry.kind] ?? entry.kind} · ${entry.platform} · ${entry.user}:`;
+    meta.textContent = formatTime(entry.time);
+
+    const who = document.createElement("span");
+    who.className = "log-who";
+    who.textContent = `${entry.platform} · ${entry.user}:`;
 
     const text = document.createElement("span");
+    text.className = "log-text";
     text.textContent = entry.text;
 
+    const tag = document.createElement("span");
+    tag.className = "tag";
+    tag.textContent = KIND_LABELS[entry.kind] ?? entry.kind;
+
     item.appendChild(meta);
+    item.appendChild(who);
     item.appendChild(text);
+    item.appendChild(tag);
     logList.appendChild(item);
   }
   logList.scrollTop = logList.scrollHeight;
@@ -408,6 +448,7 @@ function fillForm(data: ConfigResponse): void {
   llmTemperature.value = String(c.llm.temperature);
 
   botName.value = c.bot.name;
+  painelDefinirNome(c.bot.name);
   botTriggers.value = c.bot.triggers.join(", ");
   botIgnore.value = c.bot.ignoreUsers.join(", ");
 
@@ -473,7 +514,7 @@ function fillForm(data: ConfigResponse): void {
 
   modelName = c.llm.model;
   configuredFlag = data.configured;
-  welcomeCard.hidden = configuredFlag;
+  painelAtualizarBoasVindas();
   renderAiStatus();
 }
 
@@ -589,7 +630,6 @@ function buildConfig(): ConfigData {
   };
 }
 
-const PREVIEW_TEXT = "Oi, tripulação! Eu sou o Bolinha 🌱";
 const PREVIEW_STYLES = ["pixel", "nuvem", "quadrinho", "minimalista"];
 const PREVIEW_FONTS: Record<string, string> = {
   pixelify: '"Pixelify Sans", "Segoe UI", system-ui, sans-serif',
@@ -615,7 +655,7 @@ function restartPreviewTyping(speed: number): void {
     clearTimeout(previewTimer);
     previewTimer = null;
   }
-  const chars = Array.from(PREVIEW_TEXT);
+  const chars = Array.from(`Oi! Eu sou ${painelNome} 🌱`);
   let index = 0;
   previewBalloon.textContent = "";
   previewBalloon.classList.remove("hidden");
@@ -705,9 +745,10 @@ async function refresh(): Promise<void> {
     if (state.obs) renderObsStatus(state.obs);
     if (typeof state.configured === "boolean") {
       configuredFlag = state.configured;
-      welcomeCard.hidden = configuredFlag;
+      painelAtualizarBoasVindas();
       renderAiStatus();
     }
+    painelAtualizarMascote(entries, state);
   } catch {
     // server offline or restarting; next tick tries again
   }
@@ -1205,8 +1246,148 @@ function connectPanelSocket(): void {
   });
 }
 
+function painelEhSecao(valor: string): valor is PainelSecaoId {
+  return (PAINEL_SECOES as string[]).includes(valor);
+}
+
+function painelAplicarTema(tema: "dark" | "light", salvar: boolean): void {
+  painelTema = tema;
+  document.documentElement.dataset.theme = tema;
+  if (salvar) {
+    try {
+      localStorage.setItem(PAINEL_TEMA_KEY, tema === "light" ? "claro" : "escuro");
+    } catch {
+      // armazenamento indisponível; o tema vale só nesta aba
+    }
+  }
+  const rotulo = tema === "light" ? "Mudar para tema escuro" : "Mudar para tema claro";
+  themeToggle.setAttribute("aria-label", rotulo);
+  themeToggle.setAttribute("title", rotulo);
+}
+
+function painelInicializarTema(): void {
+  const query = new URLSearchParams(location.search).get("tema");
+  let salvo: string | null = null;
+  try {
+    salvo = localStorage.getItem(PAINEL_TEMA_KEY);
+  } catch {
+    salvo = null;
+  }
+  const escolha = query === "claro" || query === "escuro" ? query : salvo;
+  const prefereClaro = typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: light)").matches;
+  painelAplicarTema(escolha === "claro" || (escolha === null && prefereClaro) ? "light" : "dark", false);
+}
+
+themeToggle.addEventListener("click", () => {
+  painelAplicarTema(painelTema === "light" ? "dark" : "light", true);
+});
+
+function painelMostrarSecao(id: PainelSecaoId, moverFoco: boolean): void {
+  for (const secao of PAINEL_SECOES) {
+    const el = document.getElementById(secao);
+    if (el) el.hidden = secao !== id;
+  }
+  for (const link of painelNavLinks) {
+    if (link.getAttribute("href") === `#${id}`) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  if (moverFoco) {
+    const titulo = document.getElementById(`titulo-${id}`);
+    if (titulo) titulo.focus();
+  }
+}
+
+function painelRotaDoHash(): PainelSecaoId {
+  const bruto = location.hash.replace(/^#/, "");
+  return painelEhSecao(bruto) ? bruto : "ao-vivo";
+}
+
+function painelInicializarRotas(): void {
+  const aplicar = (moverFoco: boolean): void => {
+    const id = painelRotaDoHash();
+    if (location.hash !== "" && location.hash !== `#${id}`) history.replaceState(null, "", `#${id}`);
+    painelMostrarSecao(id, moverFoco);
+  };
+  aplicar(false);
+  // Link direto com #secao: o foco vai para o título depois que o navegador trata o fragmento.
+  if (location.hash !== "") {
+    window.addEventListener("load", () => painelMostrarSecao(painelRotaDoHash(), true), { once: true });
+  }
+  window.addEventListener("hashchange", () => aplicar(true));
+}
+
+function painelDefinirNome(nome: string): void {
+  const limpo = nome.trim();
+  painelNome = limpo === "" ? PAINEL_NOME_PADRAO : limpo;
+  assistantNameEl.textContent = painelNome;
+}
+
+function painelAtualizarBoasVindas(): void {
+  welcomeCard.hidden = configuredFlag && !painelBoasVindasFixas;
+}
+
+function painelDefinirMascote(expr: PainelMascoteExpr): void {
+  painelMascote = expr;
+  const src = `/sprites/${expr}-0.png`;
+  if (painelMascotImg.getAttribute("src") !== src) painelMascotImg.setAttribute("src", src);
+  if (mascotMoodEl.textContent !== PAINEL_MOODS[expr]) mascotMoodEl.textContent = PAINEL_MOODS[expr];
+}
+
+function painelAtualizarMascote(entries: LogEntry[], state: StateResponse): void {
+  const agora = Date.now();
+  const recente = (iso: string): boolean => {
+    const t = new Date(iso).getTime();
+    return !Number.isNaN(t) && agora - t >= 0 && agora - t < PAINEL_MS_RECENTE;
+  };
+  const erroRecente = entries.some((entry) => entry.kind === "error" && recente(entry.time));
+  const sbCaiu = sbEnabled.checked && state.streamerbot === "disconnected";
+  if (erroRecente || sbCaiu) {
+    painelDefinirMascote("bravo");
+    return;
+  }
+  const ultima = entries[entries.length - 1];
+  if (ultima && ultima.kind === "in" && recente(ultima.time)) {
+    painelDefinirMascote("pensando");
+    return;
+  }
+  painelDefinirMascote(configuredFlag ? "feliz" : "neutro");
+}
+
+function painelAtualizarChips(): void {
+  for (const chip of painelChips) {
+    const filtro = chip.dataset.logFilter ?? "all";
+    chip.setAttribute("aria-pressed", filtro === painelLogFiltro ? "true" : "false");
+  }
+}
+
+for (const chip of painelChips) {
+  chip.addEventListener("click", () => {
+    const filtro = chip.dataset.logFilter;
+    if (filtro !== "all" && filtro !== "in" && filtro !== "out" && filtro !== "drop" && filtro !== "error") return;
+    painelLogFiltro = filtro;
+    painelAtualizarChips();
+    lastLogKey = "";
+    void refresh();
+  });
+}
+
+showWelcomeButton.addEventListener("click", () => {
+  painelBoasVindasFixas = true;
+  painelAtualizarBoasVindas();
+  history.replaceState(null, "", "#ao-vivo");
+  painelMostrarSecao("ao-vivo", false);
+  welcomeCard.scrollIntoView({ block: "start" });
+  const titulo = document.getElementById("welcome-title");
+  if (titulo) titulo.focus();
+});
+
 voiceListenButton.addEventListener("click", () => startListening());
 connectPanelSocket();
+
+painelInicializarTema();
+painelInicializarRotas();
+painelAtualizarChips();
+painelDefinirMascote("neutro");
 
 void refresh();
 void loadConfig();
