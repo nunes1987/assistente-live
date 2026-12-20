@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -247,12 +248,15 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
       const skinTarget = resolve(skinRoot, skinMatch[1]);
       if (skinTarget.startsWith(skinRoot + sep)) {
         try {
-          const data = await readFile(skinTarget);
+          const realSkinRoot = realpathSync(skinRoot);
+          const realTarget = realpathSync(skinTarget);
+          if (!realTarget.startsWith(realSkinRoot + sep)) throw new Error("fora da skin");
+          const data = await readFile(realTarget);
           res.writeHead(200, { "Content-Type": "image/png", "Content-Length": data.length });
           res.end(data);
           return;
         } catch {
-          // sem override na skin: cai para overlay/sprites
+          // sem override na skin (ou link para fora): cai para overlay/sprites
         }
       }
     }

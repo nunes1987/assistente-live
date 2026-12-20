@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import type { IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
@@ -73,6 +73,53 @@ test("skin override e servida antes de overlay/sprites, com fallback e travessia
       const res = await httpGet(server.port, path);
       assert.equal(res.status, 404, path);
     }
+  } finally {
+    await server.close();
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("skin: link simbólico para fora da pasta cai para overlay/sprites; link interno continua valendo", async (t) => {
+  const base = mkdtempSync(join(tmpdir(), "al-skin-link-"));
+  const overlayRoot = join(base, "overlay");
+  const skinDir = join(base, "skin");
+  mkdirSync(join(overlayRoot, "sprites"), { recursive: true });
+  mkdirSync(skinDir, { recursive: true });
+  const overlayPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1]);
+  const skinPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 2]);
+  const outsidePng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 9]);
+  writeFileSync(join(overlayRoot, "sprites", "feliz-0.png"), overlayPng);
+  writeFileSync(join(overlayRoot, "sprites", "neutro-0.png"), overlayPng);
+  writeFileSync(join(base, "fora.png"), outsidePng);
+  writeFileSync(join(skinDir, "real.png"), skinPng);
+  try {
+    symlinkSync(join(base, "fora.png"), join(skinDir, "feliz-0.png"), "file");
+    symlinkSync(join(skinDir, "real.png"), join(skinDir, "neutro-0.png"), "file");
+  } catch (err) {
+    rmSync(base, { recursive: true, force: true });
+    t.skip(`sem privilégio para criar link simbólico neste sistema: ${(err as NodeJS.ErrnoException).code ?? err}`);
+    return;
+  }
+  const config = structuredClone(DEFAULT_CONFIG);
+  const pipeline = createPipeline({
+    config,
+    llm: { ask: async () => ({ text: "oi", expression: "feliz" }) },
+    moderation: createModeration(config.moderation, () => 0),
+    overlay: { broadcast: () => {} },
+    reply: async () => {},
+    getPersona: () => "",
+    now: () => 0,
+    setTimer: () => 0,
+  });
+  const server = await startServer({ port: 0, pipeline, overlayRoot, skinDir });
+  try {
+    const escape = await httpGet(server.port, "/sprites/feliz-0.png");
+    assert.equal(escape.status, 200);
+    assert.deepEqual(escape.body, overlayPng, "link para fora da skin não pode ser servido");
+
+    const interno = await httpGet(server.port, "/sprites/neutro-0.png");
+    assert.equal(interno.status, 200);
+    assert.deepEqual(interno.body, skinPng, "link dentro da skin continua valendo");
   } finally {
     await server.close();
     rmSync(base, { recursive: true, force: true });
