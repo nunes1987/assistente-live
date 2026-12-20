@@ -72,5 +72,9 @@
     "enabled": true,
     "follows": true,
     "minBits": 100
+  },
+  "memory": {
+    "enabled": true,
+    "notes": true
   }
 }

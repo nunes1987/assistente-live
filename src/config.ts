@@ -49,6 +49,11 @@ export interface Alerts {
   minBits: number;
 }
 
+export interface Memory {
+  enabled: boolean;
+  notes: boolean;
+}
+
 export interface Config {
   server: { port: number };
   streamerbot: {
@@ -87,6 +92,7 @@ export interface Config {
   voice: Voice;
   search: Search;
   alerts: Alerts;
+  memory: Memory;
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -163,6 +169,10 @@ export const DEFAULT_CONFIG: Config = {
     enabled: true,
     follows: true,
     minBits: 100,
+  },
+  memory: {
+    enabled: true,
+    notes: true,
   },
 };
 
@@ -358,6 +368,13 @@ function validate(raw: Config): void {
     fail("alerts.follows deve ser true ou false");
   }
   requireInt(raw.alerts.minBits, "alerts.minBits", 1, 1000000);
+
+  if (typeof raw.memory.enabled !== "boolean") {
+    fail("memory.enabled deve ser true ou false");
+  }
+  if (typeof raw.memory.notes !== "boolean") {
+    fail("memory.notes deve ser true ou false");
+  }
 }
 
 function mergeRaw(raw: Record<string, unknown>): Config {
@@ -372,6 +389,7 @@ function mergeRaw(raw: Record<string, unknown>): Config {
     voice: mergeSection(DEFAULT_CONFIG.voice, raw.voice, "voice"),
     search: mergeSection(DEFAULT_CONFIG.search, raw.search, "search"),
     alerts: mergeSection(DEFAULT_CONFIG.alerts, raw.alerts, "alerts"),
+    memory: mergeSection(DEFAULT_CONFIG.memory, raw.memory, "memory"),
   };
   // Only the known search fields are kept; the Tavily key lives in the environment.
   merged.search = { enabled: merged.search.enabled, cooldownSeconds: merged.search.cooldownSeconds };
@@ -381,6 +399,8 @@ function mergeRaw(raw: Record<string, unknown>): Config {
     follows: merged.alerts.follows,
     minBits: merged.alerts.minBits,
   };
+  // Only the known memory fields are kept.
+  merged.memory = { enabled: merged.memory.enabled, notes: merged.memory.notes };
   merged.voice.scenes = trimNameList(merged.voice.scenes) as string[];
   merged.voice.sources = trimNameList(merged.voice.sources) as string[];
   if (isObject(raw.voice) && raw.voice.timeoutActions !== undefined) {

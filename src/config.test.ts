@@ -597,6 +597,48 @@ test("moderation.antiSpam defaults to true and rejects non-boolean naming the fi
   });
 });
 
+test("memory section defaults when the file lacks it, including old configs", () => {
+  assert.deepEqual(parseConfig({}).memory, { enabled: true, notes: true });
+  withTempConfig(JSON.stringify({ server: { port: 4000 } }), (path) => {
+    const cfg = loadConfig(path);
+    assert.deepEqual(cfg.memory, { enabled: true, notes: true });
+  });
+});
+
+test("memory.enabled and memory.notes must be boolean naming the field", () => {
+  assert.equal(parseConfig({ memory: { enabled: false, notes: false } }).memory.enabled, false);
+  assert.equal(parseConfig({ memory: { enabled: false, notes: false } }).memory.notes, false);
+  for (const field of ["enabled", "notes"]) {
+    for (const bad of ["sim", 1, null]) {
+      withTempConfig(JSON.stringify({ memory: { [field]: bad } }), (path) => {
+        assert.throws(
+          () => loadConfig(path),
+          (err: unknown) => err instanceof Error && err.message.includes(`memory.${field}`),
+        );
+      });
+    }
+  }
+  withTempConfig(JSON.stringify({ memory: "sim" }), (path) => {
+    assert.throws(
+      () => loadConfig(path),
+      (err: unknown) => err instanceof Error && err.message.includes("memory"),
+    );
+  });
+});
+
+test("old config saves memory defaults and drops unknown memory fields", () => {
+  withTempDir((dir, path) => {
+    writeFileSync(path, JSON.stringify({ server: { port: 4013 } }), "utf8");
+    assert.deepEqual(loadConfig(path).memory, { enabled: true, notes: true });
+    const saved = saveConfig(path, { memory: { enabled: false, extra: "x" } }, false);
+    assert.deepEqual(saved.memory, { enabled: false, notes: true });
+    const onDisk = JSON.parse(readFileSync(path, "utf8"));
+    assert.deepEqual(onDisk.memory, { enabled: false, notes: true });
+    assert.equal("extra" in onDisk.memory, false);
+    assert.equal(existsSync(join(dir, "config.json.tmp")), false);
+  });
+});
+
 test("saveConfig never writes TAVILY_API_KEY and drops unknown search fields", () => {
   const previous = process.env.TAVILY_API_KEY;
   try {
