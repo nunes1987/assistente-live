@@ -119,3 +119,11 @@ test("stripEmoji remove emojis mas mantém texto, dígitos e acentos", () => {
   assert.equal(stripEmoji("Oi 😀 tudo bem? 👍🏽 1 ❤️ ação 🇧🇷"), "Oi tudo bem? 1 ação");
   assert.equal(stripEmoji("🎉🎉"), "");
 });
+
+test("stripEmoji troca URLs por 'link', remove markdown e não toca texto normal", () => {
+  assert.equal(stripEmoji("Acesse https://exemplo.com/path?x=1 agora"), "Acesse link agora");
+  assert.equal(stripEmoji("Veja www.exemplo.com"), "Veja link");
+  assert.equal(stripEmoji("**atenção** e _olha_ `isso` #título"), "atenção e olha isso título");
+  assert.equal(stripEmoji("veja https://x.com. Depois (http://x.com/a), ok"), "veja link. Depois (link), ok");
+  assert.equal(stripEmoji("Olá, tudo bem com você?"), "Olá, tudo bem com você?");
+});

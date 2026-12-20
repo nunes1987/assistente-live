@@ -29,10 +29,12 @@ export interface AudioStore {
 const DEFAULT_TIMEOUT_MS = 10_000;
 const EDGE_TIMEOUT_MS = 10_000;
 
-// Emojis stay in the bubble text; the voice would read their descriptions aloud.
+// Emojis/markdown stay in the bubble text; the voice would read their descriptions, markers and URLs aloud.
 export function stripEmoji(text: string): string {
   return text
     .replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, "")
+    .replace(/(?:https?:\/\/|www\.)\S*[^\s.,;:!?)\]]/gi, "link") // final punctuation stays
+    .replace(/[*_`#]/g, "")
     .replace(/\s{2,}/g, " ")
     .trim();
 }
