@@ -81,6 +81,22 @@ test("friendlyError redige credenciais no fallback e corta em 300 caracteres", (
   assert.ok(longo.endsWith("…"));
 });
 
+test("redact e friendlyError escondem chaves tvly-", () => {
+  const key = "tvly-FAKE-NOT-REAL";
+  const texto = redact(`falha ao autenticar com ${key} no provedor`);
+  assert.ok(!texto.includes(key), texto);
+  assert.ok(texto.includes("[oculto]"), texto);
+
+  const amigavel = friendlyError(`erro inesperado: ${key}`);
+  assert.ok(!amigavel.includes(key), amigavel);
+  assert.ok(amigavel.includes("[oculto]"), amigavel);
+
+  const comCabecalho = friendlyError(`Authorization: Bearer ${key}`);
+  assert.ok(!comCabecalho.includes(key), comCabecalho);
+
+  assert.equal(redact("tvly-FAKE"), "tvly-FAKE", "sufixo curto demais não é tratado como chave");
+});
+
 test("friendlyError redige a URL com usuario:senha no fetch failed", () => {
   const comSenha = friendlyError("fetch failed", { baseUrl: "https://user:secretpass@example.com/v1" });
   assert.ok(!comSenha.includes("secretpass"), comSenha);

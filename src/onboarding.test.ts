@@ -45,6 +45,8 @@ function configWith(change: (config: Config) => void): Config {
 
 function withEnvKey<T>(value: string | undefined, fn: () => T): T {
   const previous = process.env.LLM_API_KEY;
+  const previousSearch = process.env.TAVILY_API_KEY;
+  delete process.env.TAVILY_API_KEY;
   if (value === undefined) delete process.env.LLM_API_KEY;
   else process.env.LLM_API_KEY = value;
   try {
@@ -52,11 +54,15 @@ function withEnvKey<T>(value: string | undefined, fn: () => T): T {
   } finally {
     if (previous === undefined) delete process.env.LLM_API_KEY;
     else process.env.LLM_API_KEY = previous;
+    if (previousSearch === undefined) delete process.env.TAVILY_API_KEY;
+    else process.env.TAVILY_API_KEY = previousSearch;
   }
 }
 
 async function withEnvKeyAsync<T>(value: string | undefined, fn: () => Promise<T>): Promise<T> {
   const previous = process.env.LLM_API_KEY;
+  const previousSearch = process.env.TAVILY_API_KEY;
+  delete process.env.TAVILY_API_KEY;
   if (value === undefined) delete process.env.LLM_API_KEY;
   else process.env.LLM_API_KEY = value;
   try {
@@ -64,6 +70,8 @@ async function withEnvKeyAsync<T>(value: string | undefined, fn: () => Promise<T
   } finally {
     if (previous === undefined) delete process.env.LLM_API_KEY;
     else process.env.LLM_API_KEY = previous;
+    if (previousSearch === undefined) delete process.env.TAVILY_API_KEY;
+    else process.env.TAVILY_API_KEY = previousSearch;
   }
 }
 
@@ -1031,8 +1039,8 @@ test("app real: TAVILY_API_KEY vira searchKeyFromEnv sem vazar a chave e o aviso
       assert.ok(!res.body.includes(tavilyKey), "GET /api/config vazou a chave da Tavily");
       const body = res.json() as { config: Config; searchKeyFromEnv: boolean };
       assert.equal(body.searchKeyFromEnv, true);
-      assert.deepEqual(body.config.search, { enabled: true, cooldownSeconds: 30 });
-      assert.equal("apiKey" in body.config.search, false);
+      assert.equal((body as { searchKeyStored?: boolean }).searchKeyStored, false);
+      assert.deepEqual(body.config.search, { enabled: true, cooldownSeconds: 30, apiKey: "" });
       assert.equal(app.stdout().includes("TAVILY_API_KEY"), false);
     });
 
@@ -1044,6 +1052,52 @@ test("app real: TAVILY_API_KEY vira searchKeyFromEnv sem vazar a chave e o aviso
       const body = res.json() as { searchKeyFromEnv: boolean };
       assert.equal(body.searchKeyFromEnv, false);
       assert.equal((app.stdout().match(/TAVILY_API_KEY/g) ?? []).length, 1, "aviso de chave ausente sai uma vez");
+    });
+  } finally {
+    if (previous === undefined) delete process.env.TAVILY_API_KEY;
+    else process.env.TAVILY_API_KEY = previous;
+    await fake.close();
+  }
+});
+
+test("app real: chave da Tavily salva no config.json vira searchKeyStored sem vazar e a env vence", async () => {
+  const fake = await startFakeLlm();
+  const fileSearchKey = "tvly-FAKE-HOSTILE-FILE-123456";
+  const envSearchKey = "tvly-FAKE-ENV-WINS-123456";
+  const previous = process.env.TAVILY_API_KEY;
+  delete process.env.TAVILY_API_KEY;
+  try {
+    const config = appConfig({ port: await getFreePort(), llmBaseUrl: fake.url });
+    config.search.enabled = true;
+    config.search.apiKey = fileSearchKey;
+    await withApp(config, undefined, async (app) => {
+      const res = await httpCall(app.port, "GET", "/api/config");
+      assert.equal(res.status, 200);
+      assert.ok(!res.body.includes(fileSearchKey), "GET /api/config vazou a chave da Tavily do arquivo");
+      const body = res.json() as { config: Config; searchKeyFromEnv: boolean; searchKeyStored: boolean };
+      assert.equal(body.searchKeyFromEnv, false);
+      assert.equal(body.searchKeyStored, true);
+      assert.equal(body.config.search.apiKey, "");
+      const state = await httpCall(app.port, "GET", "/api/state");
+      assert.equal(state.status, 200);
+      assert.ok(!state.body.includes(fileSearchKey), "GET /api/state vazou a chave da Tavily");
+      assert.ok(!app.stdout().includes(fileSearchKey), "logs vazaram a chave da Tavily do arquivo");
+      assert.equal((app.stdout().match(/TAVILY_API_KEY/g) ?? []).length, 0, "com chave no arquivo o aviso não sai");
+    });
+
+    process.env.TAVILY_API_KEY = envSearchKey;
+    const envConfig = appConfig({ port: await getFreePort(), llmBaseUrl: fake.url });
+    envConfig.search.enabled = true;
+    envConfig.search.apiKey = fileSearchKey;
+    await withApp(envConfig, undefined, async (app) => {
+      const res = await httpCall(app.port, "GET", "/api/config");
+      assert.equal(res.status, 200);
+      assert.ok(!res.body.includes(envSearchKey), "GET /api/config vazou a chave da Tavily do ambiente");
+      assert.ok(!res.body.includes(fileSearchKey), "GET /api/config vazou a chave da Tavily do arquivo");
+      const body = res.json() as { searchKeyFromEnv: boolean; searchKeyStored: boolean };
+      assert.equal(body.searchKeyFromEnv, true);
+      assert.equal(body.searchKeyStored, true);
+      assert.ok(!app.stdout().includes(envSearchKey), "logs vazaram a chave da Tavily do ambiente");
     });
   } finally {
     if (previous === undefined) delete process.env.TAVILY_API_KEY;

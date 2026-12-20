@@ -16,6 +16,17 @@ function withTempConfig(content: string, fn: (path: string) => void) {
   }
 }
 
+function withoutTavilyKey<T>(fn: () => T): T {
+  const previous = process.env.TAVILY_API_KEY;
+  delete process.env.TAVILY_API_KEY;
+  try {
+    return fn();
+  } finally {
+    if (previous === undefined) delete process.env.TAVILY_API_KEY;
+    else process.env.TAVILY_API_KEY = previous;
+  }
+}
+
 test("missing file gives a clear error mentioning config.example.json", () => {
   const missing = join(tmpdir(), "assistente-live-nao-existe-12345.json");
   assert.throws(
@@ -535,9 +546,11 @@ test("saveConfig never writes the env key to the file", () => {
 });
 
 test("search section defaults when the file lacks it", () => {
-  withTempConfig(JSON.stringify({ server: { port: 4000 } }), (path) => {
-    const cfg = loadConfig(path);
-    assert.deepEqual(cfg.search, { enabled: true, cooldownSeconds: 30 });
+  withoutTavilyKey(() => {
+    withTempConfig(JSON.stringify({ server: { port: 4000 } }), (path) => {
+      const cfg = loadConfig(path);
+      assert.deepEqual(cfg.search, { enabled: true, cooldownSeconds: 30, apiKey: "" });
+    });
   });
 });
 
@@ -564,16 +577,18 @@ test("search.enabled must be boolean and search.cooldownSeconds an integer from 
 });
 
 test("saveConfig accepts an old config without search and fills the defaults", () => {
-  withTempDir((dir, path) => {
-    const old = JSON.stringify({ server: { port: 4007 }, llm: { apiKey: "old-key" } });
-    writeFileSync(path, old, "utf8");
-    assert.deepEqual(loadConfig(path).search, { enabled: true, cooldownSeconds: 30 });
-    const saved = saveConfig(path, { server: { port: 4008 } }, false);
-    assert.deepEqual(saved.search, { enabled: true, cooldownSeconds: 30 });
-    const text = readFileSync(path, "utf8");
-    assert.equal(JSON.parse(text).search.cooldownSeconds, 30);
-    assert.equal(JSON.parse(text).llm.apiKey, "old-key");
-    assert.equal(existsSync(join(dir, "config.json.tmp")), false);
+  withoutTavilyKey(() => {
+    withTempDir((dir, path) => {
+      const old = JSON.stringify({ server: { port: 4007 }, llm: { apiKey: "old-key" } });
+      writeFileSync(path, old, "utf8");
+      assert.deepEqual(loadConfig(path).search, { enabled: true, cooldownSeconds: 30, apiKey: "" });
+      const saved = saveConfig(path, { server: { port: 4008 } }, false);
+      assert.deepEqual(saved.search, { enabled: true, cooldownSeconds: 30, apiKey: "" });
+      const text = readFileSync(path, "utf8");
+      assert.equal(JSON.parse(text).search.cooldownSeconds, 30);
+      assert.equal(JSON.parse(text).llm.apiKey, "old-key");
+      assert.equal(existsSync(join(dir, "config.json.tmp")), false);
+    });
   });
 });
 
@@ -690,26 +705,88 @@ test("old config saves spontaneous defaults and drops unknown spontaneous fields
   });
 });
 
-test("saveConfig never writes TAVILY_API_KEY and drops unknown search fields", () => {
+test("search.apiKey: save, keep when empty, clear with clearSearchKey, trim and drop unknown fields", () => {
   const previous = process.env.TAVILY_API_KEY;
+  delete process.env.TAVILY_API_KEY;
   try {
-    process.env.TAVILY_API_KEY = "tvly-env-secret";
-    withTempDir((_dir, path) => {
+    withTempDir((dir, path) => {
+      writeFileSync(path, JSON.stringify({ server: { port: 4009 } }), "utf8");
       const saved = saveConfig(
         path,
-        { search: { enabled: true, cooldownSeconds: 45, apiKey: "tvly-posted-secret" } },
+        { search: { enabled: true, cooldownSeconds: 45, apiKey: "  tvly-FAKE-CONFIG-KEY  ", extra: "x" } },
         false,
       );
-      assert.deepEqual(saved.search, { enabled: true, cooldownSeconds: 45 });
-      const text = readFileSync(path, "utf8");
-      assert.equal(text.includes("tvly-env-secret"), false);
-      assert.equal(text.includes("tvly-posted-secret"), false);
-      assert.equal("apiKey" in JSON.parse(text).search, false);
+      assert.deepEqual(saved.search, { enabled: true, cooldownSeconds: 45, apiKey: "tvly-FAKE-CONFIG-KEY" });
+      const onDisk = JSON.parse(readFileSync(path, "utf8"));
+      assert.deepEqual(onDisk.search, { enabled: true, cooldownSeconds: 45, apiKey: "tvly-FAKE-CONFIG-KEY" });
+      assert.equal("extra" in onDisk.search, false);
+      assert.equal(existsSync(join(dir, "config.json.tmp")), false);
+
+      const kept = saveConfig(path, { search: { enabled: false, cooldownSeconds: 60, apiKey: "" } }, false);
+      assert.equal(kept.search.apiKey, "tvly-FAKE-CONFIG-KEY");
+      const keptAbsent = saveConfig(path, { search: { enabled: true, cooldownSeconds: 30 } }, false);
+      assert.equal(keptAbsent.search.apiKey, "tvly-FAKE-CONFIG-KEY");
+      const keptSpaces = saveConfig(path, { search: { apiKey: "   " } }, false);
+      assert.equal(keptSpaces.search.apiKey, "tvly-FAKE-CONFIG-KEY");
+
+      const replaced = saveConfig(path, { search: { apiKey: "tvly-FAKE-NEW-KEY" } }, false);
+      assert.equal(replaced.search.apiKey, "tvly-FAKE-NEW-KEY");
+
+      const cleared = saveConfig(path, { search: { apiKey: "tvly-FAKE-IGNORED" } }, false, false, true);
+      assert.equal(cleared.search.apiKey, "");
+      assert.equal(JSON.parse(readFileSync(path, "utf8")).search.apiKey, "");
     });
   } finally {
     if (previous === undefined) delete process.env.TAVILY_API_KEY;
     else process.env.TAVILY_API_KEY = previous;
   }
+});
+
+test("TAVILY_API_KEY wins over the saved file key and is never written to disk", () => {
+  const previous = process.env.TAVILY_API_KEY;
+  try {
+    process.env.TAVILY_API_KEY = "tvly-FAKE-ENV-KEY";
+    withTempConfig(JSON.stringify({ search: { apiKey: "tvly-FAKE-FILE-KEY" } }), (path) => {
+      assert.equal(loadConfig(path).search.apiKey, "tvly-FAKE-ENV-KEY");
+      assert.equal(
+        parseConfig({ search: { apiKey: "tvly-FAKE-FILE-KEY" } }).search.apiKey,
+        "tvly-FAKE-FILE-KEY",
+      );
+    });
+    withTempDir((_dir, path) => {
+      const saved = saveConfig(path, { search: { enabled: true, cooldownSeconds: 45 } }, false);
+      assert.equal(saved.search.apiKey, "");
+      assert.equal(readFileSync(path, "utf8").includes("tvly-FAKE-ENV-KEY"), false);
+    });
+    delete process.env.TAVILY_API_KEY;
+    withTempConfig(JSON.stringify({ search: { apiKey: "tvly-FAKE-FILE-KEY" } }), (path) => {
+      assert.equal(loadConfig(path).search.apiKey, "tvly-FAKE-FILE-KEY");
+    });
+  } finally {
+    if (previous === undefined) delete process.env.TAVILY_API_KEY;
+    else process.env.TAVILY_API_KEY = previous;
+  }
+});
+
+test("search.apiKey rejects non-string, spaces inside and more than 200 chars naming the field without echoing the value", () => {
+  withoutTavilyKey(() => {
+    for (const bad of [123, null, "tvly-FAKE COM ESPACO", "tvly-FAKE\tTAB", "t".repeat(201)]) {
+      withTempConfig(JSON.stringify({ search: { apiKey: bad } }), (path) => {
+        assert.throws(
+          () => loadConfig(path),
+          (err: unknown) => {
+            assert.ok(err instanceof Error);
+            assert.ok(err.message.includes("search.apiKey"));
+            assert.equal(err.message.includes("tvly-FAKE"), false, "erro não pode ecoar a chave");
+            return true;
+          },
+        );
+      });
+    }
+    assert.equal(parseConfig({ search: { apiKey: "  tvly-FAKE-OK  " } }).search.apiKey, "tvly-FAKE-OK");
+    assert.equal(parseConfig({ search: { apiKey: "   " } }).search.apiKey, "");
+    assert.equal(parseConfig({ search: { apiKey: "t".repeat(200) } }).search.apiKey.length, 200);
+  });
 });
 
 test("obs section defaults to off with localhost:4455, including old configs", () => {

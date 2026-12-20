@@ -20,6 +20,7 @@ interface FakeAdmin {
     savedInput: unknown;
     savedClear: boolean | null;
     savedObsClear: boolean | null;
+    savedSearchClear: boolean | null;
     savedCalls: number;
     onSavedCalls: number;
     ttsCalls: Array<string | undefined>;
@@ -37,6 +38,7 @@ function makeAdmin(overrides: Partial<ServerAdmin> = {}): FakeAdmin {
     savedInput: null as unknown,
     savedClear: null as boolean | null,
     savedObsClear: null as boolean | null,
+    savedSearchClear: null as boolean | null,
     savedCalls: 0,
     onSavedCalls: 0,
     ttsCalls: [] as Array<string | undefined>,
@@ -52,12 +54,13 @@ function makeAdmin(overrides: Partial<ServerAdmin> = {}): FakeAdmin {
       searchKeyFromEnv: false,
       configured: true,
     }),
-    saveConfig: (input, clearApiKey, clearObsPassword) => {
+    saveConfig: (input, clearApiKey, clearObsPassword, clearSearchKey = false) => {
       const port = (input as { server?: { port?: unknown } } | null)?.server?.port;
       if (port === 70000) throw new Error("Configuração inválida: server.port deve ser um inteiro entre 1 e 65535");
       state.savedInput = input;
       state.savedClear = clearApiKey;
       state.savedObsClear = clearObsPassword;
+      state.savedSearchClear = clearSearchKey;
       state.savedCalls++;
       return { panelUrl: `http://127.0.0.1:${typeof port === "number" ? port : 3737}/panel` };
     },
@@ -666,10 +669,11 @@ test("GET /api/config never contains the API key and reports key flags", async (
     const body = JSON.parse(res.body);
     assert.equal(body.config.llm.apiKey, "");
     assert.equal(body.config.server.port, 4111);
-    assert.deepEqual(body.config.search, { enabled: true, cooldownSeconds: 30 });
+    assert.deepEqual(body.config.search, { enabled: true, cooldownSeconds: 30, apiKey: "" });
     assert.equal(body.hasApiKey, true);
     assert.equal(body.apiKeyFromEnv, true);
     assert.equal(body.searchKeyFromEnv, true);
+    assert.equal(body.searchKeyStored, false);
     assert.equal(body.configured, true);
   } finally {
     await cleanup();
@@ -842,8 +846,8 @@ test("POST /api/config keeps and clears the stored OBS password with a real conf
           configured: true,
         };
       },
-      saveConfig: (input, clearApiKey, clearObsPassword) => {
-        const saved = saveConfig(cfgPath, input, clearApiKey, clearObsPassword);
+      saveConfig: (input, clearApiKey, clearObsPassword, clearSearchKey = false) => {
+        const saved = saveConfig(cfgPath, input, clearApiKey, clearObsPassword, clearSearchKey);
         return { panelUrl: `http://127.0.0.1:${saved.server.port}/panel` };
       },
     });
@@ -876,6 +880,147 @@ test("POST /api/config keeps and clears the stored OBS password with a real conf
       await cleanup();
     }
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("GET /api/config blanks search.apiKey and reports searchKeyStored without leaking a hostile key", async () => {
+  const hostile = "tvly-FAKE-HOSTILE-SECRET-123456";
+  const fake = makeAdmin({
+    getConfig: () => {
+      const c = structuredClone(DEFAULT_CONFIG);
+      c.search.apiKey = hostile;
+      return {
+        config: c,
+        hasApiKey: false,
+        apiKeyFromEnv: false,
+        searchKeyFromEnv: false,
+        searchKeyStored: true,
+        configured: true,
+      };
+    },
+  });
+  const { port, cleanup } = await setup(fake.admin);
+  try {
+    const res = await httpRequest(port, "/api/config");
+    assert.equal(res.status, 200);
+    assert.equal(res.body.includes(hostile), false, "corpo não pode conter a chave da Tavily");
+    const body = JSON.parse(res.body);
+    assert.equal(body.config.search.apiKey, "");
+    assert.equal(body.searchKeyStored, true);
+    assert.equal(body.searchKeyFromEnv, false);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("POST /api/config passes clearSearchKey through and rejects non-boolean", async () => {
+  const fake = makeAdmin();
+  const { port, cleanup } = await setup(fake.admin);
+  try {
+    const res = await httpRequest(port, "/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ config: {}, clearSearchKey: true }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(fake.state.savedSearchClear, true);
+    assert.equal(fake.state.savedClear, false);
+    assert.equal(fake.state.savedObsClear, false);
+
+    const bad = await httpRequest(port, "/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ config: {}, clearSearchKey: "sim" }),
+    });
+    assert.equal(bad.status, 400);
+    assert.ok(JSON.parse(bad.body).error.includes("clearSearchKey"));
+    assert.equal(fake.state.savedCalls, 1);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("POST /api/config saves, keeps, replaces and clears search.apiKey with a real config file", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "assistente-live-search-cfg-"));
+  const cfgPath = join(dir, "config.json");
+  const previous = process.env.TAVILY_API_KEY;
+  delete process.env.TAVILY_API_KEY;
+  try {
+    writeFileSync(cfgPath, JSON.stringify({ server: { port: 3737 } }), "utf8");
+    const fake = makeAdmin({
+      getConfig: () => {
+        const cfg = loadConfig(cfgPath);
+        const raw = JSON.parse(readFileSync(cfgPath, "utf8")) as { search?: { apiKey?: unknown } };
+        const searchKeyStored = typeof raw.search?.apiKey === "string" && raw.search.apiKey.trim() !== "";
+        const copy = structuredClone(cfg);
+        copy.search.apiKey = "";
+        return {
+          config: copy,
+          hasApiKey: false,
+          apiKeyFromEnv: false,
+          searchKeyFromEnv: false,
+          searchKeyStored,
+          configured: true,
+        };
+      },
+      saveConfig: (input, clearApiKey, clearObsPassword, clearSearchKey = false) => {
+        const saved = saveConfig(cfgPath, input, clearApiKey, clearObsPassword, clearSearchKey);
+        return { panelUrl: `http://127.0.0.1:${saved.server.port}/panel` };
+      },
+    });
+    const { port, cleanup } = await setup(fake.admin);
+    try {
+      const before = JSON.parse((await httpRequest(port, "/api/config")).body);
+      assert.equal(before.searchKeyStored, false);
+      assert.equal(before.config.search.apiKey, "");
+
+      const saveRes = await httpRequest(port, "/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ config: { ...before.config, search: { ...before.config.search, apiKey: "tvly-FAKE-FILE-ONE" } } }),
+      });
+      assert.equal(saveRes.status, 200);
+      assert.equal(JSON.parse(readFileSync(cfgPath, "utf8")).search.apiKey, "tvly-FAKE-FILE-ONE");
+      const afterSave = await httpRequest(port, "/api/config");
+      assert.equal(afterSave.body.includes("tvly-FAKE-FILE-ONE"), false);
+      const afterSaveBody = JSON.parse(afterSave.body);
+      assert.equal(afterSaveBody.searchKeyStored, true);
+      assert.equal(afterSaveBody.config.search.apiKey, "");
+
+      const keepRes = await httpRequest(port, "/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ config: afterSaveBody.config }),
+      });
+      assert.equal(keepRes.status, 200);
+      assert.equal(JSON.parse(readFileSync(cfgPath, "utf8")).search.apiKey, "tvly-FAKE-FILE-ONE");
+
+      const replaceRes = await httpRequest(port, "/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          config: { ...afterSaveBody.config, search: { ...afterSaveBody.config.search, apiKey: "  tvly-FAKE-FILE-TWO  " } },
+        }),
+      });
+      assert.equal(replaceRes.status, 200);
+      assert.equal(JSON.parse(readFileSync(cfgPath, "utf8")).search.apiKey, "tvly-FAKE-FILE-TWO");
+
+      const clearRes = await httpRequest(port, "/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ config: afterSaveBody.config, clearSearchKey: true }),
+      });
+      assert.equal(clearRes.status, 200);
+      assert.equal(JSON.parse(readFileSync(cfgPath, "utf8")).search.apiKey, "");
+      const afterClear = JSON.parse((await httpRequest(port, "/api/config")).body);
+      assert.equal(afterClear.searchKeyStored, false);
+    } finally {
+      await cleanup();
+    }
+  } finally {
+    if (previous === undefined) delete process.env.TAVILY_API_KEY;
+    else process.env.TAVILY_API_KEY = previous;
     rmSync(dir, { recursive: true, force: true });
   }
 });

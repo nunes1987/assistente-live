@@ -623,6 +623,8 @@ test("app real: check-actions, test-reply e overlay-test com Streamer.bot falso"
 });
 
 test("primeira execucao sem config.json desliga os 8 opcionais; arquivo existente mantem a mesclagem atual", () => {
+  const previousTavily = process.env.TAVILY_API_KEY;
+  delete process.env.TAVILY_API_KEY;
   const dir = mkdtempSync(join(tmpdir(), "al-first-run-"));
   try {
     const missing = join(dir, "config.json");
@@ -671,6 +673,8 @@ test("primeira execucao sem config.json desliga os 8 opcionais; arquivo existent
     assert.equal(example.spontaneous.enabled, false);
     assert.equal(example.obs.enabled, false);
   } finally {
+    if (previousTavily === undefined) delete process.env.TAVILY_API_KEY;
+    else process.env.TAVILY_API_KEY = previousTavily;
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -799,6 +803,36 @@ test("pipeline redige segredo no texto cru de entradas de erro sem mudar mensage
   assert.ok(!/bearer/i.test(entry.text), entry.text);
   assert.ok(entry.hint === undefined || !entry.hint.includes(segredo), entry.hint);
   assert.equal(entry.text, "falha [oculto]");
+});
+
+test("rotas test-reply e llm-test redigem chave tvly no campo error cru", async () => {
+  const segredo = "tvly-FAKE-HOSTILE-ROUTE-123456";
+  const hostil = `Request failed: Authorization: Bearer ${segredo}`;
+  const admin = makeAdmin({
+    testReply: async () => {
+      throw new Error(hostil);
+    },
+    testLlm: async () => ({ ok: false, error: hostil }),
+  });
+  const { server, port } = await startTestServer(admin);
+  try {
+    const reply = await postJson(port, "/api/streamerbot/test-reply", { platform: "twitch", confirm: true });
+    assert.equal(reply.status, 200);
+    assert.ok(!reply.body.includes(segredo), reply.body);
+    const replyBody = JSON.parse(reply.body) as { ok: boolean; error: string };
+    assert.equal(replyBody.ok, false);
+    assert.ok(replyBody.error.includes("[oculto]"), replyBody.error);
+
+    const llm = await postJson(port, "/api/llm-test", {});
+    assert.equal(llm.status, 200);
+    assert.ok(!llm.body.includes(segredo), llm.body);
+    const llmBody = JSON.parse(llm.body) as { ok: boolean; error: string; friendly: string };
+    assert.equal(llmBody.ok, false);
+    assert.ok(llmBody.error.includes("[oculto]"), llmBody.error);
+    assert.ok(!llmBody.friendly.includes(segredo), llmBody.friendly);
+  } finally {
+    await server.close();
+  }
 });
 
 test("rotas test-reply e llm-test redigem segredo no campo error cru", async () => {

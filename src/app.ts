@@ -54,6 +54,15 @@ function fileHasObsPassword(path: string): boolean {
   }
 }
 
+function fileHasSearchKey(path: string): boolean {
+  try {
+    const raw = JSON.parse(readFileSync(path, "utf8")) as { search?: { apiKey?: unknown } } | null;
+    return typeof raw?.search?.apiKey === "string" && raw.search.apiKey.trim() !== "";
+  } catch {
+    return false;
+  }
+}
+
 async function main(): Promise<void> {
   const { config, configured } = loadConfigOrDefault(CONFIG_PATH);
   let persona = loadPersona(PERSONA_PATH, PERSONA_TEMPLATE_PATH, config.bot.name);
@@ -74,7 +83,8 @@ async function main(): Promise<void> {
   const chatters = createChatters({ botName: config.bot.name, ignoreUsers: config.bot.ignoreUsers });
   const liveStart = createLiveStart(join(ANOTACOES_DIR, ".inicio-live.json"));
 
-  const tavilyKey = process.env.TAVILY_API_KEY ?? "";
+  // TAVILY_API_KEY wins over the key saved in config.json (env applied by loadConfigOrDefault).
+  const tavilyKey = config.search.apiKey;
   const search: SearchAccess | undefined =
     config.search.enabled && tavilyKey !== ""
       ? {
@@ -83,7 +93,9 @@ async function main(): Promise<void> {
         }
       : undefined;
   if (config.search.enabled && tavilyKey === "") {
-    console.log("Pesquisa na internet ativada, mas TAVILY_API_KEY não está definida; a pesquisa fica desligada.");
+    console.log(
+      "Pesquisa na internet ativada, mas nenhuma chave da Tavily foi encontrada (nem no config.json nem em TAVILY_API_KEY); a pesquisa fica desligada.",
+    );
   }
 
   const pipeline = createPipeline({
@@ -250,17 +262,19 @@ async function main(): Promise<void> {
       const copy = structuredClone(config);
       copy.llm.apiKey = "";
       copy.obs.password = "";
+      copy.search.apiKey = "";
       return {
         config: copy,
         hasApiKey: fileHasApiKey(CONFIG_PATH),
         hasObsPassword: fileHasObsPassword(CONFIG_PATH),
         apiKeyFromEnv: process.env.LLM_API_KEY !== undefined && process.env.LLM_API_KEY !== "",
-        searchKeyFromEnv: process.env.TAVILY_API_KEY !== undefined && process.env.TAVILY_API_KEY !== "",
+        searchKeyFromEnv: process.env.TAVILY_API_KEY !== undefined && process.env.TAVILY_API_KEY.trim() !== "",
+        searchKeyStored: fileHasSearchKey(CONFIG_PATH),
         configured,
       };
     },
-    saveConfig: (input, clearApiKey, clearObsPassword) => {
-      const saved = writeConfig(CONFIG_PATH, input, clearApiKey, clearObsPassword);
+    saveConfig: (input, clearApiKey, clearObsPassword, clearSearchKey) => {
+      const saved = writeConfig(CONFIG_PATH, input, clearApiKey, clearObsPassword, clearSearchKey);
       return { panelUrl: `http://127.0.0.1:${saved.server.port}/panel` };
     },
     testLlm: async () => {

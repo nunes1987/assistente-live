@@ -85,9 +85,15 @@ export interface ServerAdmin {
     hasObsPassword?: boolean;
     apiKeyFromEnv: boolean;
     searchKeyFromEnv: boolean;
+    searchKeyStored?: boolean;
     configured: boolean;
   };
-  saveConfig(input: unknown, clearApiKey: boolean, clearObsPassword: boolean): { panelUrl: string };
+  saveConfig(
+    input: unknown,
+    clearApiKey: boolean,
+    clearObsPassword: boolean,
+    clearSearchKey?: boolean,
+  ): { panelUrl: string };
   testLlm(): Promise<{ ok: true; text: string; expression: Expression } | { ok: false; error: string }>;
   testTts?(preset?: string): Promise<{ ok: true; audio: string } | { ok: false; error: string }>;
   getPersona(): string;
@@ -361,12 +367,14 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
       const config = structuredClone(stored.config);
       config.llm.apiKey = "";
       config.obs.password = "";
+      config.search.apiKey = "";
       sendJson(res, 200, {
         config,
         hasApiKey: stored.hasApiKey,
         hasObsPassword: stored.hasObsPassword === true,
         apiKeyFromEnv: stored.apiKeyFromEnv,
         searchKeyFromEnv: stored.searchKeyFromEnv,
+        searchKeyStored: stored.searchKeyStored === true,
         configured: stored.configured,
       });
       return;
@@ -389,9 +397,19 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
         sendJson(res, 400, { error: "Campo clearObsPassword deve ser booleano" });
         return;
       }
+      const clearSearchKey = fields.clearSearchKey;
+      if (clearSearchKey !== undefined && typeof clearSearchKey !== "boolean") {
+        sendJson(res, 400, { error: "Campo clearSearchKey deve ser booleano" });
+        return;
+      }
       let result: { panelUrl: string };
       try {
-        result = admin.saveConfig(fields.config, clearApiKey === true, clearObsPassword === true);
+        result = admin.saveConfig(
+          fields.config,
+          clearApiKey === true,
+          clearObsPassword === true,
+          clearSearchKey === true,
+        );
       } catch (err) {
         sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
         return;

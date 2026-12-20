@@ -6,6 +6,7 @@ export interface FriendlyErrorContext {
 const REDACT_PATTERNS: Array<[RegExp, string]> = [
   [/Bearer\s+\S+/gi, "[oculto]"],
   [/sk-[A-Za-z0-9_-]{8,}/g, "[oculto]"],
+  [/tvly-[A-Za-z0-9_-]{8,}/g, "[oculto]"],
   [/(api[_-]?key|token|authorization|password|senha)\s*[:=]\s*\S+/gi, "[oculto]"],
   [/\/\/[^/\s:@]+:[^/\s@]+@/g, "//[oculto]@"],
   [/[A-Fa-f0-9]{32,}/g, "[oculto]"],

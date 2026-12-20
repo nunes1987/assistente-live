@@ -972,37 +972,47 @@ test("config: cooldownSeconds fora de 5–600 e enabled inválido citam search.<
   );
 });
 
-test("config: arquivo antigo sem search carrega com padrões e salvar descarta search.apiKey", () => {
-  const old = structuredClone(DEFAULT_CONFIG) as unknown as Record<string, unknown>;
-  delete old.search;
-  assert.deepEqual(parseConfig(old).search, { enabled: true, cooldownSeconds: 30 });
-
-  const dir = mkdtempSync(join(tmpdir(), "al-search-config-"));
+test("config: arquivo antigo sem search carrega com padrões e salvar preserva search.apiKey", () => {
+  const previous = process.env.TAVILY_API_KEY;
+  delete process.env.TAVILY_API_KEY;
   try {
-    const path = join(dir, "config.json");
-    writeFileSync(path, JSON.stringify(old, null, 2), "utf8");
-    const loaded = loadConfigOrDefault(path);
-    assert.equal(loaded.configured, true);
-    assert.deepEqual(loaded.config.search, { enabled: true, cooldownSeconds: 30 });
+    const old = structuredClone(DEFAULT_CONFIG) as unknown as Record<string, unknown>;
+    delete old.search;
+    assert.deepEqual(parseConfig(old).search, { enabled: true, cooldownSeconds: 30, apiKey: "" });
 
-    const input = structuredClone(DEFAULT_CONFIG) as unknown as Record<string, unknown>;
-    input.search = { enabled: false, cooldownSeconds: 45, apiKey: FAKE_KEY };
-    const saved = saveConfig(path, input, false);
-    assert.deepEqual(saved.search, { enabled: false, cooldownSeconds: 45 });
-    const text = readFileSync(path, "utf8");
-    assert.equal(text.includes(FAKE_KEY), false);
-    assert.equal("apiKey" in (JSON.parse(text) as { search: Record<string, unknown> }).search, false);
+    const dir = mkdtempSync(join(tmpdir(), "al-search-config-"));
+    try {
+      const path = join(dir, "config.json");
+      writeFileSync(path, JSON.stringify(old, null, 2), "utf8");
+      const loaded = loadConfigOrDefault(path);
+      assert.equal(loaded.configured, true);
+      assert.deepEqual(loaded.config.search, { enabled: true, cooldownSeconds: 30, apiKey: "" });
 
-    const savedOld = saveConfig(path, old, false);
-    assert.deepEqual(savedOld.search, { enabled: true, cooldownSeconds: 30 });
-    const savedText = readFileSync(path, "utf8");
-    assert.equal(savedText.includes(FAKE_KEY), false);
-    assert.deepEqual((JSON.parse(savedText) as { search: unknown }).search, {
-      enabled: true,
-      cooldownSeconds: 30,
-    });
+      const input = structuredClone(DEFAULT_CONFIG) as unknown as Record<string, unknown>;
+      input.search = { enabled: false, cooldownSeconds: 45, apiKey: FAKE_KEY };
+      const saved = saveConfig(path, input, false);
+      assert.deepEqual(saved.search, { enabled: false, cooldownSeconds: 45, apiKey: FAKE_KEY });
+      const text = readFileSync(path, "utf8");
+      assert.deepEqual((JSON.parse(text) as { search: unknown }).search, {
+        enabled: false,
+        cooldownSeconds: 45,
+        apiKey: FAKE_KEY,
+      });
+
+      const savedOld = saveConfig(path, old, false);
+      assert.deepEqual(savedOld.search, { enabled: true, cooldownSeconds: 30, apiKey: FAKE_KEY });
+      const savedText = readFileSync(path, "utf8");
+      assert.deepEqual((JSON.parse(savedText) as { search: unknown }).search, {
+        enabled: true,
+        cooldownSeconds: 30,
+        apiKey: FAKE_KEY,
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    if (previous === undefined) delete process.env.TAVILY_API_KEY;
+    else process.env.TAVILY_API_KEY = previous;
   }
 });
 
@@ -1087,7 +1097,7 @@ test("app real: TAVILY_API_KEY vira searchKeyFromEnv sem vazar em /api/config ne
   const config = baseConfig((cfg) => {
     cfg.server.port = 0;
     cfg.streamerbot.enabled = false;
-    cfg.search = { enabled: true, cooldownSeconds: 30 };
+    cfg.search = { enabled: true, cooldownSeconds: 30, apiKey: "" };
   });
   config.server.port = await getFreePort();
 
@@ -1099,10 +1109,11 @@ test("app real: TAVILY_API_KEY vira searchKeyFromEnv sem vazar em /api/config ne
     const body = JSON.parse(response.body) as {
       config: Config;
       searchKeyFromEnv: boolean;
+      searchKeyStored: boolean;
     };
     assert.equal(body.searchKeyFromEnv, true);
-    assert.deepEqual(body.config.search, { enabled: true, cooldownSeconds: 30 });
-    assert.equal("apiKey" in body.config.search, false);
+    assert.equal(body.searchKeyStored, false);
+    assert.deepEqual(body.config.search, { enabled: true, cooldownSeconds: 30, apiKey: "" });
     assert.equal(app.output().includes(APP_KEY), false, "logs vazaram a chave");
   });
 

@@ -41,6 +41,7 @@ export interface Voice {
 export interface Search {
   enabled: boolean;
   cooldownSeconds: number;
+  apiKey: string;
 }
 
 export interface Alerts {
@@ -178,6 +179,7 @@ export const DEFAULT_CONFIG: Config = {
   search: {
     enabled: true,
     cooldownSeconds: 30,
+    apiKey: "",
   },
   alerts: {
     enabled: true,
@@ -399,6 +401,13 @@ function validate(raw: Config): void {
     fail("search.enabled deve ser true ou false");
   }
   requireInt(raw.search.cooldownSeconds, "search.cooldownSeconds", 5, 600);
+  const searchKey = requireString(raw.search.apiKey, "search.apiKey", true);
+  if (searchKey.length > 200) {
+    fail("search.apiKey deve ter no máximo 200 caracteres");
+  }
+  if (/\s/.test(searchKey)) {
+    fail("search.apiKey não deve conter espaços");
+  }
 
   if (typeof raw.alerts.enabled !== "boolean") {
     fail("alerts.enabled deve ser true ou false");
@@ -444,8 +453,13 @@ function mergeRaw(raw: Record<string, unknown>): Config {
     spontaneous: mergeSection(DEFAULT_CONFIG.spontaneous, raw.spontaneous, "spontaneous"),
     obs: mergeSection(DEFAULT_CONFIG.obs, raw.obs, "obs"),
   };
-  // Only the known search fields are kept; the Tavily key lives in the environment.
-  merged.search = { enabled: merged.search.enabled, cooldownSeconds: merged.search.cooldownSeconds };
+  // Only the known search fields are kept; the Tavily key is stored in config.json, trimmed.
+  const rawSearchKey = merged.search.apiKey as unknown;
+  merged.search = {
+    enabled: merged.search.enabled,
+    cooldownSeconds: merged.search.cooldownSeconds,
+    apiKey: typeof rawSearchKey === "string" ? rawSearchKey.trim() : (rawSearchKey as string),
+  };
   // Only the known alerts fields are kept.
   merged.alerts = {
     enabled: merged.alerts.enabled,
@@ -492,6 +506,10 @@ function applyEnvKey(config: Config): void {
   if (envKey !== undefined && envKey !== "") {
     config.llm.apiKey = envKey;
   }
+  const envSearchKey = process.env.TAVILY_API_KEY;
+  if (envSearchKey !== undefined && envSearchKey.trim() !== "") {
+    config.search.apiKey = envSearchKey.trim();
+  }
 }
 
 export function parseConfig(raw: unknown): Config {
@@ -522,8 +540,8 @@ function parseConfigText(text: string, path: string): Config {
   if (!isObject(raw)) {
     throw new Error("Configuração inválida: o arquivo deve conter um objeto JSON");
   }
-  // Env is applied before validate, as it always has been.
   const merged = mergeRaw(raw);
+  validate(merged);
   applyEnvKey(merged);
   validate(merged);
   return merged;
@@ -544,6 +562,7 @@ export function loadConfigOrDefault(path = "config.json"): { config: Config; con
   if (text === null) {
     const config = firstRunConfig();
     applyEnvKey(config);
+    validate(config);
     return { config, configured: false };
   }
   return { config: parseConfigText(text, path), configured: true };
@@ -569,9 +588,28 @@ function currentFileObsPassword(path: string): string {
   return "";
 }
 
-export function saveConfig(path: string, input: unknown, clearApiKey: boolean, clearObsPassword = false): Config {
+function currentFileSearchKey(path: string): string {
+  try {
+    const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
+    if (isObject(raw) && isObject(raw.search) && typeof raw.search.apiKey === "string") {
+      return raw.search.apiKey.trim();
+    }
+  } catch {
+    // missing or malformed current file: no key to preserve
+  }
+  return "";
+}
+
+export function saveConfig(
+  path: string,
+  input: unknown,
+  clearApiKey: boolean,
+  clearObsPassword = false,
+  clearSearchKey = false,
+): Config {
   const fileKey = currentFileKey(path);
   const fileObsPassword = currentFileObsPassword(path);
+  const fileSearchKey = currentFileSearchKey(path);
   let blob: unknown = input;
   if (isObject(blob)) {
     const withLlm: Record<string, unknown> = blob.llm === undefined ? { ...blob, llm: {} } : blob;
@@ -592,6 +630,18 @@ export function saveConfig(path: string, input: unknown, clearApiKey: boolean, c
       blob = { ...withObs, obs: { ...withObs.obs, password } };
     } else {
       blob = withObs;
+    }
+  }
+  if (isObject(blob)) {
+    const withSearch: Record<string, unknown> = blob.search === undefined ? { ...blob, search: {} } : blob;
+    if (isObject(withSearch.search)) {
+      const incoming = withSearch.search.apiKey;
+      const incomingKey =
+        incoming === undefined || (typeof incoming === "string" && incoming.trim() === "") ? undefined : incoming;
+      const key = clearSearchKey ? "" : incomingKey === undefined ? fileSearchKey : incomingKey;
+      blob = { ...withSearch, search: { ...withSearch.search, apiKey: key } };
+    } else {
+      blob = withSearch;
     }
   }
   const cfg = parseConfig(blob);
