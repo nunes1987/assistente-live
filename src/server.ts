@@ -10,12 +10,14 @@ import type { Appearance, Config } from "./config.ts";
 import type { Expression } from "./llm.ts";
 import type { ObsStatus } from "./obs.ts";
 import type { ChatMessage, LogEntry, OverlayMessage } from "./pipeline.ts";
+import { friendlyError } from "./erros.ts";
 import { TTS_PRESETS } from "./tts.ts";
 import type { ViewerEntry } from "./viewers.ts";
 
 const DEFAULT_OVERLAY_ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..", "overlay");
 const MAX_BODY_BYTES = 16 * 1024;
 const AUDIO_PATH = /^\/audio\/([0-9a-f-]{36})\.mp3$/;
+const OVERLAY_TEST_TEXT = "Teste do overlay: se voce esta vendo isso no OBS, deu certo!";
 
 const CONTENT_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -48,6 +50,18 @@ export interface AdminStreamerbotInfo {
   lastError?: string;
 }
 
+export type ReplyPlatform = "twitch" | "youtube" | "kick";
+
+export interface CheckActionsResult {
+  connected: boolean;
+  expected: Array<{ platform: ReplyPlatform; name: string }>;
+  missing: string[];
+  found: string[];
+  message: string;
+}
+
+export type TestReplyResult = { ok: true; action: string } | { ok: false; error: string; friendly: string };
+
 export interface ServerViewers {
   list(): ViewerEntry[];
   forget(key: string): boolean;
@@ -58,6 +72,8 @@ export interface ServerAdmin {
   configured(): boolean;
   streamerbotStatus(): AdminStreamerbotStatus;
   streamerbotInfo?(): AdminStreamerbotInfo;
+  checkActions?(): Promise<CheckActionsResult>;
+  testReply?(platform: ReplyPlatform): Promise<TestReplyResult>;
   obsStatus?(): ObsStatus;
   getConfig(): {
     config: Config;
@@ -366,6 +382,70 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
         return;
       }
       sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    if (admin && method === "POST" && pathname === "/api/streamerbot/check-actions") {
+      const body = await readJsonBody(req);
+      if (!body.ok) {
+        sendText(res, body.status, body.message);
+        return;
+      }
+      if (!admin.checkActions) {
+        sendText(res, 404, "Não encontrado");
+        return;
+      }
+      try {
+        sendJson(res, 200, await admin.checkActions());
+      } catch {
+        sendJson(res, 200, {
+          connected: false,
+          expected: [],
+          missing: [],
+          found: [],
+          message: "Não consegui verificar as ações do Streamer.bot agora. Tente de novo.",
+        });
+      }
+      return;
+    }
+
+    if (admin && method === "POST" && pathname === "/api/streamerbot/test-reply") {
+      const body = await readJsonBody(req);
+      if (!body.ok) {
+        sendText(res, body.status, body.message);
+        return;
+      }
+      const fields = body.value as Record<string, unknown>;
+      const platform = fields.platform;
+      if (platform !== "twitch" && platform !== "youtube" && platform !== "kick") {
+        sendJson(res, 400, { error: "Campo platform deve ser twitch, youtube ou kick" });
+        return;
+      }
+      if (fields.confirm !== true) {
+        sendJson(res, 400, { error: "Campo confirm deve ser true" });
+        return;
+      }
+      if (!admin.testReply) {
+        sendText(res, 404, "Não encontrado");
+        return;
+      }
+      try {
+        sendJson(res, 200, await admin.testReply(platform));
+      } catch (err) {
+        const raw = err instanceof Error ? err.message : String(err);
+        sendJson(res, 200, { ok: false, error: raw, friendly: friendlyError(raw) });
+      }
+      return;
+    }
+
+    if (admin && method === "POST" && pathname === "/api/overlay-test") {
+      const body = await readJsonBody(req);
+      if (!body.ok) {
+        sendText(res, body.status, body.message);
+        return;
+      }
+      broadcast({ type: "say", text: OVERLAY_TEST_TEXT, expression: "feliz" });
+      sendJson(res, 200, { overlayClients: overlayClientCount() });
       return;
     }
 

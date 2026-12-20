@@ -1,8 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import type { IncomingHttpHeaders } from "node:http";
+import { createServer as createNetServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { WebSocket, WebSocketServer } from "ws";
 import { DEFAULT_CONFIG } from "./config.ts";
 import type { Config } from "./config.ts";
@@ -108,6 +115,83 @@ async function openSocket(url: string): Promise<WebSocket> {
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+const APP_PATH = fileURLToPath(new URL("./app.ts", import.meta.url));
+
+function getFreePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createNetServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      const port = typeof address === "object" && address !== null ? address.port : 0;
+      server.close((error) => (error ? reject(error) : resolve(port)));
+    });
+  });
+}
+
+interface RunningApp {
+  port: number;
+  child: ChildProcess;
+  exit: Promise<number | null>;
+  stdout(): string;
+  stderr(): string;
+  stop(): Promise<void>;
+}
+
+async function spawnApp(config: Config): Promise<RunningApp> {
+  const dir = mkdtempSync(join(tmpdir(), "al-leitura-app-"));
+  writeFileSync(join(dir, "config.json"), JSON.stringify(config, null, 2), "utf8");
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  delete env.LLM_API_KEY;
+  delete env.TAVILY_API_KEY;
+  const child = spawn(process.execPath, [APP_PATH], { cwd: dir, env, stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  let err = "";
+  child.stdout?.on("data", (chunk: Buffer) => {
+    out += chunk.toString("utf8");
+  });
+  child.stderr?.on("data", (chunk: Buffer) => {
+    err += chunk.toString("utf8");
+  });
+  const exit = new Promise<number | null>((resolve) => {
+    child.once("exit", (code) => resolve(code));
+  });
+  const deadline = Date.now() + 15000;
+  let port: number | null = null;
+  while (Date.now() < deadline) {
+    const match = out.match(/Painel:\s*(https?:\/\/\S+)/);
+    if (match) {
+      port = Number(new URL(match[1]).port);
+      break;
+    }
+    if (child.exitCode !== null) break;
+    await delay(25);
+  }
+  if (port === null) {
+    if (child.exitCode === null) child.kill();
+    await Promise.race([exit, delay(2000)]);
+    rmSync(dir, { recursive: true, force: true });
+    throw new Error(`app não anunciou o painel: stdout=${out} stderr=${err}`);
+  }
+  return {
+    port,
+    child,
+    exit,
+    stdout: () => out,
+    stderr: () => err,
+    async stop() {
+      try {
+        if (child.exitCode === null && child.signalCode === null) {
+          child.kill();
+          await Promise.race([exit, delay(3000)]);
+        }
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  };
 }
 
 interface FakeStreamerbot {
@@ -273,6 +357,244 @@ test("connectStreamerbot keeps the last error message from onError", async () =>
   } finally {
     await connection?.disconnect();
     await fake.close();
+  }
+});
+
+test("POST /api/overlay-test transmite o say fixo sem LLM/TTS e devolve overlayClients", async () => {
+  const admin = makeAdmin();
+  const config = structuredClone(DEFAULT_CONFIG);
+  let llmCalls = 0;
+  let server: StartedServer | null = null;
+  const pipeline = createPipeline({
+    config,
+    llm: {
+      ask: async () => {
+        llmCalls++;
+        return { text: "oi", expression: "feliz" };
+      },
+    },
+    moderation: createModeration(config.moderation, () => 0),
+    overlay: { broadcast: (msg) => server?.broadcast(msg) },
+    reply: async () => {},
+    getPersona: () => "",
+    now: () => 0,
+    setTimer: () => 0,
+  });
+  server = await startServer({ port: 0, pipeline, admin });
+  const overlay = await openSocket(`ws://127.0.0.1:${server.port}/ws`);
+  const overlayReceived: unknown[] = [];
+  overlay.on("message", (data) => overlayReceived.push(JSON.parse(String(data))));
+  const panel = await openSocket(`ws://127.0.0.1:${server.port}/ws?client=panel`);
+  const panelReceived: unknown[] = [];
+  panel.on("message", (data) => panelReceived.push(JSON.parse(String(data))));
+  try {
+    await delay(20);
+    const res = await postJson(server.port, "/api/overlay-test", {});
+    assert.equal(res.status, 200);
+    assert.deepEqual(JSON.parse(res.body), { overlayClients: 1 });
+    await delay(30);
+    assert.deepEqual(overlayReceived, [
+      {
+        type: "say",
+        text: "Teste do overlay: se voce esta vendo isso no OBS, deu certo!",
+        expression: "feliz",
+      },
+    ]);
+    assert.deepEqual(panelReceived, []);
+    assert.equal(llmCalls, 0);
+  } finally {
+    overlay.terminate();
+    panel.terminate();
+    await server.close();
+  }
+});
+
+test("rotas novas exigem admin, Host valido, JSON e POST; test-reply valida platform e confirm", async () => {
+  const admin = makeAdmin({
+    checkActions: async () => ({
+      connected: false,
+      expected: [{ platform: "twitch", name: "A" }],
+      missing: ["A"],
+      found: [],
+      message: "nao conectado",
+    }),
+    testReply: async (platform) => ({ ok: true, action: `acao-${platform}` }),
+  });
+  const { server, port } = await startTestServer(admin);
+  try {
+    for (const path of ["/api/streamerbot/check-actions", "/api/streamerbot/test-reply", "/api/overlay-test"]) {
+      assert.equal((await httpRequest(port, path)).status, 404, `GET ${path}`);
+      assert.equal((await postJson(port, path, {}, { Host: "evil.example" })).status, 403, `Host ${path}`);
+      const text = await httpRequest(port, path, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: "{}",
+      });
+      assert.equal(text.status, 415, `415 ${path}`);
+      const bad = await httpRequest(port, path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{oops",
+      });
+      assert.equal(bad.status, 400, `400 ${path}`);
+    }
+    for (const body of [
+      { platform: "twitch" },
+      { platform: "twitch", confirm: "true" },
+      { platform: "tiktok", confirm: true },
+      { confirm: true },
+      {},
+    ]) {
+      const res = await postJson(port, "/api/streamerbot/test-reply", body);
+      assert.equal(res.status, 400, JSON.stringify(body));
+      assert.ok(typeof (JSON.parse(res.body) as { error?: unknown }).error === "string");
+    }
+    const check = await postJson(port, "/api/streamerbot/check-actions", {});
+    assert.equal(check.status, 200);
+    assert.deepEqual(JSON.parse(check.body), {
+      connected: false,
+      expected: [{ platform: "twitch", name: "A" }],
+      missing: ["A"],
+      found: [],
+      message: "nao conectado",
+    });
+    const reply = await postJson(port, "/api/streamerbot/test-reply", { platform: "kick", confirm: true });
+    assert.equal(reply.status, 200);
+    assert.deepEqual(JSON.parse(reply.body), { ok: true, action: "acao-kick" });
+  } finally {
+    await server.close();
+  }
+  const noAdmin = await startTestServer(undefined);
+  try {
+    for (const path of ["/api/streamerbot/check-actions", "/api/streamerbot/test-reply", "/api/overlay-test"]) {
+      const res = await postJson(noAdmin.port, path, { platform: "twitch", confirm: true });
+      assert.equal(res.status, 404, `sem admin ${path}`);
+    }
+  } finally {
+    await noAdmin.server.close();
+  }
+});
+
+test("app real: check-actions, test-reply e overlay-test com Streamer.bot falso", async () => {
+  const fake = await startFakeStreamerbot([
+    "Mascote: Responder Twitch",
+    "Mascote: Responder Kick",
+    "Mascote: Responder youtube",
+  ]);
+  const port = await getFreePort();
+  const config = structuredClone(DEFAULT_CONFIG);
+  config.server.port = port;
+  config.streamerbot.enabled = true;
+  config.streamerbot.host = "127.0.0.1";
+  config.streamerbot.port = fake.port;
+  config.llm.baseUrl = "http://127.0.0.1:9/v1";
+  config.llm.apiKey = "";
+  config.tts.enabled = false;
+  config.voice.enabled = false;
+  config.search.enabled = false;
+  config.alerts.enabled = false;
+  config.memory.enabled = false;
+  config.memory.notes = false;
+  config.obs.enabled = false;
+  const app = await spawnApp(config);
+  try {
+    let state: Record<string, any> = {};
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline) {
+      state = JSON.parse((await httpRequest(app.port, "/api/state")).body) as Record<string, any>;
+      if (state.streamerbot === "connected") break;
+      await delay(25);
+    }
+    assert.equal(state.streamerbot, "connected");
+    assert.equal(state.streamerbotInfo.status, "connected");
+    assert.equal(state.streamerbotInfo.host, "127.0.0.1");
+    assert.equal(state.streamerbotInfo.port, fake.port);
+    assert.equal(state.streamerbotInfo.name, "Streamer.bot");
+    assert.equal(state.streamerbotInfo.version, "0.2.5");
+    assert.equal("lastError" in state.streamerbotInfo, false);
+    assert.equal(typeof state.overlayClients, "number");
+
+    const check = await postJson(app.port, "/api/streamerbot/check-actions", {});
+    assert.equal(check.status, 200);
+    const checkBody = JSON.parse(check.body) as {
+      connected: boolean;
+      expected: Array<{ platform: string; name: string }>;
+      missing: string[];
+      found: string[];
+      message: string;
+    };
+    assert.equal(checkBody.connected, true);
+    assert.deepEqual(checkBody.expected, [
+      { platform: "twitch", name: "Mascote: Responder Twitch" },
+      { platform: "youtube", name: "Mascote: Responder YouTube" },
+      { platform: "kick", name: "Mascote: Responder Kick" },
+    ]);
+    assert.deepEqual(checkBody.missing, ["Mascote: Responder YouTube"]);
+    assert.deepEqual(checkBody.found, ["Mascote: Responder Twitch", "Mascote: Responder Kick"]);
+    assert.ok(checkBody.message.includes("Mascote: Responder YouTube"));
+
+    for (const body of [
+      { platform: "twitch" },
+      { platform: "twitch", confirm: "true" },
+      { platform: "tiktok", confirm: true },
+    ]) {
+      assert.equal((await postJson(app.port, "/api/streamerbot/test-reply", body)).status, 400, JSON.stringify(body));
+    }
+    const reply = await postJson(app.port, "/api/streamerbot/test-reply", { platform: "twitch", confirm: true });
+    assert.equal(reply.status, 200);
+    assert.deepEqual(JSON.parse(reply.body), { ok: true, action: "Mascote: Responder Twitch" });
+    assert.equal(fake.doActions.length, 1);
+    assert.equal(fake.doActions[0].action?.name, "Mascote: Responder Twitch");
+    assert.deepEqual(fake.doActions[0].args, {
+      message: "Teste do assistente: se voce esta lendo isso no chat, deu certo!",
+      user: "Painel",
+    });
+
+    fake.failDoAction = true;
+    const failed = await postJson(app.port, "/api/streamerbot/test-reply", { platform: "kick", confirm: true });
+    assert.equal(failed.status, 200);
+    const failedBody = JSON.parse(failed.body) as { ok: boolean; error: string; friendly: string };
+    assert.equal(failedBody.ok, false);
+    assert.equal(failedBody.error, "Request failed");
+    assert.ok(failedBody.friendly.includes("Streamer.bot"));
+    assert.ok(failedBody.friendly.includes("EXATAMENTE"));
+    assert.ok(!failed.body.includes("sk-"));
+
+    await fake.close();
+    const offDeadline = Date.now() + 5000;
+    while (Date.now() < offDeadline) {
+      state = JSON.parse((await httpRequest(app.port, "/api/state")).body) as Record<string, any>;
+      if (state.streamerbot === "disconnected") break;
+      await delay(25);
+    }
+    assert.equal(state.streamerbot, "disconnected");
+    const disconnectedCheck = await postJson(app.port, "/api/streamerbot/check-actions", {});
+    const disconnectedBody = JSON.parse(disconnectedCheck.body) as {
+      connected: boolean;
+      missing: string[];
+      found: string[];
+      message: string;
+    };
+    assert.equal(disconnectedBody.connected, false);
+    assert.deepEqual(disconnectedBody.missing, [
+      "Mascote: Responder Twitch",
+      "Mascote: Responder YouTube",
+      "Mascote: Responder Kick",
+    ]);
+    assert.deepEqual(disconnectedBody.found, []);
+    assert.ok(disconnectedBody.message.length > 0);
+    const disconnectedReply = await postJson(app.port, "/api/streamerbot/test-reply", {
+      platform: "twitch",
+      confirm: true,
+    });
+    assert.equal(disconnectedReply.status, 200);
+    const disconnectedReplyBody = JSON.parse(disconnectedReply.body) as { ok: boolean; error: string; friendly: string };
+    assert.equal(disconnectedReplyBody.ok, false);
+    assert.ok(disconnectedReplyBody.error.length > 0);
+    assert.ok(disconnectedReplyBody.friendly.length > 0);
+  } finally {
+    await app.stop();
+    await fake.close().catch(() => {});
   }
 });
 

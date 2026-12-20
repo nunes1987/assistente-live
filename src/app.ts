@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createChatters } from "./chatters.ts";
 import { loadConfigOrDefault, saveConfig as writeConfig } from "./config.ts";
+import { friendlyError } from "./erros.ts";
 import { createLiveStart } from "./live-start.ts";
 import { buildSystemPrompt, createLlm } from "./llm.ts";
 import { createModeration } from "./moderation.ts";
@@ -26,6 +27,9 @@ const PERSONA_TEMPLATE_PATH = "personalidade.exemplo.md";
 const ANOTACOES_DIR = "anotacoes";
 const VIEWERS_PATH = join("memoria", "viewers.json");
 const TTS_TEST_TEXT = "Oi, tripulação! Essa é a minha voz.";
+const TEST_REPLY_TEXT = "Teste do assistente: se voce esta lendo isso no chat, deu certo!";
+const NOT_CONNECTED_FRIENDLY =
+  "Abra o Streamer.bot e confira o host e a porta nas Configurações; depois tente de novo.";
 const HEALTH_LINES: Record<HealthKind, string> = {
   reconectando: "Opa, a live tá reconectando... segura aí, galera!",
   quadros: "Ei, a conexão tá engasgando, a live tá perdendo quadros!",
@@ -171,6 +175,72 @@ async function main(): Promise<void> {
       if (extra.version !== undefined) info.version = extra.version;
       if (extra.lastError !== undefined) info.lastError = extra.lastError;
       return info;
+    },
+    checkActions: async () => {
+      const expected = [
+        { platform: "twitch" as const, name: config.streamerbot.replyActions.twitch },
+        { platform: "youtube" as const, name: config.streamerbot.replyActions.youtube },
+        { platform: "kick" as const, name: config.streamerbot.replyActions.kick },
+      ];
+      const names = expected.map((item) => item.name);
+      if (!config.streamerbot.enabled || !streamerbot || streamerbot.status() !== "connected") {
+        return {
+          connected: false,
+          expected,
+          missing: names,
+          found: [],
+          message:
+            "Streamer.bot não está conectado. Abra o Streamer.bot e confira o host e a porta nas Configurações.",
+        };
+      }
+      try {
+        const all = streamerbot.getActions ? await streamerbot.getActions() : [];
+        const unique = (list: string[]) => [...new Set(list)];
+        const found = unique(expected.filter((item) => all.includes(item.name)).map((item) => item.name));
+        const missing = unique(expected.filter((item) => !all.includes(item.name)).map((item) => item.name));
+        return {
+          connected: true,
+          expected,
+          missing,
+          found,
+          message:
+            missing.length === 0
+              ? "Todas as ações de resposta existem no Streamer.bot."
+              : `Faltam estas ações no Streamer.bot: ${missing.join(", ")}. Crie cada uma com o nome exato.`,
+        };
+      } catch {
+        return {
+          connected: false,
+          expected,
+          missing: names,
+          found: [],
+          message: "Não consegui listar as ações do Streamer.bot. Confira se ele está aberto e conectado e tente de novo.",
+        };
+      }
+    },
+    testReply: async (platform) => {
+      const action = config.streamerbot.replyActions[platform];
+      if (!config.streamerbot.enabled) {
+        return {
+          ok: false,
+          error: "Streamer.bot desabilitado na configuração",
+          friendly: "Ative o Streamer.bot nas Configurações e abra o programa; depois tente de novo.",
+        };
+      }
+      if (!streamerbot || streamerbot.status() !== "connected") {
+        return { ok: false, error: "Streamer.bot não está conectado", friendly: NOT_CONNECTED_FRIENDLY };
+      }
+      try {
+        await streamerbot.doAction(action, { message: TEST_REPLY_TEXT, user: "Painel" });
+        return { ok: true, action };
+      } catch (err) {
+        const raw = err instanceof Error ? err.message : String(err);
+        return {
+          ok: false,
+          error: raw,
+          friendly: friendlyError(raw, { baseUrl: config.llm.baseUrl, model: config.llm.model }),
+        };
+      }
     },
     obsStatus: () => obs?.status() ?? "disabled",
     getConfig: () => {
