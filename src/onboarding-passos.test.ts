@@ -28,6 +28,7 @@ async function loadLogic(): Promise<Record<string, any>> {
     "onbTraduzirErroSb",
     "onbFalhaDeIa",
     "onbAvisoLlm",
+    "onbTentarCopiar",
   ];
   vm.runInContext(`${js}\n;globalThis.__onb = { ${names.join(", ")} };`, context, { filename: "onboarding-logic.js" });
   return (context as any).__onb;
@@ -301,6 +302,60 @@ test("onboarding: passo 2 no painel guarda o horário do teste e usa o registro 
   assert.match(ts, /now: Date\.now\(\)/);
   assert.match(ts, /onbAvisoLlm\(onbContexto\(\)\)/);
   assert.match(ts, /onbPasso === 2/);
+});
+
+test("onboarding-logic: copiar com clipboard recusado mostra o texto numa caixa somente leitura, foca e seleciona", async () => {
+  const onb = await loadLogic();
+  const chamadas: string[] = [];
+  const caixa = {
+    value: "",
+    readOnly: false,
+    hidden: true,
+    focus() {
+      chamadas.push("focus");
+    },
+    select() {
+      chamadas.push("select");
+    },
+  };
+  const texto = "Copiar ações prontas: pacote inteiro";
+  const recusado = await onb.onbTentarCopiar(
+    texto,
+    async () => {
+      throw new Error("NotAllowedError");
+    },
+    caixa,
+  );
+  assert.equal(recusado, false);
+  assert.equal(caixa.value, texto);
+  assert.equal(caixa.readOnly, true);
+  assert.equal(caixa.hidden, false);
+  assert.deepEqual(chamadas, ["focus", "select"]);
+
+  const copiado = await onb.onbTentarCopiar(
+    "outro texto",
+    async () => {},
+    caixa,
+  );
+  assert.equal(copiado, true);
+  assert.equal(caixa.hidden, true);
+  assert.equal(caixa.value, texto, "clipboard ok não reescreve a caixa");
+});
+
+test("onboarding: todo botão de copiar usa o fallback com textarea e rótulo Copie com Ctrl+C", async () => {
+  const { ts, css } = await readFiles();
+  assert.match(ts, /rotulo\.textContent = "Copie com Ctrl\+C"/);
+  assert.match(ts, /caixa\.readOnly = true/);
+  assert.match(ts, /caixa\.setAttribute\("aria-label", "Copie com Ctrl\+C"\)/);
+  assert.match(ts, /"textarea"/);
+  assert.match(ts, /onbTentarCopiar\(texto, escrever, par\.caixa\)/);
+  assert.match(ts, /const alvo = button\.closest\("\.actions, \.onb-url-row"\) \?\? button/);
+  const copias = [...ts.matchAll(/onbCopiarComBotao\(/g)];
+  assert.ok(copias.length >= 6, "esperava todos os botões de copiar usando onbCopiarComBotao");
+  assert.match(ts, /onbCopiarTexto\(url, copyButton, copyStatus\)/);
+  assert.match(ts, /onbCopiarComBotao\(onbCopyPack, ONB_ACOES_PRONTAS\)/);
+  assert.equal(/onbSelecionarTexto/.test(ts), false, "seleção por Range antiga saiu");
+  assert.match(css, /\.copy-fallback-text\s*\{[^}]*width:\s*100%/);
 });
 
 test("onboarding-logic: resumo final e estado textual sem depender só de cor", async () => {

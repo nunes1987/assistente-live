@@ -902,34 +902,51 @@ async function loadConfig(): Promise<void> {
 
 overlayUrlEl.textContent = `${location.origin}/overlay`;
 
-function onbSelecionarTexto(el: HTMLElement): void {
-  try {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const selection = window.getSelection();
-    if (!selection) return;
-    selection.removeAllRanges();
-    selection.addRange(range);
-  } catch {
-    // sem seleção disponível
-  }
+interface PainelCaixaCopia {
+  rotulo: HTMLParagraphElement;
+  caixa: HTMLTextAreaElement;
 }
 
-async function onbCopiarTexto(text: string, feedback?: HTMLElement): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    if (feedback) feedback.textContent = "Copiado!";
-    return true;
-  } catch {
-    if (feedback) feedback.textContent = "Não foi possível copiar; o texto ficou selecionado para copiar manualmente.";
-    return false;
+const painelCaixasCopia = new Map<HTMLButtonElement, PainelCaixaCopia>();
+
+function painelCaixaCopia(button: HTMLButtonElement): PainelCaixaCopia {
+  const existente = painelCaixasCopia.get(button);
+  if (existente) return existente;
+  const rotulo = document.createElement("p");
+  rotulo.className = "hint copy-fallback-label";
+  rotulo.textContent = "Copie com Ctrl+C";
+  rotulo.hidden = true;
+  const caixa = document.createElement("textarea");
+  caixa.className = "copy-fallback-text";
+  caixa.readOnly = true;
+  caixa.rows = 4;
+  caixa.setAttribute("aria-label", "Copie com Ctrl+C");
+  caixa.hidden = true;
+  const alvo = button.closest(".actions, .onb-url-row") ?? button;
+  alvo.insertAdjacentElement("afterend", rotulo);
+  rotulo.insertAdjacentElement("afterend", caixa);
+  const par = { rotulo, caixa };
+  painelCaixasCopia.set(button, par);
+  return par;
+}
+
+async function onbCopiarTexto(texto: string, button: HTMLButtonElement, feedback?: HTMLElement): Promise<boolean> {
+  const par = painelCaixaCopia(button);
+  const escrever = (t: string): Promise<void> => {
+    if (!navigator.clipboard) return Promise.reject(new Error("clipboard indisponível"));
+    return navigator.clipboard.writeText(t);
+  };
+  const ok = await onbTentarCopiar(texto, escrever, par.caixa);
+  par.rotulo.hidden = ok;
+  if (feedback) {
+    feedback.textContent = ok ? "Copiado!" : "Não foi possível copiar; use o texto abaixo (Ctrl+C).";
   }
+  return ok;
 }
 
 copyButton.addEventListener("click", async () => {
   const url = `${location.origin}/overlay`;
-  const ok = await onbCopiarTexto(url, copyStatus);
-  if (!ok) onbSelecionarTexto(overlayUrlEl);
+  await onbCopiarTexto(url, copyButton, copyStatus);
 });
 
 function painelAplicarPreset(valor: string): void {
@@ -1756,7 +1773,7 @@ function onbConcluir(): void {
 
 function onbCopiarComBotao(button: HTMLButtonElement, texto: string): void {
   const original = button.textContent ?? "Copiar";
-  void onbCopiarTexto(texto).then((ok) => {
+  void onbCopiarTexto(texto, button).then((ok) => {
     button.textContent = ok ? "Copiado!" : "Selecione e copie";
     setTimeout(() => {
       button.textContent = original;

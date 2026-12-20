@@ -183,6 +183,33 @@ function onbPodeTestarReply(confirmado: boolean): boolean {
   return confirmado === true;
 }
 
+interface OnbCaixaCopia {
+  value: string;
+  readOnly: boolean;
+  hidden: boolean | "until-found";
+  focus(): void;
+  select(): void;
+}
+
+async function onbTentarCopiar(
+  texto: string,
+  escrever: (texto: string) => Promise<void>,
+  caixa: OnbCaixaCopia,
+): Promise<boolean> {
+  try {
+    await escrever(texto);
+    caixa.hidden = true;
+    return true;
+  } catch {
+    caixa.value = texto;
+    caixa.readOnly = true;
+    caixa.hidden = false;
+    caixa.focus();
+    caixa.select();
+    return false;
+  }
+}
+
 function onbAgora(ctx: OnbContexto): number {
   return typeof ctx.now === "number" ? ctx.now : Date.now();
 }

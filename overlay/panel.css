@@ -849,6 +849,22 @@ button:disabled {
   margin-left: 6px;
 }
 
+.copy-fallback-label {
+  margin-top: 6px;
+}
+
+.copy-fallback-text {
+  width: 100%;
+  min-height: 92px;
+  padding: 8px 10px;
+  background: var(--bg2);
+  color: var(--ink);
+  border: 2px solid var(--line-strong);
+  border-radius: 10px;
+  font: 600 13px/1.4 "Nunito", system-ui, sans-serif;
+  resize: vertical;
+}
+
 .onb-step pre {
   margin: 0;
   padding: 10px 12px;
