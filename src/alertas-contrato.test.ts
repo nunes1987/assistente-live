@@ -19,7 +19,7 @@ import { normalizeAlert } from "./streamerbot.ts";
 import { createTools, FALLBACK_REACTIONS } from "./tools.ts";
 import { fallbackResultLine } from "./voice.ts";
 
-const PERSONA = "Você é a Bolinha, a assistente simpática e brincalhona da live.";
+const PERSONA = "Você é o Mascote, o assistente simpático e brincalhão da live.";
 
 const ALERT_SYSTEM_LINES = [
   "- Você está reagindo a um alerta da live (apoio de um espectador): agradeça de forma curta e animada, citando o nome.",
@@ -921,7 +921,7 @@ test("ferramentas: padrão só acrescenta salvar_replay; cenas/fontes vazias esc
 
   const full = makeToolsRig({
     change: (voice) => {
-      voice.scenes = ["Just Chatting", "Jogando Ação"];
+      voice.scenes = ["Just Chatting", "Jogo Ação"];
       voice.sources = ["Microfone Principal", "Música"];
       voice.sceneAction = "Ação: Cena";
       voice.sourceAction = "Ação: Fonte";
@@ -942,7 +942,7 @@ test("ferramentas: padrão só acrescenta salvar_replay; cenas/fontes vazias esc
   };
   assert.deepEqual(sceneParams.required, ["cena"]);
   assert.equal(sceneParams.properties?.cena?.type, "string");
-  assert.deepEqual(sceneParams.properties?.cena?.enum, ["Just Chatting", "Jogando Ação"]);
+  assert.deepEqual(sceneParams.properties?.cena?.enum, ["Just Chatting", "Jogo Ação"]);
 
   const sourceDef = full.tools.definitions.find((d) => d.function.name === "mutar_fonte");
   assert.ok(sourceDef);
@@ -963,7 +963,7 @@ test("ferramentas: padrão só acrescenta salvar_replay; cenas/fontes vazias esc
 test("trocar_cena: match sem caixa/acento manda o nome exato configurado; desconhecida e falha", async () => {
   const rig = makeToolsRig({
     change: (voice) => {
-      voice.scenes = ["Just Chatting", "Jogando Ação"];
+      voice.scenes = ["Just Chatting", "Jogo Ação"];
       voice.sceneAction = "Ação: Cena";
     },
   });
@@ -971,15 +971,15 @@ test("trocar_cena: match sem caixa/acento manda o nome exato configurado; descon
     ok: true,
     cena: "Just Chatting",
   });
-  assert.deepEqual(await rig.tools.execute("trocar_cena", { cena: "  JOGANDO ACAO  " }), {
+  assert.deepEqual(await rig.tools.execute("trocar_cena", { cena: "  JOGO ACAO  " }), {
     ok: true,
-    cena: "Jogando Ação",
+    cena: "Jogo Ação",
   });
   assert.deepEqual(
     rig.doActionCalls.map((c) => ({ name: c.name, args: c.args })),
     [
       { name: "Ação: Cena", args: { scene: "Just Chatting" } },
-      { name: "Ação: Cena", args: { scene: "Jogando Ação" } },
+      { name: "Ação: Cena", args: { scene: "Jogo Ação" } },
     ],
   );
 
@@ -987,7 +987,7 @@ test("trocar_cena: match sem caixa/acento manda o nome exato configurado; descon
   assert.deepEqual(await rig.tools.execute("trocar_cena", { cena: "Campeonato" }), {
     ok: false,
     motivo: "cena_desconhecida",
-    opcoes: ["Just Chatting", "Jogando Ação"],
+    opcoes: ["Just Chatting", "Jogo Ação"],
   });
   assert.equal(rig.doActionCalls.length, before, "cena desconhecida não pode chamar doAction");
 

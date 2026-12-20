@@ -197,7 +197,7 @@ test("loadPersona cria personalidade.md a partir do modelo com conteúdo idênti
   copyFileSync(TEMPLATE_PATH, templatePath);
 
   let warnings = 0;
-  const loaded = loadPersona(userPath, templatePath, "Bolinha", () => {
+  const loaded = loadPersona(userPath, templatePath, "Mascote", () => {
     warnings++;
   });
 
@@ -214,11 +214,11 @@ test("loadPersona sem arquivo e sem modelo usa fallback com o nome do bot e um a
   const loaded = loadPersona(
     join(dir, "personalidade.md"),
     join(dir, "modelo-que-nao-existe.md"),
-    "Bolinha",
+    "Mascote",
     (message) => warnings.push(message),
   );
 
-  assert.equal(loaded, "Você é o Bolinha, o assistente simpático e brincalhão da live.");
+  assert.equal(loaded, "Você é o Mascote, o assistente simpático e brincalhão da live.");
   assert.equal(warnings.length, 1);
 });
 
@@ -296,7 +296,7 @@ test("texto multibyte é contado por caracteres e salvo intacto", (t) => {
   assert.equal(savePersona(path, texto), texto);
   assert.equal(readFileSync(path, "utf8"), texto);
   assert.equal(
-    loadPersona(path, join(dir, "nao-existe.md"), "Bolinha", () => {
+    loadPersona(path, join(dir, "nao-existe.md"), "Mascote", () => {
       throw new Error("não deveria avisar");
     }),
     texto,
@@ -338,7 +338,7 @@ test("falha ao gravar não corrompe o arquivo existente", (t) => {
 
 test("buildSystemPrompt põe as regras fixas inalteradas depois da persona normal", () => {
   const bot = structuredClone(DEFAULT_CONFIG).bot;
-  const persona = "Você é o Bolinha, simpático e brincalhão.";
+  const persona = "Você é o Mascote, simpático e brincalhão.";
   const prompt = buildSystemPrompt(bot, persona);
 
   assert.equal(prompt, `${persona}\n\n${FIXED_RULES}`);

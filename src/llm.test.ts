@@ -111,8 +111,8 @@ const FIXED_RULES = [
 ].join("\n");
 
 test("buildSystemPrompt puts the trimmed persona first and the fixed rules last", () => {
-  const prompt = buildSystemPrompt(BOT, "  Sou o Bolinha.\nFalo com a tripulação.  ");
-  assert.equal(prompt, `Sou o Bolinha.\nFalo com a tripulação.\n\n${FIXED_RULES}`);
+  const prompt = buildSystemPrompt(BOT, "  Sou o Mascote.\nFalo com a tripulação.  ");
+  assert.equal(prompt, `Sou o Mascote.\nFalo com a tripulação.\n\n${FIXED_RULES}`);
 });
 
 test("buildSystemPrompt keeps the fixed rules last even with an adversarial persona", () => {

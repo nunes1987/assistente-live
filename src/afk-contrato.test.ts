@@ -206,16 +206,16 @@ test("AFK ligado: rajada de 10 mensagens e um tick responde uma vez, à mais rec
   assert.equal(rig.replies.length, 1);
 });
 
-test("prioridade: menção (palavra inteira, sem caixa/acento) > pergunta > comum; empate fica com a mais recente; 'bolinhas' não é menção", async () => {
+test("prioridade: menção (palavra inteira, sem caixa/acento) > pergunta > comum; empate fica com a mais recente; 'mascotes' não é menção", async () => {
   const cases: Array<{ name: string; msgs: ChatMessage[]; expected: string }> = [
     {
       name: "menção vence pergunta e comum",
-      msgs: [msg("Zeca", "oi"), msg("Bia", "tudo bem?"), msg("Caio", "BOLÍNHA me ajuda!")],
+      msgs: [msg("Zeca", "oi"), msg("Bia", "tudo bem?"), msg("Caio", "MÁSCOTE me ajuda!")],
       expected: "Caio",
     },
     {
       name: "menção com acento e pontuação",
-      msgs: [msg("Bia", "e aí?"), msg("Dora", "bolínha, tudo bem?")],
+      msgs: [msg("Bia", "e aí?"), msg("Dora", "máscote, tudo bem?")],
       expected: "Dora",
     },
     {
@@ -229,15 +229,15 @@ test("prioridade: menção (palavra inteira, sem caixa/acento) > pergunta > comu
       expected: "Bia",
     },
     {
-      name: "bolinhas não é menção a Bolinha",
-      msgs: [msg("Bia", "tudo bem?"), msg("Ana", "gosto de bolinhas")],
+      name: "mascotes não é menção a Mascote",
+      msgs: [msg("Bia", "tudo bem?"), msg("Ana", "gosto de mascotes")],
       expected: "Bia",
     },
   ];
   for (const entry of cases) {
     const rig = makeRig({
       config: (config) => {
-        config.bot.name = "Bolinha";
+        config.bot.name = "Mascote";
       },
     });
     rig.pipeline.setAfk(true);

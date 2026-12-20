@@ -283,7 +283,7 @@ A **saúde da live** (desligada por padrão) faz o mascote avisar quando a trans
 
 Abra `http://127.0.0.1:3737/panel` no navegador (o `iniciar.bat` abre sozinho):
 
-- **Barra de status**: estado do Streamer.bot (conectado, conectando, desconectado ou desligado, com bolinha colorida), modelo de IA em uso e estado do OBS (desligado, conectando, conectado, senha recusada ou sem conexão, com bolinha colorida).
+- **Barra de status**: estado do Streamer.bot (conectado, conectando, desconectado ou desligado, com indicador colorido), modelo de IA em uso e estado do OBS (desligado, conectando, conectado, senha recusada ou sem conexão, com indicador colorido).
 - **Primeira execução**: quando ainda não há `config.json` ou o guia ainda não foi concluído, um cartão com 6 passos (nome e chamada no chat, IA, Streamer.bot e ações, OBS, voz e outros recursos opcionais e teste final), com os botões Voltar, Avançar, Concluir, Pular por enquanto e Salvar e reiniciar. O guia pode ser revisto em **Ajuda > "Rever o primeiro uso"**.
 - **Personalidade**: editor do `personalidade.md` com contador de caracteres (`n / 8000`), botão **Salvar personalidade** e linha de status; fica fora do formulário de configuração e vale a partir da próxima mensagem, sem reiniciar. A seção também tem **Nome e chamados no chat** (nome, palavras que chamam o assistente e usuários ignorados, aplicados com **Salvar e reiniciar**) e **Aparência** (estilo do balão, fonte, tamanho, cores, velocidade da digitação, tempo do balão, escala do mascote e prévia ao vivo).
 - **Memória**: card **Memória dos viewers**, com "Lembrar dos viewers", "Guardar notas da IA", **Atualizar lista** com a tabela de viewers, **Esquecer** por linha e **Apagar tudo**.

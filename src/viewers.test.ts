@@ -108,7 +108,7 @@ test("record creates an entry, ignores teste/empty fields and never stores messa
     const text = readFileSync(ctx.filePath, "utf8");
     assert.equal(text.includes("segredo"), false);
     assert.equal(text.includes("Painel"), false);
-    assert.equal(ctx.memory.addNote("twitch:u1", "joga Valorant"), true);
+    assert.equal(ctx.memory.addNote("twitch:u1", "curte Valorant"), true);
     ctx.memory.flush();
     assert.equal(readFileSync(ctx.filePath, "utf8").includes("segredo"), false);
   } finally {
@@ -150,12 +150,12 @@ test("describe follows the first-live/returning formats and returns null for unk
     ctx.memory.record(subject());
     assert.equal(ctx.memory.describe(subject()), "Ana está na primeira live por aqui.");
     assert.equal(ctx.memory.describe(subject({ userId: "desconhecido" })), null);
-    ctx.memory.addNote("twitch:u1", "joga Valorant");
-    assert.equal(ctx.memory.describe(subject()), "Ana já veio em 1 lives e mandou 1 mensagens. Notas: joga Valorant.");
+    ctx.memory.addNote("twitch:u1", "curte Valorant");
+    assert.equal(ctx.memory.describe(subject()), "Ana já veio em 1 lives e mandou 1 mensagens. Notas: curte Valorant.");
     assert.equal(ctx.memory.addNote("twitch:u1", "gosta de gatos"), true);
     assert.equal(
       ctx.memory.describe(subject()),
-      "Ana já veio em 1 lives e mandou 1 mensagens. Notas: joga Valorant; gosta de gatos.",
+      "Ana já veio em 1 lives e mandou 1 mensagens. Notas: curte Valorant; gosta de gatos.",
     );
     enabled = false;
     assert.equal(ctx.memory.describe(subject()), null);
@@ -170,10 +170,10 @@ test("addNote cleans text and rejects invalid, duplicate, too long, URL, phone, 
     ctx.memory.record(subject());
     const key = "twitch:u1";
 
-    assert.equal(ctx.memory.addNote(key, '  "joga\n  Valorant"  '), true);
-    assert.deepEqual(ctx.memory.list()[0].notes, ["joga Valorant"]);
-    assert.equal(ctx.memory.addNote(key, "  JOGA   valorant  "), false, "duplicate after normalizeForMatch");
-    assert.equal(ctx.memory.addNote(key, '"joga Valorant"'), false, "duplicate after cleaning quotes");
+    assert.equal(ctx.memory.addNote(key, '  "curte\n  Valorant"  '), true);
+    assert.deepEqual(ctx.memory.list()[0].notes, ["curte Valorant"]);
+    assert.equal(ctx.memory.addNote(key, "  CURTE   valorant  "), false, "duplicate after normalizeForMatch");
+    assert.equal(ctx.memory.addNote(key, '"curte Valorant"'), false, "duplicate after cleaning quotes");
 
     const rejected = [
       "",
@@ -196,7 +196,7 @@ test("addNote cleans text and rejects invalid, duplicate, too long, URL, phone, 
     assert.equal(ctx.memory.addNote(key, "a".repeat(80)), true, "80 chars is allowed");
     assert.equal(ctx.memory.addNote(key, "tem 12345"), true, "5 digits is allowed");
     assert.equal(ctx.memory.addNote("twitch:nao-existe", "gosta de gatos"), false);
-    assert.deepEqual(ctx.memory.list()[0].notes, ["joga Valorant", "a".repeat(80), "tem 12345"]);
+    assert.deepEqual(ctx.memory.list()[0].notes, ["curte Valorant", "a".repeat(80), "tem 12345"]);
   } finally {
     ctx.cleanup();
   }
@@ -219,7 +219,7 @@ test("debounced save writes once for many changes after 10 s and forget/clear sa
   try {
     ctx.memory.record(subject({ userId: "u1", user: "Ana" }));
     ctx.memory.record(subject({ userId: "u2", user: "Bia" }));
-    ctx.memory.addNote("twitch:u1", "joga Valorant");
+    ctx.memory.addNote("twitch:u1", "curte Valorant");
     ctx.memory.record(subject({ userId: "u3", user: "Caio" }));
     assert.equal(ctx.timers.length, 1);
     assert.equal(ctx.timers[0].ms, 10000);
@@ -230,7 +230,7 @@ test("debounced save writes once for many changes after 10 s and forget/clear sa
     assert.equal(ctx.timers.length, 0);
     const entries = readFileEntries(ctx.filePath);
     assert.equal(entries.length, 3);
-    assert.equal(entries.find((e) => e.key === "twitch:u1")?.notes[0], "joga Valorant");
+    assert.equal(entries.find((e) => e.key === "twitch:u1")?.notes[0], "curte Valorant");
     assert.equal(existsSync(ctx.filePath + ".tmp"), false);
 
     assert.equal(ctx.memory.forget("twitch:u2"), true);
@@ -394,14 +394,14 @@ test("load filters notes like addNote and rewrites the file without dropped note
     {
       ...base,
       notes: [
-        "joga Valorant",
+        "curte Valorant",
         "meu zap 11 99999-9999",
         "NADA",
         "www.x.com",
         "@fulano",
         "123456",
         "palavrao",
-        "Joga valorant",
+        "Curte valorant",
         '  "gosta de gatos"  ',
       ],
     },
@@ -421,13 +421,13 @@ test("load filters notes like addNote and rewrites the file without dropped note
     assert.equal(ctx.timers.length, 1, "carregar com dados removidos agenda a gravação adiada");
     assert.equal(ctx.timers[0].ms, 10000);
     const u1 = ctx.memory.list().find((e) => e.key === "twitch:u1");
-    assert.deepEqual(u1?.notes, ["joga Valorant", "gosta de gatos"]);
+    assert.deepEqual(u1?.notes, ["curte Valorant", "gosta de gatos"]);
     ctx.fireTimer();
     const raw = readFileSync(ctx.filePath, "utf8");
     for (const removed of ["99999-9999", "velho", "NADA", "www.x.com", "@fulano", "123456", "palavrao"]) {
       assert.equal(raw.includes(removed), false, `arquivo não pode conter ${removed}`);
     }
-    assert.equal(raw.includes("joga Valorant"), true);
+    assert.equal(raw.includes("curte Valorant"), true);
     assert.equal(raw.includes("gosta de gatos"), true);
     assert.deepEqual(readFileEntries(ctx.filePath).map((e) => e.key), ["twitch:u1"]);
   } finally {

@@ -77,7 +77,8 @@ test("painel: sem nome fixo do mascote e sem handlers inline", async () => {
     ["panel.css", css],
     ["panel.ts", ts],
   ] as const) {
-    assert.doesNotMatch(texto, /bolinha/i, `${nome} não pode fixar o nome "Bolinha"`);
+    const nomeAntigo = String.fromCharCode(98, 111, 108, 105, 110, 104, 97);
+    assert.doesNotMatch(texto, new RegExp(nomeAntigo, "i"), `${nome} não pode fixar o nome antigo do mascote`);
   }
   assert.doesNotMatch(html, /\son[a-z]+\s*=\s*["']/i, "sem atributos de evento inline no HTML");
 });

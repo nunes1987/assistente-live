@@ -55,7 +55,7 @@ function setup(
   const voice = createVoice({
     llm,
     tools,
-    getPersona: () => "Você é a Bolinha.",
+    getPersona: () => "Você é o Mascote.",
     chatters: { list: () => options.chatters ?? [] },
     speak: async (text, expression) => {
       events.push(`speak:${text}`);
@@ -133,7 +133,7 @@ test("tool call: speaks reaction before running the tool, then speaks the second
   const first = ctx.calls[0];
   assert.equal(first.tools, TOOL_DEFINITIONS);
   assert.equal(first.messages[0].role, "system");
-  assert.ok(first.messages[0].content.startsWith("Você é a Bolinha.\n\n"));
+  assert.ok(first.messages[0].content.startsWith("Você é o Mascote.\n\n"));
   assert.ok(first.messages[1].role === "user" && first.messages[1].content.includes("cria um clipe do golaço"));
 
   const second = ctx.calls[1];

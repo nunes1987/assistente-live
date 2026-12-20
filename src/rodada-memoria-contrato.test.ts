@@ -23,7 +23,7 @@ import { SPONTANEOUS_TICK_MS } from "./spontaneous.ts";
 import { createViewerMemory } from "./viewers.ts";
 import type { ViewerMemory } from "./viewers.ts";
 
-const PERSONA = "Você é a Bolinha, a assistente simpática e brincalhona da live.";
+const PERSONA = "Você é o Mascote, o assistente simpático e brincalhão da live.";
 const HOUR_MS = 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
 
@@ -500,16 +500,16 @@ test("memória: notas hostis (telefone disfarçado, e-mail, URL, blocklist, 81 c
     ]) {
       assert.equal(store.addNote(key, bad), false, bad);
     }
-    assert.equal(store.addNote(key, "joga Valorant"), true);
-    assert.equal(store.addNote(key, "Joga valorant"), false, "duplicada normalizada");
-    assert.equal(store.addNote("twitch:desconhecido", "joga Valorant"), false);
+    assert.equal(store.addNote(key, "curte Valorant"), true);
+    assert.equal(store.addNote(key, "Curte valorant"), false, "duplicada normalizada");
+    assert.equal(store.addNote("twitch:desconhecido", "curte Valorant"), false);
     store.flush();
 
     const raw = readFileSync(filePath, "utf8");
     for (const secret of ["9.9999-9999", "99999-9999", "a@b.com", "www.x.com", "https://x.y", "proibida", "x".repeat(81)]) {
       assert.equal(raw.includes(secret), false, `arquivo não pode conter ${secret}`);
     }
-    assert.equal(raw.includes("joga Valorant"), true);
+    assert.equal(raw.includes("curte Valorant"), true);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -547,12 +547,12 @@ test("memória no pipeline: arquivo nunca guarda texto de mensagem; injeção em
   }
 });
 
-test("memória no pipeline: '!bolinha esquece de mim' apaga o viewer do arquivo na hora e não chama o LLM", async () => {
+test("memória no pipeline: '!mascote esquece de mim' apaga o viewer do arquivo na hora e não chama o LLM", async () => {
   const rig = makeRig({
     withViewers: true,
     configure: (c) => {
-      c.bot.name = "Bolinha";
-      c.bot.triggers = ["!bolinha"];
+      c.bot.name = "Mascote";
+      c.bot.triggers = ["!mascote"];
       c.memory.notes = false;
     },
   });
@@ -560,7 +560,7 @@ test("memória no pipeline: '!bolinha esquece de mim' apaga o viewer do arquivo 
     assert.ok(rig.viewers);
     rig.viewers.record({ platform: "twitch", userId: "u1", user: "Ana" });
     rig.viewers.flush();
-    rig.pipeline.handle(msg("Ana", "!bolinha esquece de mim", { userId: "u1" }));
+    rig.pipeline.handle(msg("Ana", "!mascote esquece de mim", { userId: "u1" }));
     await settle();
     assert.equal(rig.askCalls.length, 0);
     assert.equal(rig.chatCalls.length, 0);
@@ -578,8 +578,8 @@ test("memória no pipeline: viewer em cooldown não consegue disparar 'esquece d
   const rig = makeRig({
     withViewers: true,
     configure: (c) => {
-      c.bot.name = "Bolinha";
-      c.bot.triggers = ["!bolinha"];
+      c.bot.name = "Mascote";
+      c.bot.triggers = ["!mascote"];
       c.moderation.userCooldownSec = 30;
       c.memory.notes = false;
     },
@@ -587,12 +587,12 @@ test("memória no pipeline: viewer em cooldown não consegue disparar 'esquece d
   try {
     assert.ok(rig.viewers);
     rig.viewers.record({ platform: "twitch", userId: "ana", user: "Ana" });
-    rig.pipeline.handle(msg("Ana", "!bolinha oi"));
+    rig.pipeline.handle(msg("Ana", "!mascote oi"));
     await settle();
     assert.equal(rig.askCalls.length, 1);
     assert.equal(rig.replies.length, 1);
 
-    rig.pipeline.handle(msg("Ana", "!bolinha esquece de mim"));
+    rig.pipeline.handle(msg("Ana", "!mascote esquece de mim"));
     await settle();
     assert.equal(rig.askCalls.length, 1, "cooldown não pode chamar o LLM");
     assert.equal(rig.replies.length, 1, "mensagem de esquecer não pode ser entregue");
@@ -1462,14 +1462,14 @@ test("servidor OBS: /api/config e /api/state nunca mostram a senha; clearObsPass
 test("regressão: mensagem normal com gatilho gera exatamente uma rodada de LLM e uma resposta no chat", async () => {
   const rig = makeRig({
     configure: (c) => {
-      c.bot.name = "Bolinha";
-      c.bot.triggers = ["!bolinha"];
+      c.bot.name = "Mascote";
+      c.bot.triggers = ["!mascote"];
       c.moderation.userCooldownSec = 0;
       c.moderation.globalCooldownSec = 0;
     },
   });
   try {
-    rig.pipeline.handle(msg("Ana", "!bolinha oi, tudo bem?"));
+    rig.pipeline.handle(msg("Ana", "!mascote oi, tudo bem?"));
     await settle();
     assert.equal(rig.askCalls.length, 1);
     assert.equal(rig.chatCalls.length, 0);
@@ -1484,12 +1484,12 @@ test("regressão: mensagem normal com gatilho gera exatamente uma rodada de LLM 
   const withSearch = makeRig({
     search: true,
     configure: (c) => {
-      c.bot.name = "Bolinha";
-      c.bot.triggers = ["!bolinha"];
+      c.bot.name = "Mascote";
+      c.bot.triggers = ["!mascote"];
     },
   });
   try {
-    withSearch.pipeline.handle(msg("Ana", "!bolinha oi, tudo bem?"));
+    withSearch.pipeline.handle(msg("Ana", "!mascote oi, tudo bem?"));
     await settle();
     assert.equal(withSearch.chatCalls.length, 1, "caminho com pesquisa faz uma rodada de llm.chat");
     assert.equal(withSearch.askCalls.length, 0);

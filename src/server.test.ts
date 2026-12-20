@@ -1122,13 +1122,13 @@ test("POST /api/persona valid saves and the next GET returns the normalized text
     const res = await httpRequest(port, "/api/persona", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: "Sou o Bolinha.\r\nFalo com a tripulação." }),
+      body: JSON.stringify({ text: "Sou o Mascote.\r\nFalo com a tripulação." }),
     });
     assert.equal(res.status, 200);
     assert.deepEqual(JSON.parse(res.body), { ok: true });
     const get = await httpRequest(port, "/api/persona");
     assert.equal(get.status, 200);
-    assert.deepEqual(JSON.parse(get.body), { text: "Sou o Bolinha.\nFalo com a tripulação." });
+    assert.deepEqual(JSON.parse(get.body), { text: "Sou o Mascote.\nFalo com a tripulação." });
     assert.equal(fake.state.onSavedCalls, 0, "salvar personalidade não pode reiniciar o app");
   } finally {
     await cleanup();

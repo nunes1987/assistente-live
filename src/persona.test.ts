@@ -18,7 +18,7 @@ test("loadPersona copies the template when the user file is missing", () => {
   withTempDir((dir) => {
     const userPath = join(dir, "personalidade.md");
     const templatePath = join(dir, "personalidade.exemplo.md");
-    const template = "<!-- comentário -->\n# Bolinha\n\nOi, tripulação!\n";
+    const template = "<!-- comentário -->\n# Mascote\n\nOi, tripulação!\n";
     writeFileSync(templatePath, template, "utf8");
     const warnings: string[] = [];
     const persona = loadPersona(userPath, templatePath, "Mascote", (msg) => warnings.push(msg));
@@ -44,8 +44,8 @@ test("loadPersona falls back naming the bot and warns once when neither file can
     const userPath = join(dir, "personalidade.md");
     const templatePath = join(dir, "personalidade.exemplo.md");
     const warnings: string[] = [];
-    const persona = loadPersona(userPath, templatePath, "Bolinha", (msg) => warnings.push(msg));
-    assert.equal(persona, "Você é o Bolinha, o assistente simpático e brincalhão da live.");
+    const persona = loadPersona(userPath, templatePath, "Mascote", (msg) => warnings.push(msg));
+    assert.equal(persona, "Você é o Mascote, o assistente simpático e brincalhão da live.");
     assert.equal(warnings.length, 1);
     assert.equal(existsSync(userPath), false);
   });

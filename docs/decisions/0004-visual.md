@@ -1,8 +1,8 @@
-# 0004 — Visual: sprites do Bolinha, idle e aparência do balão
+# 0004 — Visual: sprites do mascote, idle e aparência do balão
 
 ## Contexto
 
-O mascote usava 12 sprites SVG placeholder e o balão tinha um estilo fixo no CSS. O objetivo desta rodada é trocar os sprites pelos PNGs do Bolinha (pixel art), adicionar uma animação de idle (broto balançando + piscada aleatória), empacotar as fontes localmente e deixar o streamer ajustar estilo do balão, fonte, cores, tamanho, velocidade de digitação, tempo do balão e escala do mascote pelo painel, com prévia ao vivo — sem editar código.
+O mascote usava 12 sprites SVG placeholder e o balão tinha um estilo fixo no CSS. O objetivo desta rodada é trocar os sprites pelos PNGs do mascote (pixel art), adicionar uma animação de idle (broto balançando + piscada aleatória), empacotar as fontes localmente e deixar o streamer ajustar estilo do balão, fonte, cores, tamanho, velocidade de digitação, tempo do balão e escala do mascote pelo painel, com prévia ao vivo — sem editar código.
 
 ## Regras como ficaram no código
 
@@ -37,7 +37,7 @@ O mascote usava 12 sprites SVG placeholder e o balão tinha um estilo fixo no CS
    - Classe `balloon--<estilo>` no balão (as outras são removidas). Estilos: `pixel` (borda grossa, cantos retos, seta em degraus), `nuvem` (cantos bem arredondados, seta suave), `quadrinho` (contorno grosso e seta pontuda em triângulo), `minimalista` (caixa arredondada translúcida sem seta; usa a `bubbleColor` com 85% de opacidade e ignora a borda).
    - Velocidade de digitação vira intervalo `1000 / typingSpeed` ms; `holdSeconds * 1000` é usado tanto para o tempo do balão só-texto quanto para o pós-áudio.
    - `spritePath()` passou a apontar para `.png`; todos os 18 sprites são pré-carregados. Texto do balão continua via `textContent` e `aria-live="polite"`.
-7. **Painel** (`overlay/panel.html`, `overlay/src/panel.ts`): fieldset **Aparência** com selects de estilo e fonte, número de tamanho, três `<input type="color">`, número + range sincronizados para a velocidade, número para o tempo do balão e número para a escala, todos com rótulos ligados aos campos. Abaixo, a prévia ao vivo (`.preview-stage`, fundo xadrez escuro) com o PNG `idle-0` na escala escolhida e um balão digitando `Oi, tripulação! Eu sou o Bolinha 🌱` com os valores atuais (ainda não salvos), usando as mesmas classes e variáveis CSS do overlay com escopo no contêiner. Qualquer mudança reinicia a digitação da prévia. Os valores vão junto com o restante da configuração em **Salvar e reiniciar** (números como números).
+7. **Painel** (`overlay/panel.html`, `overlay/src/panel.ts`): fieldset **Aparência** com selects de estilo e fonte, número de tamanho, três `<input type="color">`, número + range sincronizados para a velocidade, número para o tempo do balão e número para a escala, todos com rótulos ligados aos campos. Abaixo, a prévia ao vivo (`.preview-stage`, fundo xadrez escuro) com o PNG `idle-0` na escala escolhida e um balão digitando `Oi! Eu sou <nome> 🌱` (o nome vem de `bot.name`) com os valores atuais (ainda não salvos), usando as mesmas classes e variáveis CSS do overlay com escopo no contêiner. Qualquer mudança reinicia a digitação da prévia. Os valores vão junto com o restante da configuração em **Salvar e reiniciar** (números como números).
 
 ## Por que assim
 
@@ -65,5 +65,5 @@ O mascote usava 12 sprites SVG placeholder e o balão tinha um estilo fixo no CS
 | Escala padrão do mascote | 3 | `DEFAULT_CONFIG.appearance.mascotScale` (`src/config.ts`) e `:root` em `overlay/style.css` | Se o mascote padrão ficar grande ou pequeno na cena |
 | Valores padrão de aparência | ver tabela da seção 4 | `DEFAULT_CONFIG.appearance` (`src/config.ts`), `DEFAULT_APPEARANCE` (`overlay/src/overlay.ts`), `:root` e `.preview-stage` (`overlay/style.css`) | Ao mudar o visual padrão (manter os três em sincronia) |
 | Largura máxima do balão | 360 px | `.balloon` em `overlay/style.css` | Se respostas longas ocuparem espaço demais na cena |
-| Texto da prévia | `Oi, tripulação! Eu sou o Bolinha 🌱` | `PREVIEW_TEXT` em `overlay/src/panel.ts` | Se quiser outro texto de amostra |
+| Texto da prévia | `Oi! Eu sou <nome> 🌱` (nome de `bot.name`) | `restartPreviewTyping` em `overlay/src/panel.ts` | Se quiser outro texto de amostra |
 | Arquivos de fonte e licenças | TTF + `OFL-<Família>.txt` | `overlay/fonts/` e `@font-face` em `overlay/style.css` | Ao adicionar ou trocar uma família |

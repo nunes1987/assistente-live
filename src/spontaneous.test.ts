@@ -15,8 +15,8 @@ test("constantes da conversa espontânea", () => {
 });
 
 test("buildSpontaneousSystemPrompt anexa as regras de conversa espontânea ao prompt normal", () => {
-  const bot = { ...DEFAULT_CONFIG.bot, name: "Bolinha" };
-  const persona = "Você é a Bolinha.";
+  const bot = { ...DEFAULT_CONFIG.bot, name: "Mascote" };
+  const persona = "Você é o Mascote.";
   const prompt = buildSpontaneousSystemPrompt(bot, persona);
   assert.ok(prompt.startsWith(buildSystemPrompt(bot, persona)));
   assert.ok(

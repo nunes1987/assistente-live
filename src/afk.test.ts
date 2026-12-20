@@ -47,52 +47,52 @@ test("AFK constants match the contract", () => {
 test("pickTarget: mention beats question beats plain, ties go to the most recent", () => {
   const plain = entry({ user: "Ana", text: "oi gente" });
   const question = entry({ user: "Bia", text: "tudo bem?" });
-  const mention = entry({ user: "Caio", text: "Bolinha, conta uma piada" });
-  assert.equal(pickTarget([plain, question, mention], "Bolinha"), mention);
-  assert.equal(pickTarget([plain, question], "Bolinha"), question);
-  assert.equal(pickTarget([plain], "Bolinha"), plain);
+  const mention = entry({ user: "Caio", text: "Mascote, conta uma piada" });
+  assert.equal(pickTarget([plain, question, mention], "Mascote"), mention);
+  assert.equal(pickTarget([plain, question], "Mascote"), question);
+  assert.equal(pickTarget([plain], "Mascote"), plain);
 
   const older = entry({ user: "Ana", text: "primeira" });
   const newer = entry({ user: "Bia", text: "segunda" });
-  assert.equal(pickTarget([older, newer], "Bolinha"), newer);
+  assert.equal(pickTarget([older, newer], "Mascote"), newer);
 
-  const olderMention = entry({ user: "Ana", text: "Bolinha oi" });
-  const newerMention = entry({ user: "Bia", text: "fala Bolinha" });
-  assert.equal(pickTarget([olderMention, newerMention], "Bolinha"), newerMention);
+  const olderMention = entry({ user: "Ana", text: "Mascote oi" });
+  const newerMention = entry({ user: "Bia", text: "fala Mascote" });
+  assert.equal(pickTarget([olderMention, newerMention], "Mascote"), newerMention);
 });
 
 test("pickTarget ignores answered and non-candidate entries and returns null when empty", () => {
-  assert.equal(pickTarget([], "Bolinha"), null);
-  const answered = entry({ text: "Bolinha?", answered: true });
-  const own = entry({ text: "Bolinha?", candidate: false });
-  const broadcaster = entry({ text: "Bolinha?", candidate: false });
-  assert.equal(pickTarget([answered, own, broadcaster], "Bolinha"), null);
+  assert.equal(pickTarget([], "Mascote"), null);
+  const answered = entry({ text: "Mascote?", answered: true });
+  const own = entry({ text: "Mascote?", candidate: false });
+  const broadcaster = entry({ text: "Mascote?", candidate: false });
+  assert.equal(pickTarget([answered, own, broadcaster], "Mascote"), null);
   const candidate = entry({ user: "Bia", text: "oi" });
-  assert.equal(pickTarget([answered, own, candidate], "Bolinha"), candidate);
+  assert.equal(pickTarget([answered, own, candidate], "Mascote"), candidate);
 });
 
 test("pickTarget mention is a whole word after normalizeForMatch (case and accents)", () => {
-  const bolinhas = entry({ user: "Ana", text: "vi umas bolinhas no jogo" });
-  const question = entry({ user: "Bia", text: "e as bolinhas?" });
-  assert.equal(pickTarget([bolinhas, question], "Bolinha"), question, "bolinhas nao e mencao");
-  assert.equal(pickTarget([bolinhas], "Bolinha"), bolinhas);
+  const mascotes = entry({ user: "Ana", text: "vi uns mascotes no jogo" });
+  const question = entry({ user: "Bia", text: "e os mascotes?" });
+  assert.equal(pickTarget([mascotes, question], "Mascote"), question, "mascotes nao e mencao");
+  assert.equal(pickTarget([mascotes], "Mascote"), mascotes);
 
-  const upper = entry({ user: "Ana", text: "BÓLINHA, tudo bem?" });
-  assert.equal(pickTarget([upper], "Bolinha"), upper);
-  const questionMark = entry({ user: "Ana", text: "Bolinha?" });
+  const upper = entry({ user: "Ana", text: "MÁSCOTE, tudo bem?" });
+  assert.equal(pickTarget([upper], "Mascote"), upper);
+  const questionMark = entry({ user: "Ana", text: "Mascote?" });
   const plain = entry({ user: "Bia", text: "oi" });
-  assert.equal(pickTarget([plain, questionMark], "Bolinha"), questionMark);
-  const comma = entry({ user: "Ana", text: "BOLINHA, oi" });
+  assert.equal(pickTarget([plain, questionMark], "Mascote"), questionMark);
+  const comma = entry({ user: "Ana", text: "MASCOTE, oi" });
   const plainLater = entry({ user: "Bia", text: "oi de novo" });
-  assert.equal(pickTarget([plainLater, comma], "Bolinha"), comma);
+  assert.equal(pickTarget([plainLater, comma], "Mascote"), comma);
 
-  const accentMention = entry({ user: "Ana", text: "olha a BÓLINHA aqui" });
+  const accentMention = entry({ user: "Ana", text: "olha o MÁSCOTE aqui" });
   const plainNewer = entry({ user: "Bia", text: "nada" });
-  assert.equal(pickTarget([accentMention, plainNewer], "Bolinha"), accentMention);
+  assert.equal(pickTarget([accentMention, plainNewer], "Mascote"), accentMention);
 });
 
 test("buildAfkReplyMessage lists entries oldest to newest, marks own lines and names the target", () => {
-  const botName = "Bolinha";
+  const botName = "Mascote";
   const first = entry({ user: "Ana", text: "oi" });
   const own = entry({ user: botName, text: "Oi, Ana!", candidate: false });
   const target = entry({ user: "Bia", text: "e aí?" });
@@ -100,30 +100,30 @@ test("buildAfkReplyMessage lists entries oldest to newest, marks own lines and n
   const lines = message.split("\n");
   assert.equal(lines[0], "Chat recente (do mais antigo ao mais novo):");
   assert.equal(lines[1], "Ana: oi");
-  assert.equal(lines[2], "Bolinha (você): Oi, Ana!");
+  assert.equal(lines[2], "Mascote (você): Oi, Ana!");
   assert.equal(lines[3], "Bia: e aí?");
   assert.ok(message.endsWith("\n\nResponda a Bia, que disse: e aí?"));
   assert.ok(message.indexOf("Ana: oi") < message.indexOf("Bia: e aí?"));
 });
 
 test("buildProactiveMessage says the chat is empty when there are no entries", () => {
-  const empty = buildProactiveMessage([], "Bolinha");
+  const empty = buildProactiveMessage([], "Mascote");
   assert.ok(empty.includes("O chat está vazio."));
   assert.ok(empty.includes("Puxe assunto com o chat em uma frase curta e leve"));
 
   const withEntries = buildProactiveMessage(
-    [entry({ user: "Ana", text: "oi" }), entry({ user: "Bolinha", text: "e aí", candidate: false })],
-    "Bolinha",
+    [entry({ user: "Ana", text: "oi" }), entry({ user: "Mascote", text: "e aí", candidate: false })],
+    "Mascote",
   );
   assert.ok(withEntries.includes("Chat recente (do mais antigo ao mais novo):"));
   assert.ok(withEntries.includes("Ana: oi"));
-  assert.ok(withEntries.includes("Bolinha (você): e aí"));
+  assert.ok(withEntries.includes("Mascote (você): e aí"));
   assert.ok(withEntries.endsWith("sem perguntar dados pessoais."));
 });
 
 test("buildAfkSystemPrompt appends the four AFK lines and has no search rules", () => {
   const config = structuredClone(DEFAULT_CONFIG);
-  const persona = "Você é a Bolinha, simpática.";
+  const persona = "Você é o Mascote, simpático.";
   const prompt = buildAfkSystemPrompt(config.bot, persona);
   assert.ok(prompt.startsWith(buildSystemPrompt(config.bot, persona)));
   assert.ok(prompt.includes("- O streamer está AFK (ausente) e você está cuidando do chat sozinho."));

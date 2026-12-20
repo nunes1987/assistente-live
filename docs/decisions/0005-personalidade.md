@@ -6,7 +6,7 @@ A personalidade do mascote era uma única frase em `bot.personality`, dentro do 
 
 ## Regras como ficaram no código
 
-1. **Arquivos** (`personalidade.exemplo.md`, `personalidade.md`, `.gitignore`): `personalidade.exemplo.md` é o modelo versionado, com o Bolinha como exemplo (seções `Quem eu sou`, `Como eu falo`, `Sobre a live`, `O que eu não faço`, `Exemplos de falas`). `personalidade.md` é o arquivo do streamer, na raiz ao lado do `config.json`, e entra no `.gitignore` como o `config.json`. No start, se `personalidade.md` não existe, o app copia o modelo para ele. Se nem o arquivo do usuário nem o modelo puderem ser lidos (ou o arquivo estiver vazio), o app usa a frase padrão `Você é o <bot.name>, o assistente simpático e brincalhão da live.` e registra um aviso no console.
+1. **Arquivos** (`personalidade.exemplo.md`, `personalidade.md`, `.gitignore`): `personalidade.exemplo.md` é o modelo versionado, com o mascote como exemplo (seções `Quem eu sou`, `Como eu falo`, `Sobre a live`, `O que eu não faço`, `Exemplos de falas`). `personalidade.md` é o arquivo do streamer, na raiz ao lado do `config.json`, e entra no `.gitignore` como o `config.json`. No start, se `personalidade.md` não existe, o app copia o modelo para ele. Se nem o arquivo do usuário nem o modelo puderem ser lidos (ou o arquivo estiver vazio), o app usa a frase padrão `Você é o <bot.name>, o assistente simpático e brincalhão da live.` e registra um aviso no console.
 2. **Módulo** (`src/persona.ts`):
    - `MAX_PERSONA_CHARS = 8000`.
    - `validatePersona(text: unknown): string` — exige string, normaliza CRLF para LF, recusa vazio ou só espaços e recusa mais de 8000 caracteres; mensagens em português citando `Personalidade inválida`.

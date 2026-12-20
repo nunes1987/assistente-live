@@ -527,7 +527,7 @@ test("voz: reação falada antes da ferramenta, prompt com persona + regras, seg
     },
   });
   const llm = scriptedLlm([
-    { content: "[feliz] Já vou!", toolCalls: [{ id: "c1", name: "criar_clipe", arguments: { titulo: "Jogada" } }] },
+    { content: "[feliz] Já vou!", toolCalls: [{ id: "c1", name: "criar_clipe", arguments: { titulo: "Partida" } }] },
     { content: "[feliz] Clipe criado!", toolCalls: [] },
   ]);
   const spoken: Array<{ text: string; expression: string }> = [];
