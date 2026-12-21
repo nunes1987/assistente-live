@@ -4,11 +4,7 @@
 
 # Assistente Live (Mascote)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Node >= 22.18](https://img.shields.io/badge/Node-%3E%3D%2022.18-339933.svg?logo=node.js&logoColor=white)](docs/configurando.md#requisitos)
-[![Twitch](https://img.shields.io/badge/Twitch-9146FF.svg?logo=twitch&logoColor=white)](https://docs.streamer.bot/guide/platforms/twitch)
-[![YouTube](https://img.shields.io/badge/YouTube-FF0000.svg?logo=youtube&logoColor=white)](https://docs.streamer.bot/guide/platforms/youtube)
-[![Kick](https://img.shields.io/badge/Kick-53FC18.svg?logo=kick&logoColor=black)](https://docs.streamer.bot/guide/platforms/kick)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE) [![Node >= 22.18](https://img.shields.io/badge/Node-%3E%3D%2022.18-339933.svg?logo=node.js&logoColor=white)](https://nodejs.org/en/download) ![Twitch](https://img.shields.io/badge/Twitch-9146FF.svg?logo=twitch&logoColor=white) ![YouTube](https://img.shields.io/badge/YouTube-FF0000.svg?logo=youtube&logoColor=white) ![Kick](https://img.shields.io/badge/Kick-53FC18.svg?logo=kick&logoColor=black)
 
 Mascote de IA open-source e self-hosted para lives: lê o chat da Twitch, do YouTube e do Kick pelo **seu próprio Streamer.bot**, responde **somente quando é chamado** com um LLM compatível com OpenAI (Ollama local ou qualquer API), envia a resposta no chat correto e mostra um mascote animado com balão de fala em uma **browser source do OBS**.
 
@@ -38,6 +34,13 @@ Requisitos, modo avançado e detalhes do Streamer.bot em [Configurando](docs/con
 ## Prints
 
 <img src="docs/img/painel.png" width="45%" alt="Painel"> <img src="docs/img/overlay.png" width="45%" alt="Overlay no OBS">
+
+## Onde me encontrar
+
+[![Twitch](https://img.shields.io/badge/Twitch-jogaizitv-9146FF?logo=twitch&logoColor=white)](https://twitch.tv/jogaizitv)
+[![YouTube](https://img.shields.io/badge/YouTube-jogaizitv-FF0000?logo=youtube&logoColor=white)](https://youtube.com/jogaizitv)
+[![Kick](https://img.shields.io/badge/Kick-jogaizi-53FC18?logo=kick&logoColor=black)](https://kick.com/jogaizi)
+[![X / Twitter](https://img.shields.io/badge/X-caricazizi-000000?logo=x&logoColor=white)](https://x.com/caricazizi)
 
 ## Apoie o projeto
 
