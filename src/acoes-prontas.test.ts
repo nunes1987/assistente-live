@@ -62,6 +62,20 @@ function encodePack(pack: unknown): string {
   ]).toString("base64");
 }
 
+function expectedActionNames(): string[] {
+  const { replyActions } = DEFAULT_CONFIG.streamerbot;
+  const { listenAction, clipAction, timeoutActions, sceneAction, sourceAction, replayAction } = DEFAULT_CONFIG.voice;
+  return [
+    ...Object.values(replyActions),
+    listenAction,
+    clipAction,
+    ...Object.values(timeoutActions),
+    sceneAction,
+    sourceAction,
+    replayAction,
+  ];
+}
+
 function validarPacote(text: string): void {
   const pack = decodePack(text);
   assert.equal(pack.meta?.author, "", "meta.author deve ficar vazio (sem dado pessoal)");
@@ -70,36 +84,37 @@ function validarPacote(text: string): void {
   assert.ok(data && typeof data === "object", "data ausente");
   const actions = data.actions;
   assert.ok(Array.isArray(actions), "data.actions ausente");
-  assert.equal(actions.length, 3, "pacote deve ter exatamente 3 ações");
-  const esperados = Object.values(DEFAULT_CONFIG.streamerbot.replyActions);
+  const esperados = expectedActionNames();
+  assert.equal(actions.length, esperados.length, `pacote deve ter exatamente ${esperados.length} ações`);
   assert.deepEqual(
     actions.map((action) => String(action.name)).sort(),
     [...esperados].sort(),
-    "nomes das ações devem ser iguais a streamerbot.replyActions padrão",
+    "nomes das ações devem ser iguais aos nomes padrão do config",
   );
+  const replyNames = new Set(Object.values(DEFAULT_CONFIG.streamerbot.replyActions));
+  const listenName = DEFAULT_CONFIG.voice.listenAction;
   for (const action of actions) {
-    assert.ok(typeof action.name === "string" && action.name !== "", "ação sem nome");
-    assert.deepEqual(action.triggers, [], `ação ${action.name} não pode ter trigger`);
+    const name = String(action.name);
+    assert.ok(name !== "", "ação sem nome");
     const subs = action.subActions;
-    assert.ok(Array.isArray(subs) && subs.length > 0, `ação ${action.name} sem sub-ação`);
-    for (const sub of subs) {
-      assert.equal(sub.text, "%message%", `sub-ação de ${action.name} deve usar %message%`);
+    assert.ok(Array.isArray(subs), `ação ${name} sem lista de sub-ações`);
+    if (name === listenName) {
+      assert.ok(Array.isArray(action.triggers) && action.triggers.length === 1, `ação ${name} deve ter 1 trigger`);
+      assert.equal(subs.length, 0, `ação ${name} não deve ter sub-ações`);
+    } else {
+      assert.deepEqual(action.triggers, [], `ação ${name} não pode ter trigger`);
+      assert.ok(subs.length > 0, `ação ${name} sem sub-ação`);
+      if (replyNames.has(name)) {
+        for (const sub of subs) {
+          assert.equal(sub.text, "%message%", `sub-ação de ${name} deve usar %message%`);
+        }
+      }
     }
   }
   for (const [key, value] of Object.entries(data)) {
     if (key === "actions") continue;
     assert.ok(Array.isArray(value) && value.length === 0, `data.${key} deveria estar vazio`);
   }
-  const visitar = (value: unknown, caminho: string): void => {
-    if (value === null || typeof value !== "object") return;
-    for (const [key, item] of Object.entries(value)) {
-      if (key.toLowerCase() === "triggers") {
-        assert.deepEqual(item, [], `${caminho}.${key} não pode ter trigger`);
-      }
-      visitar(item, `${caminho}.${key}`);
-    }
-  };
-  visitar(pack, "pacote");
   for (const texto of strings(pack)) {
     for (const [nome, regex] of PROIBIDOS) {
       assert.doesNotMatch(texto, regex, `pacote contém ${nome}: ${truncar(texto)}`);
@@ -107,13 +122,13 @@ function validarPacote(text: string): void {
   }
 }
 
-test("ações prontas: pacote do repositório decodifica e tem exatamente as 3 ações padrão", () => {
+test("ações prontas: pacote do repositório decodifica e tem as 11 ações padrão", () => {
   const text = readFileSync(PACK_PATH, "utf8");
   validarPacote(text);
   const pack = decodePack(text);
   assert.equal(pack.meta?.author, "");
   const nomes = (pack.data?.actions ?? []).map((action) => action.name as string);
-  assert.deepEqual([...nomes].sort(), Object.values(DEFAULT_CONFIG.streamerbot.replyActions).sort());
+  assert.deepEqual([...nomes].sort(), expectedActionNames().sort());
 });
 
 test("ações prontas: texto embutido no guia é idêntico ao arquivo docs", () => {
@@ -124,7 +139,7 @@ test("ações prontas: texto embutido no guia é idêntico ao arquivo docs", () 
   assert.equal(embutido, docs, "ONB_ACOES_PRONTAS deve ser igual a docs/streamerbot/acoes-streamerbot.txt");
 });
 
-test("ações prontas: teste hostil rejeita autor, trigger, comando, nome errado, sub-ação errada e dado sensível", () => {
+test("ações prontas: teste hostil rejeita autor, trigger indevido, comando, nome errado, sub-ação errada e dado sensível", () => {
   const hostil = (mudar: (pack: Record<string, any>) => void): string => {
     const pack = JSON.parse(JSON.stringify(decodePack(readFileSync(PACK_PATH, "utf8")))) as Record<string, any>;
     mudar(pack);
@@ -163,5 +178,5 @@ test("ações prontas: teste hostil rejeita autor, trigger, comando, nome errado
   );
   assert.throws(() => validarPacote(hostil((p) => p.data.commands.push({ name: "!oi" }))), /data\.commands/);
   assert.throws(() => validarPacote(hostil((p) => p.data.timers.push({ name: "timer" }))), /data\.timers/);
-  assert.throws(() => validarPacote(hostil((p) => p.data.actions.push(p.data.actions[0]))), /3 ações/);
+  assert.throws(() => validarPacote(hostil((p) => p.data.actions.push(p.data.actions[0]))), /11 ações/);
 });
