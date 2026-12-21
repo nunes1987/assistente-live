@@ -951,7 +951,9 @@ async function startFakeBot(): Promise<FakeBot> {
 
 test("roteamento: Raw.Action exato manda listen só ao painel mais recente; overlay recebe listening e nunca listen", async () => {
   const bot = await startFakeBot();
-  const liveStart = createLiveStart(join(tempDir(), "anotacoes", ".inicio-live.json"), () => Date.now());
+  const startIso = "2026-12-19T11:00:00.000Z";
+  // Relógio fixo: a data de teste envelhece; get() descarta inícios com mais de 48h.
+  const liveStart = createLiveStart(join(tempDir(), "anotacoes", ".inicio-live.json"), () => Date.parse(startIso) + 60_000);
   const server = await startServer({
     port: 0,
     pipeline: stubPipeline(),
@@ -1020,7 +1022,6 @@ test("roteamento: Raw.Action exato manda listen só ao painel mais recente; over
     ]);
     assert.equal(panel1.messages.some((m) => m.type === "listening"), false);
 
-    const startIso = "2026-12-19T11:00:00.000Z";
     bot.sendEvent("Twitch", "StreamOnline", { startedAt: startIso });
     await waitFor(() => liveStart.get() === Date.parse(startIso));
     bot.sendEvent("Twitch", "StreamOffline", {});

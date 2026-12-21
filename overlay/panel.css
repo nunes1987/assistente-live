@@ -1058,6 +1058,10 @@ html {
   scroll-padding-bottom: 120px;
 }
 
+.panel-body.com-barra-salvar .save-bar {
+  bottom: var(--unsaved-h, 0px);
+}
+
 .panel-body.com-barra-salvar .main {
   padding-bottom: 150px;
 }
