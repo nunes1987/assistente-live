@@ -74,6 +74,43 @@ test("ask with key sends Authorization header", async () => {
   const llm = createLlm({ ...llmConfig, apiKey: "secret-key" }, fakeFetch);
   await llm.ask("s", "u");
   assert.equal(seenHeaders["Authorization"], "Bearer secret-key");
+  assert.equal("x-opencode-session" in seenHeaders, false);
+});
+
+test("ask against opencode.ai/inference/go sends x-opencode-session header", async () => {
+  let seenHeaders: Record<string, string> = {};
+  const fakeFetch = (async (_url: any, init: any) => {
+    seenHeaders = init.headers;
+    return jsonResponse(200, { choices: [{ message: { content: "[feliz] oi" } }] });
+  }) as typeof fetch;
+
+  const llm = createLlm(
+    { ...llmConfig, baseUrl: "https://opencode.ai/inference/go/openai/v1", apiKey: "oc_sk_test" },
+    fakeFetch,
+  );
+  await llm.ask("s", "u");
+  assert.equal(typeof seenHeaders["x-opencode-session"], "string");
+  assert.ok(seenHeaders["x-opencode-session"].length > 0);
+});
+
+test("ask and chat include reasoning_effort only when configured", async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const fakeFetch = (async (_url: any, init: any) => {
+    bodies.push(JSON.parse(init.body));
+    return jsonResponse(200, { choices: [{ message: { content: "[neutro] ok" } }] });
+  }) as typeof fetch;
+
+  const plain = createLlm(llmConfig, fakeFetch);
+  await plain.ask("s", "u");
+  await plain.chat([{ role: "user", content: "u" }]);
+  assert.equal("reasoning_effort" in bodies[0], false);
+  assert.equal("reasoning_effort" in bodies[1], false);
+
+  const low = createLlm({ ...llmConfig, reasoningEffort: "low" }, fakeFetch);
+  await low.ask("s", "u");
+  await low.chat([{ role: "user", content: "u" }]);
+  assert.equal(bodies[2].reasoning_effort, "low");
+  assert.equal(bodies[3].reasoning_effort, "low");
 });
 
 test("ask throws on non-2xx without leaking the key", async () => {

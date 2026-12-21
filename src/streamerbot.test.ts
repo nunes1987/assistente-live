@@ -53,6 +53,34 @@ test("normalize Twitch.ChatMessage payload", () => {
   });
 });
 
+test("normalize Twitch.ChatMessage v1.0.7 payload (data.user + data.text)", () => {
+  const v1Payload = {
+    user: {
+      role: 1,
+      id: "873840483",
+      login: "viewerlogin",
+      name: "ViewerName",
+      type: "twitch",
+    },
+    text: "!mascote salve",
+    isReply: false,
+    isTest: false,
+  };
+  assert.deepEqual(normalize("Twitch", v1Payload), {
+    platform: "twitch",
+    userId: "873840483",
+    user: "ViewerName",
+    login: "viewerlogin",
+    text: "!mascote salve",
+    isMod: false,
+    isBroadcaster: false,
+  });
+  const modPayload = { ...v1Payload, user: { ...v1Payload.user, role: 3 } };
+  const broadcasterPayload = { ...v1Payload, user: { ...v1Payload.user, role: 4 } };
+  assert.equal(normalize("Twitch", modPayload)?.isMod, true);
+  assert.equal(normalize("Twitch", broadcasterPayload)?.isBroadcaster, true);
+});
+
 test("normalize Twitch carries the login from message.username and omits it when absent", () => {
   const withLogin = normalize("Twitch", twitchPayload);
   assert.equal(withLogin?.login, "viewer");

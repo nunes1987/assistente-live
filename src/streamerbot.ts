@@ -29,6 +29,18 @@ function normalizeNested(platform: Platform, message: Rec): ChatMessage | null {
 }
 
 function normalizeTwitch(data: Rec): ChatMessage | null {
+  const text = nonEmptyString(data.text);
+  if (text !== null) {
+    const user = asRecord(data.user);
+    if (!user) return null;
+    const userId = nonEmptyString(user.id);
+    const name = nonEmptyString(user.name) ?? nonEmptyString(user.login);
+    if (!userId || !name) return null;
+    const login = nonEmptyString(user.login);
+    const base = { platform: "twitch" as const, userId, user: name, text, ...roleFlags(user.role) };
+    return login ? { ...base, login } : base;
+  }
+  // v0.2.x legacy payload kept a nested message object.
   const message = asRecord(data.message);
   if (!message) return null;
   return normalizeNested("twitch", message);

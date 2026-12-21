@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Config } from "./config.ts";
 
 export type Expression = "neutro" | "feliz" | "bravo" | "pensando";
@@ -136,16 +137,27 @@ function parseToolCall(raw: unknown, log: LogFn): LlmToolCall | null {
   return { id, name, arguments: parsed as Record<string, unknown> };
 }
 
+function isOpencodeGoUrl(baseUrl: string): boolean {
+  try {
+    const parsed = new URL(baseUrl);
+    return parsed.hostname.toLowerCase() === "opencode.ai" && parsed.pathname.startsWith("/inference/go");
+  } catch {
+    return false;
+  }
+}
+
 export function createLlm(
   config: Config["llm"],
   fetchImpl: typeof fetch = fetch,
   log: LogFn = (line) => console.error(line),
 ): ToolLlm {
   const url = `${config.baseUrl.replace(/\/+$/, "")}/chat/completions`;
+  const opencodeSession = isOpencodeGoUrl(config.baseUrl) ? randomUUID() : null;
 
   function headers(): Record<string, string> {
     const value: Record<string, string> = { "Content-Type": "application/json" };
     if (config.apiKey !== "") value["Authorization"] = `Bearer ${config.apiKey}`;
+    if (opencodeSession !== null) value["x-opencode-session"] = opencodeSession;
     return value;
   }
 
@@ -168,7 +180,7 @@ export function createLlm(
   }
 
   async function ask(systemPrompt: string, userText: string): Promise<LlmReply | null> {
-    const message = await post({
+    const body: Record<string, unknown> = {
       model: config.model,
       messages: [
         { role: "system", content: systemPrompt },
@@ -177,7 +189,9 @@ export function createLlm(
       max_tokens: config.maxTokens,
       temperature: config.temperature,
       stream: false,
-    });
+    };
+    if (config.reasoningEffort !== undefined) body.reasoning_effort = config.reasoningEffort;
+    const message = await post(body);
     const content = message?.content;
     if (typeof content !== "string") return null;
     return parseReply(content);
@@ -191,6 +205,7 @@ export function createLlm(
       temperature: config.temperature,
       stream: false,
     };
+    if (config.reasoningEffort !== undefined) body.reasoning_effort = config.reasoningEffort;
     if (tools !== undefined && tools.length > 0) body.tools = tools;
     const message = await post(body);
     if (!message) return { content: null, toolCalls: [] };

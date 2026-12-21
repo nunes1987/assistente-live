@@ -11,6 +11,8 @@ export interface ReplyActions {
 export type BubbleStyle = "pixel" | "nuvem" | "quadrinho" | "minimalista";
 export type AppearanceFont = "pixelify" | "press-start" | "vt323" | "nunito";
 export type BubbleSide = "direita" | "esquerda";
+export type ReasoningEffort = "none" | "low" | "medium" | "high";
+const REASONING_EFFORTS: readonly ReasoningEffort[] = ["none", "low", "medium", "high"];
 
 export interface Appearance {
   bubbleStyle: BubbleStyle;
@@ -83,6 +85,7 @@ export interface Config {
     timeoutMs: number;
     maxTokens: number;
     temperature: number;
+    reasoningEffort?: ReasoningEffort;
   };
   bot: {
     name: string;
@@ -342,6 +345,14 @@ function validate(raw: Config): void {
   requireInt(raw.llm.timeoutMs, "llm.timeoutMs", 1);
   requireInt(raw.llm.maxTokens, "llm.maxTokens", 1);
   requireNumber(raw.llm.temperature, "llm.temperature", 0);
+  if (raw.llm.reasoningEffort !== undefined) {
+    if (
+      typeof raw.llm.reasoningEffort !== "string" ||
+      !REASONING_EFFORTS.includes(raw.llm.reasoningEffort as ReasoningEffort)
+    ) {
+      fail(`llm.reasoningEffort deve ser um de: ${REASONING_EFFORTS.join(", ")}`);
+    }
+  }
 
   requireString(raw.bot.name, "bot.name");
   const triggers = requireStringArray(raw.bot.triggers, "bot.triggers");
@@ -578,6 +589,23 @@ function currentFileKey(path: string): string {
   return "";
 }
 
+function currentFileReasoningEffort(path: string): ReasoningEffort | undefined {
+  try {
+    const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
+    if (
+      isObject(raw) &&
+      isObject(raw.llm) &&
+      typeof raw.llm.reasoningEffort === "string" &&
+      REASONING_EFFORTS.includes(raw.llm.reasoningEffort as ReasoningEffort)
+    ) {
+      return raw.llm.reasoningEffort as ReasoningEffort;
+    }
+  } catch {
+    // missing or malformed current file
+  }
+  return undefined;
+}
+
 function currentFileObsPassword(path: string): string {
   try {
     const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
@@ -608,6 +636,7 @@ export function saveConfig(
   clearSearchKey = false,
 ): Config {
   const fileKey = currentFileKey(path);
+  const fileReasoningEffort = currentFileReasoningEffort(path);
   const fileObsPassword = currentFileObsPassword(path);
   const fileSearchKey = currentFileSearchKey(path);
   let blob: unknown = input;
@@ -616,7 +645,11 @@ export function saveConfig(
     if (isObject(withLlm.llm)) {
       const incoming = withLlm.llm.apiKey;
       const key = clearApiKey ? "" : incoming === undefined || incoming === "" ? fileKey : incoming;
-      blob = { ...withLlm, llm: { ...withLlm.llm, apiKey: key } };
+      const nextLlm: Record<string, unknown> = { ...withLlm.llm, apiKey: key };
+      if (nextLlm.reasoningEffort === undefined && fileReasoningEffort !== undefined) {
+        nextLlm.reasoningEffort = fileReasoningEffort;
+      }
+      blob = { ...withLlm, llm: nextLlm };
     } else {
       blob = withLlm;
     }
