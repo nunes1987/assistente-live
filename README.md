@@ -1,16 +1,20 @@
+<div align="center">
+
+<img src="docs/img/mascote.png" width="120" alt="Mascote">
+
 # Assistente Live (Mascote)
 
-<img src="docs/img/mascote.png" width="96" alt="Mascote">
-
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Node >= 22.18](https://img.shields.io/badge/Node-%3E%3D%2022.18-339933.svg?logo=node.js&logoColor=white)](docs/configurando.md)
-[![Twitch](https://img.shields.io/badge/Twitch-9146FF.svg?logo=twitch&logoColor=white)](docs/configurando.md)
-[![YouTube](https://img.shields.io/badge/YouTube-FF0000.svg?logo=youtube&logoColor=white)](docs/configurando.md)
-[![Kick](https://img.shields.io/badge/Kick-53FC18.svg?logo=kick&logoColor=black)](docs/configurando.md)
+[![Node >= 22.18](https://img.shields.io/badge/Node-%3E%3D%2022.18-339933.svg?logo=node.js&logoColor=white)](docs/configurando.md#requisitos)
+[![Twitch](https://img.shields.io/badge/Twitch-9146FF.svg?logo=twitch&logoColor=white)](https://docs.streamer.bot/guide/platforms/twitch)
+[![YouTube](https://img.shields.io/badge/YouTube-FF0000.svg?logo=youtube&logoColor=white)](https://docs.streamer.bot/guide/platforms/youtube)
+[![Kick](https://img.shields.io/badge/Kick-53FC18.svg?logo=kick&logoColor=black)](https://docs.streamer.bot/guide/platforms/kick)
 
 Mascote de IA open-source e self-hosted para lives: lê o chat da Twitch, do YouTube e do Kick pelo **seu próprio Streamer.bot**, responde **somente quando é chamado** com um LLM compatível com OpenAI (Ollama local ou qualquer API), envia a resposta no chat correto e mostra um mascote animado com balão de fala em uma **browser source do OBS**.
 
 Um painel local permite silenciar o mascote e enviar mensagens de teste sem passar pelo chat. Nada é específico de um streamer: tudo fica em `config.json` (ignorado pelo Git, configurável pelo painel) e o repositório traz apenas `config.example.json`. O assistente é **genérico** — o nome vem de `bot.name` e os sprites padrão são um robô genérico em `overlay/sprites/`; quem quiser usa o próprio mascote pela pasta `skin/` ([Como trocar os sprites](docs/overlay.md#como-trocar-os-sprites)).
+
+</div>
 
 ## Destaques
 
