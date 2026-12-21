@@ -35,6 +35,12 @@ Requisitos, modo avançado e detalhes do Streamer.bot em [Configurando](docs/con
 
 <img src="docs/img/painel.png" width="45%" alt="Painel"> <img src="docs/img/overlay.png" width="45%" alt="Overlay no OBS">
 
+## Apoie o projeto
+
+Gostou e quer colaborar? Doação pelo [LivePix](https://livepix.gg/jogaizi):
+
+<a href="https://livepix.gg/jogaizi"><img src="docs/img/livepix-qr.png" width="140" alt="QR LivePix — livepix.gg/jogaizi"></a>
+
 ## Documentação
 
 - [Configurando](docs/configurando.md) — requisitos, primeiro uso, LLM (Ollama, OpenRouter, Groq) e Streamer.bot.
