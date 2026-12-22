@@ -372,6 +372,7 @@ const configStatus = byId<HTMLParagraphElement>("config-status");
 const sbInfoEl = byId<HTMLParagraphElement>("sb-info");
 const testWarningEl = byId<HTMLParagraphElement>("test-warning");
 const unsavedBar = byId<HTMLDivElement>("unsaved-bar");
+const unsavedMessage = byId<HTMLParagraphElement>("unsaved-message");
 const unsavedSaveButton = byId<HTMLButtonElement>("unsaved-save");
 const unsavedDiscardButton = byId<HTMLButtonElement>("unsaved-discard");
 
@@ -447,16 +448,10 @@ const showWelcomeButton = byId<HTMLButtonElement>("show-welcome");
 const painelNavLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>("#panel-nav a"));
 const painelChips = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-log-filter]"));
 
-const PAINEL_SECOES: PainelSecaoId[] = ["personalidade", "memoria", "configuracoes", "ajuda"];
+const PAINEL_SECOES: PainelSecaoId[] = ["ao-vivo", "personalidade", "memoria", "configuracoes", "ajuda"];
 const PAINEL_TEMA_KEY = "painel-tema";
 const PAINEL_NOME_PADRAO = "Seu assistente";
 const PAINEL_MS_RECENTE = 20000;
-const PAINEL_MOODS: Record<PainelMascoteExpr, string> = {
-  neutro: "primeiro uso · configure o assistente",
-  feliz: "feliz · pronto para a live",
-  pensando: "pensando · respondendo…",
-  bravo: "com problema · confira o registro",
-};
 
 let lastLogKey = "";
 let modelName = "";
@@ -492,7 +487,7 @@ let editorPerfil: PerfilIa | undefined;
 const editorGeracao = onbGeracao();
 const guiaModelosGeracao = onbGeracao();
 const guiaTesteGeracao = onbGeracao();
-const SECOES_COM_CONFIG: PainelSecaoId[] = ["personalidade", "memoria", "configuracoes"];
+const SECOES_COM_CONFIG: PainelSecaoId[] = ["ao-vivo", "personalidade", "memoria", "configuracoes"];
 
 function setStatus(el: HTMLElement, text: string, kind: "ok" | "error" | "" = ""): void {
   el.textContent = text;
@@ -1727,7 +1722,9 @@ async function painelSalvarConfig(statusEl: HTMLElement, button: HTMLButtonEleme
 
 configForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  void painelSalvarConfig(configStatus, saveButton);
+  void painelSalvarConfig(configStatus, saveButton).then((ok) => {
+    unsavedMessage.textContent = ok ? "Você tem alterações não salvas" : configStatus.textContent;
+  });
 });
 
 unsavedSaveButton.addEventListener("click", () => {
@@ -2638,11 +2635,11 @@ onboardingFinish.addEventListener("click", (event) => {
   void guiaPortao(event.detail, formularioSujo(), () => onbSalvarPasso(onboardingFinish), onbConcluir);
 });
 
-function painelDefinirMascote(expr: PainelMascoteExpr): void {
+function painelDefinirMascote({ expr, texto }: { expr: PainelMascoteExpr; texto: string }): void {
   painelMascote = expr;
   const src = `/sprites/${expr}-0.png`;
   if (painelMascotImg.getAttribute("src") !== src) painelMascotImg.setAttribute("src", src);
-  if (mascotMoodEl.textContent !== PAINEL_MOODS[expr]) mascotMoodEl.textContent = PAINEL_MOODS[expr];
+  if (mascotMoodEl.textContent !== texto) mascotMoodEl.textContent = texto;
 }
 
 function painelAtualizarMascote(entries: LogEntry[], state: StateResponse): void {
@@ -2651,18 +2648,16 @@ function painelAtualizarMascote(entries: LogEntry[], state: StateResponse): void
     const t = new Date(iso).getTime();
     return !Number.isNaN(t) && agora - t >= 0 && agora - t < PAINEL_MS_RECENTE;
   };
-  const erroRecente = entries.some((entry) => entry.kind === "error" && recente(entry.time));
-  const sbCaiu = sbEnabled.checked && state.streamerbot === "disconnected";
-  if (erroRecente || sbCaiu) {
-    painelDefinirMascote("bravo");
-    return;
-  }
   const ultima = entries[entries.length - 1];
-  if (ultima && ultima.kind === "in" && recente(ultima.time)) {
-    painelDefinirMascote("pensando");
-    return;
-  }
-  painelDefinirMascote(configuredFlag ? "feliz" : "neutro");
+  painelDefinirMascote(
+    onbHumor({
+      guiaAberto: onbAberto,
+      erroRecente: entries.some((entry) => entry.kind === "error" && recente(entry.time)),
+      sbCaiu: sbEnabled.checked && state.streamerbot === "disconnected",
+      pensando: ultima !== undefined && ultima.kind === "in" && recente(ultima.time),
+      configurado: configuredFlag,
+    }),
+  );
 }
 
 function painelAtualizarChips(): void {
@@ -2696,7 +2691,7 @@ connectPanelSocket();
 painelInicializarTema();
 painelInicializarRotas();
 painelAtualizarChips();
-painelDefinirMascote("neutro");
+painelDefinirMascote(onbHumor({ guiaAberto: false, erroRecente: false, sbCaiu: false, pensando: false, configurado: false }));
 onbAtualizarBotoesReply();
 onbAtualizarCabecalho();
 

@@ -11,7 +11,7 @@ const ts = await read("../overlay/src/panel.ts");
 const context = vm.createContext({});
 vm.runInContext(
   `${stripTypeScriptTypes(await read("../overlay/src/onboarding-logic.ts"), { mode: "strip" })}
-;globalThis.__onb = { onbPortao, onbCamposDoProvedor, onbSeguirNome };`,
+;globalThis.__onb = { onbPortao, onbCamposDoProvedor, onbSeguirNome, onbHumor };`,
   context,
 );
 const onb = (context as any).__onb;
@@ -62,6 +62,13 @@ test("guia: salvar nunca volta de passo", () => {
   assert.doesNotMatch(salvar, /onbIrPara|onbFechar|onbAbrir/);
 });
 
+test("barra de alterações não salvas também aparece em Ao vivo, fora do guia", () => {
+  assert.match(ts, /const SECOES_COM_CONFIG: PainelSecaoId\[\] = \["ao-vivo", "personalidade", "memoria", "configuracoes"\];/);
+  assert.match(ts, /const visivel = !onbAberto && SECOES_COM_CONFIG\.includes\(painelSecaoAtual\) && formularioSujo\(\);/);
+  // Em Ao vivo o status das Configurações está escondido: o motivo da falha sai na própria barra.
+  assert.match(ts, /unsavedMessage\.textContent = ok \?[^;]*configStatus\.textContent/);
+});
+
 test("guia: o passo 2 testa a IA que está na tela", () => {
   assert.match(passo2, /<button type="button" id="onb-llm-test"[^>]*>Testar<\/button>/);
   assert.doesNotMatch(passo2, /Conferir|já salva|salve/i);
@@ -97,4 +104,18 @@ test("guia: os gatilhos seguem o nome enquanto ninguém mexeu neles", () => {
   // Campo apagado ou só com símbolos: ficam os anteriores, e o próximo nome ainda os acompanha.
   assert.deepEqual(seguir("Mascote", " !! ", padrao), { nome: "Mascote", gatilhos: padrao });
   assert.match(ts, /onbSeguirNome\(/);
+});
+
+test("humor: guia aberto é primeiro uso; só a conexão caída diz qual é o problema", () => {
+  const base = { guiaAberto: false, erroRecente: false, sbCaiu: false, pensando: false, configurado: true };
+  const humor = (mudou: Record<string, boolean>) => plain(onb.onbHumor({ ...base, ...mudou }));
+  assert.deepEqual(humor({ guiaAberto: true, sbCaiu: true, erroRecente: true }), {
+    expr: "neutro",
+    texto: "primeiro uso · configure o assistente",
+  });
+  assert.deepEqual(humor({ sbCaiu: true }), { expr: "bravo", texto: "Streamer.bot desconectado" });
+  assert.deepEqual(humor({ sbCaiu: true, erroRecente: true }), { expr: "bravo", texto: "com problema · confira o registro" });
+  assert.equal(humor({ pensando: true }).expr, "pensando");
+  assert.equal(humor({}).expr, "feliz");
+  assert.equal(humor({ configurado: false }).expr, "neutro");
 });

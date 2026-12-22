@@ -52,6 +52,13 @@ const ONB_PRESETS: Record<string, { baseUrl: string; model?: string }> = {
   groq: { baseUrl: "https://api.groq.com/openai/v1" },
   openai: { baseUrl: "https://api.openai.com/v1" },
 };
+const ONB_MOODS = {
+  primeiroUso: "primeiro uso · configure o assistente",
+  feliz: "feliz · pronto para a live",
+  pensando: "pensando · respondendo…",
+  erro: "com problema · confira o registro",
+  semStreamerbot: "Streamer.bot desconectado",
+};
 const ONB_LLM_VALIDADE_MS = 10 * 60 * 1000;
 // Marcas de falha da IA: prefixos crus do erro ou textos do friendlyError (src/erros.ts).
 const ONB_MARCA_FALHA_IA =
@@ -364,6 +371,20 @@ function onbSeguirNome(nomeAnterior: string, nome: string, gatilhos: string[]): 
   const novos = onbGatilhosDoNome(nome);
   if (novos.length === 0) return { nome: nomeAnterior, gatilhos };
   return { nome, gatilhos: onbGatilhosDoNome(nomeAnterior).join() === gatilhos.join() ? novos : gatilhos };
+}
+
+function onbHumor(s: {
+  guiaAberto: boolean;
+  erroRecente: boolean;
+  sbCaiu: boolean;
+  pensando: boolean;
+  configurado: boolean;
+}): { expr: "neutro" | "feliz" | "bravo" | "pensando"; texto: string } {
+  if (s.guiaAberto) return { expr: "neutro", texto: ONB_MOODS.primeiroUso };
+  if (s.erroRecente) return { expr: "bravo", texto: ONB_MOODS.erro };
+  if (s.sbCaiu) return { expr: "bravo", texto: ONB_MOODS.semStreamerbot };
+  if (s.pensando) return { expr: "pensando", texto: ONB_MOODS.pensando };
+  return s.configurado ? { expr: "feliz", texto: ONB_MOODS.feliz } : { expr: "neutro", texto: ONB_MOODS.primeiroUso };
 }
 
 // Mesma regra do servidor para "mesmo endereço".

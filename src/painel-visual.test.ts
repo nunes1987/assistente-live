@@ -379,7 +379,7 @@ test("painel: barra fixa fica acima da barra de abas no modo estreito e não cob
   assert.match(css, /\.panel-body\.com-barra-salvar \.main\s*\{[^}]*padding-bottom:/);
   assert.match(css, /scroll-padding-bottom:/, "campos focados não podem parar atrás da barra");
   assert.match(ts, /scrollIntoView\(\{ block: "nearest" \}\)/);
-  assert.match(ts, /const SECOES_COM_CONFIG: PainelSecaoId\[\] = \["personalidade", "memoria", "configuracoes"\];/);
+  assert.match(ts, /const SECOES_COM_CONFIG: PainelSecaoId\[\] = \["ao-vivo", "personalidade", "memoria", "configuracoes"\];/);
   assert.match(ts, /const visivel = !onbAberto && SECOES_COM_CONFIG\.includes\(painelSecaoAtual\) && formularioSujo\(\);/);
   assert.match(ts, /document\.body\.classList\.toggle\("com-barra-salvar", visivel\)/);
 });
