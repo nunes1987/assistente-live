@@ -447,10 +447,10 @@ test("painel: salvar sem reinício não navega, limpa os segredos, recarrega o f
   const { html, ts } = await readPanel();
   const fn = /async function painelSalvarConfig[\s\S]*?\n\}\n/.exec(ts)?.[0] ?? "";
   const applied = /if \(!data\.restarting\) \{[\s\S]*?\n      return;\n    \}/.exec(fn)?.[0] ?? "";
-  for (const field of ["apiKeyInput", "onbLlmApiKey", "obsPassword", "searchKeyInput", "onbSearchApiKey"]) {
+  for (const field of ["onbLlmApiKey", "obsPassword", "searchKeyInput", "onbSearchApiKey"]) {
     assert.ok(applied.includes(`${field}.value = "";`), `${field} limpo`);
   }
-  for (const box of ["clearKeyInput", "obsClearPassword", "searchKeyClear"]) {
+  for (const box of ["obsClearPassword", "searchKeyClear"]) {
     assert.ok(applied.includes(`${box}.checked = false;`), `${box} desmarcado`);
   }
   assert.match(applied, /await loadConfig\(\)/);

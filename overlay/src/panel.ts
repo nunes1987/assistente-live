@@ -68,9 +68,9 @@ interface ConfigData {
     replyActions: { twitch: string; youtube: string; kick: string };
   };
   llm: {
-    baseUrl: string;
-    model: string;
-    apiKey: string;
+    baseUrl?: string;
+    model?: string;
+    apiKey?: string;
     timeoutMs: number;
     maxTokens: number;
     temperature: number;
@@ -158,25 +158,25 @@ interface PanelAppearance {
 
 interface ConfigResponse {
   config: ConfigData;
-  hasApiKey: boolean;
   hasObsPassword?: boolean;
-  apiKeyFromEnv: boolean;
   searchKeyFromEnv: boolean;
   searchKeyStored?: boolean;
   configured: boolean;
 }
 
-interface Preset {
+interface PerfilIa {
+  id: string;
+  name: string;
   baseUrl: string;
-  model?: string;
+  model: string;
+  hasKey: boolean;
+  keyFromEnv: boolean;
 }
 
-const PRESETS: Record<string, Preset> = {
-  ollama: { baseUrl: "http://127.0.0.1:11434/v1", model: "qwen3:4b" },
-  openrouter: { baseUrl: "https://openrouter.ai/api/v1" },
-  groq: { baseUrl: "https://api.groq.com/openai/v1" },
-  openai: { baseUrl: "https://api.openai.com/v1" },
-};
+interface PerfisIa {
+  active: string;
+  profiles: PerfilIa[];
+}
 
 const KIND_LABELS: Record<LogEntry["kind"], string> = {
   in: "recebido",
@@ -274,6 +274,23 @@ const keyNote = byId<HTMLParagraphElement>("llm-key-note");
 const llmTimeout = byId<HTMLInputElement>("llm-timeout");
 const llmMaxTokens = byId<HTMLInputElement>("llm-max-tokens");
 const llmTemperature = byId<HTMLInputElement>("llm-temperature");
+const llmProfilesBox = byId<HTMLDivElement>("llm-profiles");
+const llmProfileList = byId<HTMLUListElement>("llm-profile-list");
+const llmProfileNew = byId<HTMLButtonElement>("llm-profile-new");
+const llmProfileStatus = byId<HTMLParagraphElement>("llm-profile-status");
+const llmProfileForm = byId<HTMLFormElement>("llm-profile-form");
+const llmProfileEditor = byId<HTMLDivElement>("llm-profile-editor");
+const llmProfileTitle = byId<HTMLHeadingElement>("llm-profile-title");
+const llmProfileName = byId<HTMLInputElement>("llm-profile-name");
+const llmModelList = byId<HTMLDataListElement>("llm-model-list");
+const llmProfileModels = byId<HTMLButtonElement>("llm-profile-models");
+const llmProfileTest = byId<HTMLButtonElement>("llm-profile-test");
+const llmProfileSave = byId<HTMLButtonElement>("llm-profile-save");
+const llmProfileCancel = byId<HTMLButtonElement>("llm-profile-cancel");
+const llmProfileResult = byId<HTMLParagraphElement>("llm-profile-result");
+const onbLlmModels = byId<HTMLButtonElement>("onb-llm-models");
+const onbLlmModelList = byId<HTMLDataListElement>("onb-llm-model-list");
+const onbLlmModelsResult = byId<HTMLParagraphElement>("onb-llm-models-result");
 const botName = byId<HTMLInputElement>("bot-name");
 const botTriggers = byId<HTMLInputElement>("bot-triggers");
 const botIgnore = byId<HTMLInputElement>("bot-ignore");
@@ -464,6 +481,12 @@ let searchKeyStored = false;
 let assinaturaCarregada: string | null = null;
 let painelSecaoAtual: PainelSecaoId = "ao-vivo";
 let liveAtual: LiveSettings | undefined;
+// Endereço e modelo do perfil ativo, como os campos do guia foram carregados.
+let llmCarregado = { baseUrl: "", model: "" };
+let perfisIa: PerfisIa | null = null;
+let editorPerfil: PerfilIa | undefined;
+const editorGeracao = onbGeracao();
+const guiaModelosGeracao = onbGeracao();
 const SECOES_COM_CONFIG: PainelSecaoId[] = ["personalidade", "memoria", "configuracoes"];
 
 function setStatus(el: HTMLElement, text: string, kind: "ok" | "error" | "" = ""): void {
@@ -487,7 +510,6 @@ function renderSearchKeyStatus(): void {
 
 function assinaturaFormulario(): string {
   return onbAssinaturaConfig(buildConfig(), {
-    clearApiKey: clearKeyInput.checked,
     clearObsPassword: obsClearPassword.checked,
     clearSearchKey: searchKeyClear.checked,
   });
@@ -648,10 +670,6 @@ function renderAiStatus(): void {
   aiStatusText.textContent = configuredFlag ? `IA: ${modelName}` : `IA: não configurada (padrão: ${modelName})`;
 }
 
-function normalizeUrl(url: string): string {
-  return url.trim().replace(/\/+$/, "").toLowerCase();
-}
-
 function fillForm(data: ConfigResponse): void {
   const c = data.config;
   sbEnabled.checked = c.streamerbot.enabled;
@@ -662,23 +680,7 @@ function fillForm(data: ConfigResponse): void {
   actionYoutube.value = c.streamerbot.replyActions.youtube;
   actionKick.value = c.streamerbot.replyActions.kick;
 
-  const url = normalizeUrl(c.llm.baseUrl);
-  const presetKey = Object.keys(PRESETS).find((key) => normalizeUrl(PRESETS[key].baseUrl) === url) ?? "custom";
-  presetSelect.value = presetKey;
-  llmBaseUrl.value = c.llm.baseUrl;
-  llmModel.value = c.llm.model;
-  apiKeyInput.value = "";
-  clearKeyInput.checked = false;
-  if (data.apiKeyFromEnv) {
-    keyNote.textContent = "A variável de ambiente LLM_API_KEY está definida e tem prioridade sobre a chave do arquivo.";
-    keyNote.hidden = false;
-  } else if (data.hasApiKey) {
-    keyNote.textContent = "Há uma chave salva no arquivo; deixe o campo em branco para mantê-la.";
-    keyNote.hidden = false;
-  } else {
-    keyNote.textContent = "";
-    keyNote.hidden = true;
-  }
+  preencherIaDoGuia(c.llm.baseUrl ?? "", c.llm.model ?? "");
   llmTimeout.value = String(c.llm.timeoutMs);
   llmMaxTokens.value = String(c.llm.maxTokens);
   llmTemperature.value = String(c.llm.temperature);
@@ -750,7 +752,6 @@ function fillForm(data: ConfigResponse): void {
   appMascotScale.value = String(c.appearance.mascotScale);
   renderPreview();
 
-  modelName = c.llm.model;
   configuredFlag = data.configured;
   onbConfigSalva = c;
   onbSincronizarCampos();
@@ -795,9 +796,11 @@ function buildConfig(): ConfigData {
       },
     },
     llm: {
-      baseUrl: llmBaseUrl.value.trim(),
-      model: llmModel.value.trim(),
-      apiKey: apiKeyInput.value.trim(),
+      ...onbLlmParaSalvar(llmCarregado, {
+        baseUrl: onbLlmBaseUrl.value,
+        model: onbLlmModel.value,
+        apiKey: onbLlmApiKey.value,
+      }),
       timeoutMs: num(llmTimeout),
       maxTokens: num(llmMaxTokens),
       temperature: num(llmTemperature),
@@ -1018,6 +1021,7 @@ async function loadConfig(): Promise<boolean> {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = (await response.json()) as ConfigResponse;
     fillForm(data);
+    void carregarPerfis();
     return true;
   } catch {
     showConfigError("Não foi possível carregar a configuração.");
@@ -1074,18 +1078,325 @@ copyButton.addEventListener("click", async () => {
   await onbCopiarTexto(url, copyButton, copyStatus);
 });
 
-function painelAplicarPreset(valor: string): void {
-  const preset = PRESETS[valor];
-  if (!preset) return;
-  presetSelect.value = valor;
-  onbLlmPreset.value = valor;
-  llmBaseUrl.value = preset.baseUrl;
-  if (preset.model) llmModel.value = preset.model;
-  onbLlmBaseUrl.value = llmBaseUrl.value;
-  onbLlmModel.value = llmModel.value;
+function preencherIaDoGuia(baseUrl: string, model: string): void {
+  llmCarregado = { baseUrl, model };
+  onbLlmPreset.value = onbProvedorDoEndereco(baseUrl);
+  onbLlmBaseUrl.value = baseUrl;
+  onbLlmModel.value = model;
+  onbLlmApiKey.value = "";
+  esquecerModelosDoGuia();
+  modelName = model;
+  renderAiStatus();
 }
 
-presetSelect.addEventListener("change", () => painelAplicarPreset(presetSelect.value));
+function aplicarProvedor(valor: string, endereco: HTMLInputElement, modelo: HTMLInputElement): void {
+  const preset = ONB_PRESETS[valor];
+  if (!preset) return;
+  endereco.value = preset.baseUrl;
+  if (preset.model) modelo.value = preset.model;
+}
+
+async function pedirPerfis<T>(rota: string, corpo?: unknown): Promise<T> {
+  const response = await fetch(
+    `/api/llm-profiles${rota}`,
+    corpo === undefined
+      ? undefined
+      : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) },
+  );
+  const data = (await response.json().catch(() => ({}))) as { error?: string };
+  if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
+  return data as T;
+}
+
+function motivo(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+async function carregarPerfis(): Promise<void> {
+  try {
+    aplicarPerfis(await pedirPerfis<PerfisIa>(""));
+  } catch {
+    // servidor antigo (404) ou fora do ar: o bloco de perfis continua como está
+  }
+}
+
+// Só os campos da IA são recarregados: o resto do formulário, salvo ou não, fica como está.
+function aplicarPerfis(estado: PerfisIa): void {
+  const trocou = perfisIa !== null && perfisIa.active !== estado.active;
+  perfisIa = estado;
+  llmProfilesBox.hidden = false;
+  const ativo = estado.profiles.find((perfil) => perfil.id === estado.active);
+  if (ativo && (trocou || ativo.baseUrl !== llmCarregado.baseUrl || ativo.model !== llmCarregado.model)) {
+    preencherIaDoGuia(ativo.baseUrl, ativo.model);
+    onbLlmResultado = null;
+    onbAtualizarDinamicos();
+    atualizarBarraSalvar();
+  }
+  renderPerfis();
+}
+
+function botaoDoPerfil(perfil: PerfilIa, acao: string, rotulo: string, aoClicar: () => void): HTMLButtonElement {
+  const botao = document.createElement("button");
+  botao.type = "button";
+  botao.className = "secondary";
+  botao.textContent = rotulo;
+  botao.setAttribute("aria-label", `${rotulo} ${perfil.name}`);
+  botao.dataset.perfil = perfil.id;
+  botao.dataset.acao = acao;
+  botao.addEventListener("click", aoClicar);
+  return botao;
+}
+
+function renderPerfis(): void {
+  if (!perfisIa) return;
+  llmProfileList.textContent = "";
+  for (const perfil of perfisIa.profiles) {
+    const ativo = perfil.id === perfisIa.active;
+    const item = document.createElement("li");
+    item.className = "perfil";
+
+    const info = document.createElement("div");
+    info.className = "perfil-info";
+    const nome = document.createElement("strong");
+    const semChave = !perfil.hasKey && !perfil.keyFromEnv && !onbEnderecoLocal(perfil.baseUrl);
+    nome.textContent = `${perfil.name}${ativo ? " · em uso" : ""}${semChave ? " · sem chave" : ""}`;
+    const detalhe = document.createElement("span");
+    detalhe.className = "hint";
+    detalhe.textContent = `${perfil.model} · ${perfil.baseUrl}`;
+    info.append(nome, detalhe);
+
+    const acoes = document.createElement("div");
+    acoes.className = "actions";
+    const usar = botaoDoPerfil(perfil, "usar", "Usar", () => void usarPerfil(perfil.id));
+    const apagar = botaoDoPerfil(perfil, "apagar", "Apagar", () => void apagarPerfil(perfil));
+    usar.disabled = ativo;
+    apagar.disabled = ativo;
+    acoes.append(usar, botaoDoPerfil(perfil, "editar", "Editar", () => abrirEditorPerfil(perfil)), apagar);
+
+    item.append(info, acoes);
+    llmProfileList.appendChild(item);
+  }
+}
+
+// A lista é redesenhada: o foco volta pelo id do perfil, não pelo elemento antigo.
+function focarPerfil(id: string | undefined): void {
+  const botao = Array.from(llmProfileList.querySelectorAll("button")).find(
+    (b) => b.dataset.perfil === id && b.dataset.acao === "editar",
+  );
+  (botao ?? llmProfileNew).focus();
+}
+
+async function ativarPerfil(id: string, statusEl: HTMLElement): Promise<void> {
+  try {
+    aplicarPerfis(await pedirPerfis<PerfisIa>("/activate", { id }));
+    const nome = perfisIa?.profiles.find((perfil) => perfil.id === id)?.name ?? id;
+    setStatus(statusEl, `Agora usando ${nome}.`, "ok");
+  } catch (error) {
+    setStatus(statusEl, `Não foi possível trocar de IA: ${motivo(error)}`, "error");
+  }
+}
+
+async function usarPerfil(id: string): Promise<void> {
+  await ativarPerfil(id, llmProfileStatus);
+  focarPerfil(id);
+}
+
+async function apagarPerfil(perfil: PerfilIa): Promise<void> {
+  if (!confirm(`Apagar o perfil "${perfil.name}"?`)) return;
+  try {
+    const estado = await pedirPerfis<PerfisIa>("/delete", { id: perfil.id });
+    if (editorPerfil?.id === perfil.id) fecharEditorPerfil();
+    aplicarPerfis(estado);
+    setStatus(llmProfileStatus, "Perfil apagado.", "ok");
+    llmProfileNew.focus();
+  } catch (error) {
+    setStatus(llmProfileStatus, `Não foi possível apagar: ${motivo(error)}`, "error");
+  }
+}
+
+// Endereço novo ou outro perfil: o que ainda está a caminho não vale mais.
+function descartarPedidosDoEditor(): void {
+  editorGeracao.avancar();
+  llmModelList.textContent = "";
+  setStatus(llmProfileResult, "");
+  llmProfileModels.disabled = false;
+  llmProfileTest.disabled = false;
+}
+
+function renderAvisosChave(): void {
+  keyNote.textContent = onbAvisosChave(editorPerfil, llmBaseUrl.value).join(" ");
+  keyNote.hidden = keyNote.textContent === "";
+}
+
+function abrirEditorPerfil(perfil: PerfilIa | undefined): void {
+  editorPerfil = perfil;
+  llmProfileTitle.textContent = perfil ? `Editar ${perfil.name}` : "Novo perfil";
+  llmProfileName.value = perfil?.name ?? "";
+  llmBaseUrl.value = perfil?.baseUrl ?? ONB_PRESETS.ollama.baseUrl;
+  llmModel.value = perfil?.model ?? ONB_PRESETS.ollama.model ?? "";
+  presetSelect.value = onbProvedorDoEndereco(llmBaseUrl.value);
+  apiKeyInput.value = "";
+  clearKeyInput.checked = false;
+  clearKeyInput.closest("label")!.hidden = !perfil?.hasKey;
+  descartarPedidosDoEditor();
+  renderAvisosChave();
+  llmProfileSave.disabled = false;
+  llmProfileEditor.hidden = false;
+  llmProfileName.focus();
+}
+
+function fecharEditorPerfil(): void {
+  editorPerfil = undefined;
+  apiKeyInput.value = "";
+  descartarPedidosDoEditor();
+  llmProfileEditor.hidden = true;
+}
+
+// Para buscar e testar. "Remover chave salva" marcado: sem id, o servidor não usa a chave guardada.
+function formularioDoPerfil(): { id?: string; baseUrl: string; model: string; apiKey: string } {
+  const semChaveSalva = clearKeyInput.checked && !editorPerfil?.keyFromEnv;
+  return {
+    id: semChaveSalva ? undefined : editorPerfil?.id,
+    baseUrl: llmBaseUrl.value.trim(),
+    model: llmModel.value.trim(),
+    apiKey: apiKeyInput.value.trim(),
+  };
+}
+
+async function buscarModelos(
+  corpo: { id?: string; baseUrl: string; apiKey: string },
+  lista: HTMLElement,
+  statusEl: HTMLElement,
+  button: HTMLButtonElement,
+  atual: () => boolean,
+): Promise<void> {
+  setStatus(statusEl, "Buscando modelos…");
+  const tinhaFoco = document.activeElement === button;
+  button.disabled = true;
+  try {
+    const data = await pedirPerfis<{ ok: boolean; models?: string[]; error?: string; friendly?: string }>("/models", corpo);
+    if (!atual()) return;
+    if (!data.ok) {
+      setStatus(statusEl, `Erro: ${data.friendly ?? data.error ?? "desconhecido"}`, "error");
+      return;
+    }
+    lista.textContent = "";
+    for (const modelo of data.models ?? []) {
+      const option = document.createElement("option");
+      option.value = modelo;
+      lista.appendChild(option);
+    }
+    setStatus(statusEl, `${data.models?.length ?? 0} modelo(s) encontrado(s). Escolha no campo Modelo ou digite o nome.`, "ok");
+  } catch (error) {
+    if (atual()) setStatus(statusEl, `Não foi possível buscar os modelos: ${motivo(error)}`, "error");
+  } finally {
+    if (atual()) {
+      button.disabled = false;
+      if (tinhaFoco && document.activeElement === document.body) button.focus();
+    }
+  }
+}
+
+function esquecerModelosDoGuia(): void {
+  guiaModelosGeracao.avancar();
+  onbLlmModelList.textContent = "";
+  setStatus(onbLlmModelsResult, "");
+  onbLlmModels.disabled = false;
+}
+
+llmProfileNew.addEventListener("click", () => abrirEditorPerfil(undefined));
+
+llmProfileCancel.addEventListener("click", () => {
+  const id = editorPerfil?.id;
+  fecharEditorPerfil();
+  focarPerfil(id);
+});
+
+presetSelect.addEventListener("change", () => {
+  aplicarProvedor(presetSelect.value, llmBaseUrl, llmModel);
+  descartarPedidosDoEditor();
+  renderAvisosChave();
+});
+
+llmBaseUrl.addEventListener("input", () => {
+  presetSelect.value = onbProvedorDoEndereco(llmBaseUrl.value);
+  descartarPedidosDoEditor();
+  renderAvisosChave();
+});
+
+llmProfileModels.addEventListener("click", () => {
+  const { id, baseUrl, apiKey } = formularioDoPerfil();
+  void buscarModelos({ id, baseUrl, apiKey }, llmModelList, llmProfileResult, llmProfileModels, editorGeracao.marcar());
+});
+
+llmProfileTest.addEventListener("click", async () => {
+  const atual = editorGeracao.marcar();
+  setStatus(llmProfileResult, "Testando…");
+  const tinhaFoco = document.activeElement === llmProfileTest;
+  llmProfileTest.disabled = true;
+  try {
+    const data = await pedirPerfis<LlmTestResponse>("/test", formularioDoPerfil());
+    if (!atual()) return;
+    if (data.ok) setStatus(llmProfileResult, `Resposta: ${data.text ?? ""}`, "ok");
+    else setStatus(llmProfileResult, `Erro: ${data.friendly ?? data.error ?? "desconhecido"}`, "error");
+  } catch (error) {
+    if (atual()) setStatus(llmProfileResult, `Não foi possível testar: ${motivo(error)}`, "error");
+  } finally {
+    if (atual()) {
+      llmProfileTest.disabled = false;
+      if (tinhaFoco && document.activeElement === document.body) llmProfileTest.focus();
+    }
+  }
+});
+
+llmProfileForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (llmProfileEditor.hidden) return;
+  const atual = editorGeracao.marcar();
+  const id = editorPerfil?.id;
+  llmProfileSave.disabled = true;
+  try {
+    const estado = await pedirPerfis<PerfisIa & { id: string }>("/save", {
+      id,
+      name: llmProfileName.value.trim(),
+      baseUrl: llmBaseUrl.value.trim(),
+      model: llmModel.value.trim(),
+      apiKey: apiKeyInput.value.trim(),
+      clearKey: clearKeyInput.checked,
+    });
+    const aberto = atual();
+    if (aberto) fecharEditorPerfil();
+    // O teste da IA feito antes não vale para o perfil que mudou.
+    if (estado.id === estado.active) onbLlmResultado = null;
+    aplicarPerfis(estado);
+    setStatus(llmProfileStatus, "Perfil salvo.", "ok");
+    if (aberto) focarPerfil(id);
+  } catch (error) {
+    if (atual()) setStatus(llmProfileResult, `Não foi possível salvar o perfil: ${motivo(error)}`, "error");
+  } finally {
+    llmProfileSave.disabled = false;
+  }
+});
+
+onbLlmPreset.addEventListener("change", () => {
+  aplicarProvedor(onbLlmPreset.value, onbLlmBaseUrl, onbLlmModel);
+  esquecerModelosDoGuia();
+});
+
+onbLlmBaseUrl.addEventListener("input", () => {
+  onbLlmPreset.value = onbProvedorDoEndereco(onbLlmBaseUrl.value);
+  esquecerModelosDoGuia();
+});
+
+onbLlmModels.addEventListener("click", () => {
+  void buscarModelos(
+    { id: perfisIa?.active, baseUrl: onbLlmBaseUrl.value.trim(), apiKey: onbLlmApiKey.value.trim() },
+    onbLlmModelList,
+    onbLlmModelsResult,
+    onbLlmModels,
+    guiaModelosGeracao.marcar(),
+  );
+});
 
 muteInput.addEventListener("change", async () => {
   const muted = muteInput.checked;
@@ -1285,7 +1596,6 @@ async function painelSalvarConfig(statusEl: HTMLElement, button: HTMLButtonEleme
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         config: buildConfig(),
-        clearApiKey: clearKeyInput.checked,
         clearObsPassword: obsClearPassword.checked,
         clearSearchKey: searchKeyClear.checked,
       }),
@@ -1301,9 +1611,7 @@ async function painelSalvarConfig(statusEl: HTMLElement, button: HTMLButtonEleme
     const data = (await response.json()) as { restarting: boolean; panelUrl: string };
     if (!data.restarting) {
       // Nada secreto fica no DOM; o formulário volta a ser o que foi gravado.
-      apiKeyInput.value = "";
       onbLlmApiKey.value = "";
-      clearKeyInput.checked = false;
       obsPassword.value = "";
       obsClearPassword.checked = false;
       searchKeyInput.value = "";
@@ -1795,10 +2103,6 @@ function onbContexto(): OnbContexto {
 function onbSincronizarCampos(): void {
   onbBotName.value = botName.value;
   onbBotTriggers.value = botTriggers.value;
-  onbLlmPreset.value = presetSelect.value;
-  onbLlmBaseUrl.value = llmBaseUrl.value;
-  onbLlmModel.value = llmModel.value;
-  onbLlmApiKey.value = apiKeyInput.value;
   onbSearchApiKey.value = searchKeyInput.value;
   onbTtsEnabled.checked = ttsEnabled.checked;
   onbVoiceEnabled.checked = voiceEnabled.checked;
@@ -1838,9 +2142,6 @@ function onbLigarCaixa(canonico: HTMLInputElement, espelho: HTMLInputElement): v
 
 onbLigarTexto(botName, onbBotName);
 onbLigarTexto(botTriggers, onbBotTriggers);
-onbLigarTexto(llmBaseUrl, onbLlmBaseUrl);
-onbLigarTexto(llmModel, onbLlmModel);
-onbLigarTexto(apiKeyInput, onbLlmApiKey);
 onbLigarTexto(searchKeyInput, onbSearchApiKey);
 onbLigarCaixa(ttsEnabled, onbTtsEnabled);
 onbLigarCaixa(voiceEnabled, onbVoiceEnabled);
@@ -1849,7 +2150,6 @@ onbLigarCaixa(alertsEnabled, onbAlertsEnabled);
 onbLigarCaixa(memoryEnabled, onbMemoryEnabled);
 onbLigarCaixa(spontaneousEnabled, onbSpontaneousEnabled);
 onbLigarCaixa(obsEnabled, onbObsEnabled);
-onbLlmPreset.addEventListener("change", () => painelAplicarPreset(onbLlmPreset.value));
 for (const [canonico, espelho] of [
   [actionTwitch, onbActionTwitch],
   [actionYoutube, onbActionYoutube],

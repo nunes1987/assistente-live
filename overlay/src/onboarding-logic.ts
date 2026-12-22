@@ -45,6 +45,13 @@ interface OnbContexto {
 }
 
 const ONB_PASSOS = [1, 2, 3, 4, 5, 6];
+const ONB_PRESETS: Record<string, { baseUrl: string; model?: string }> = {
+  ollama: { baseUrl: "http://127.0.0.1:11434/v1", model: "qwen3:4b" },
+  lmstudio: { baseUrl: "http://127.0.0.1:1234/v1" },
+  openrouter: { baseUrl: "https://openrouter.ai/api/v1" },
+  groq: { baseUrl: "https://api.groq.com/openai/v1" },
+  openai: { baseUrl: "https://api.openai.com/v1" },
+};
 const ONB_LLM_VALIDADE_MS = 10 * 60 * 1000;
 // Marcas de falha da IA: prefixos crus do erro ou textos do friendlyError (src/erros.ts).
 const ONB_MARCA_FALHA_IA =
@@ -325,6 +332,66 @@ function onbChipSb(info: OnbStreamerbotInfo | null): { texto: string; titulo: st
   if (info.status === "connecting") return { texto: "Streamer.bot: conectando…", titulo: `Conectando em ${endereco}` };
   const motivo = info.lastError ? ` — ${onbTraduzirErroSb(info.lastError)}` : "";
   return { texto: "Streamer.bot: desconectado", titulo: `Sem conexão com ${endereco}${motivo}` };
+}
+
+// Mesma regra do servidor para "mesmo endereço".
+function onbEnderecoLimpo(url: string): string {
+  return url.trim().replace(/\/+$/, "");
+}
+
+function onbProvedorDoEndereco(url: string): string {
+  const limpo = onbEnderecoLimpo(url).toLowerCase();
+  return Object.keys(ONB_PRESETS).find((nome) => ONB_PRESETS[nome].baseUrl === limpo) ?? "custom";
+}
+
+function onbEnderecoLocal(url: string): boolean {
+  return /^https?:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?(\/|$)/i.test(url.trim());
+}
+
+/**
+ * O que o salvar geral manda da IA: só o que a pessoa mudou nos campos do guia desde a última carga,
+ * para uma página antiga não sobrescrever o perfil ativado em outro lugar.
+ */
+function onbLlmParaSalvar(
+  carregado: { baseUrl: string; model: string },
+  atual: { baseUrl: string; model: string; apiKey: string },
+): { baseUrl?: string; model?: string; apiKey?: string } {
+  const baseUrl = atual.baseUrl.trim();
+  const model = atual.model.trim();
+  const apiKey = atual.apiKey.trim();
+  // Endereço e chave andam juntos: a chave só vai para o endereço que está na tela.
+  if (apiKey !== "") return { baseUrl, model, apiKey };
+  if (baseUrl !== carregado.baseUrl.trim()) return { baseUrl, model, apiKey };
+  return model !== carregado.model.trim() ? { model } : {};
+}
+
+function onbAvisosChave(
+  perfil: { baseUrl: string; hasKey: boolean; keyFromEnv: boolean } | undefined,
+  endereco: string,
+): string[] {
+  if (!perfil) return [];
+  const mudou = onbEnderecoLimpo(perfil.baseUrl) !== onbEnderecoLimpo(endereco);
+  const avisos: string[] = [];
+  if (mudou && perfil.hasKey) {
+    avisos.push("Mudou o endereço: digite a chave de novo; a chave salva só vale para o endereço antigo.");
+  }
+  if (perfil.keyFromEnv) {
+    avisos.push("A chave deste perfil vem da variável de ambiente LLM_API_KEY.");
+    if (mudou) avisos.push("Atenção: ao salvar, a chave da variável LLM_API_KEY passa a ir para o endereço novo.");
+  }
+  return avisos;
+}
+
+// Descarta a resposta de um pedido quando a tela que o fez já mudou.
+function onbGeracao(): { avancar(): void; marcar(): () => boolean } {
+  let atual = 0;
+  return {
+    avancar: () => void atual++,
+    marcar: () => {
+      const minha = atual;
+      return () => minha === atual;
+    },
+  };
 }
 
 // Forma canônica para comparar o formulário de configuração com o último estado carregado/salvo.

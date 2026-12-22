@@ -168,6 +168,7 @@
                       <span>Provedor</span>
                       <select id="onb-llm-preset">
                         <option value="ollama">Ollama local</option>
+                        <option value="lmstudio">LM Studio local</option>
                         <option value="openrouter">OpenRouter</option>
                         <option value="groq">Groq</option>
                         <option value="openai">OpenAI</option>
@@ -180,13 +181,22 @@
                     </label>
                     <label class="field" for="onb-llm-model">
                       <span>Modelo</span>
-                      <input id="onb-llm-model" type="text" autocomplete="off" />
+                      <input id="onb-llm-model" type="text" list="onb-llm-model-list" autocomplete="off" />
                     </label>
+                    <datalist id="onb-llm-model-list"></datalist>
                     <label class="field" for="onb-llm-api-key">
                       <span>Chave de API</span>
                       <input id="onb-llm-api-key" type="password" autocomplete="off" placeholder="deixe em branco para manter" />
                     </label>
-                    <button type="button" id="onb-check-cloud" class="secondary">Conferir</button>
+                    <div class="actions">
+                      <button type="button" id="onb-llm-models" class="secondary">Buscar modelos</button>
+                      <button type="button" id="onb-check-cloud" class="secondary">Conferir</button>
+                    </div>
+                    <p class="hint">
+                      A lista pode incluir modelos que não conversam, e achar modelos não prova que a chave funciona:
+                      salve e use Conferir.
+                    </p>
+                    <p id="onb-llm-models-result" class="status" role="status"></p>
                   </div>
                 </div>
                 <p class="hint">
@@ -767,33 +777,61 @@
             <details class="card config-group">
               <summary>IA</summary>
               <div class="details-body">
-                <label class="field" for="llm-preset">
-                  <span>Provedor</span>
-                  <select id="llm-preset">
-                    <option value="ollama">Ollama local</option>
-                    <option value="openrouter">OpenRouter</option>
-                    <option value="groq">Groq</option>
-                    <option value="openai">OpenAI</option>
-                    <option value="custom">Personalizado</option>
-                  </select>
-                </label>
-                <label class="field" for="llm-base-url">
-                  <span>URL base (compatível com OpenAI)</span>
-                  <input id="llm-base-url" type="url" />
-                </label>
-                <label class="field" for="llm-model">
-                  <span>Modelo</span>
-                  <input id="llm-model" type="text" />
-                </label>
-                <label class="field" for="llm-api-key">
-                  <span>Chave de API</span>
-                  <input id="llm-api-key" type="password" autocomplete="off" placeholder="deixe em branco para manter" />
-                </label>
-                <label class="toggle" for="llm-clear-key">
-                  <input id="llm-clear-key" type="checkbox" />
-                  <span>Remover chave salva</span>
-                </label>
-                <p id="llm-key-note" class="hint" hidden></p>
+                <div id="llm-profiles" class="perfis" hidden>
+                  <ul id="llm-profile-list" class="perfil-lista" aria-label="Perfis de IA"></ul>
+                  <div class="actions">
+                    <button type="button" id="llm-profile-new" class="secondary">Novo perfil</button>
+                  </div>
+                  <p id="llm-profile-status" class="status" role="status"></p>
+                  <div id="llm-profile-editor" class="perfil-editor" role="group" aria-labelledby="llm-profile-title" hidden>
+                    <h3 id="llm-profile-title">Novo perfil</h3>
+                    <label class="field" for="llm-profile-name">
+                      <span>Nome</span>
+                      <input id="llm-profile-name" form="llm-profile-form" type="text" maxlength="40" autocomplete="off" />
+                    </label>
+                    <label class="field" for="llm-preset">
+                      <span>Provedor</span>
+                      <select id="llm-preset" form="llm-profile-form">
+                        <option value="ollama">Ollama local</option>
+                        <option value="lmstudio">LM Studio local</option>
+                        <option value="openrouter">OpenRouter</option>
+                        <option value="groq">Groq</option>
+                        <option value="openai">OpenAI</option>
+                        <option value="custom">Personalizado</option>
+                      </select>
+                    </label>
+                    <label class="field" for="llm-base-url">
+                      <span>URL base (compatível com OpenAI)</span>
+                      <input id="llm-base-url" form="llm-profile-form" type="url" autocomplete="off" />
+                    </label>
+                    <label class="field" for="llm-model">
+                      <span>Modelo</span>
+                      <input id="llm-model" form="llm-profile-form" type="text" list="llm-model-list" autocomplete="off" />
+                    </label>
+                    <datalist id="llm-model-list"></datalist>
+                    <p class="hint">
+                      A lista pode incluir modelos que não conversam, e achar modelos não prova que a chave funciona: use
+                      Testar.
+                    </p>
+                    <label class="field" for="llm-api-key">
+                      <span>Chave de API</span>
+                      <input id="llm-api-key" form="llm-profile-form" type="password" autocomplete="off" placeholder="deixe em branco para manter" />
+                    </label>
+                    <label class="toggle" for="llm-clear-key">
+                      <input id="llm-clear-key" form="llm-profile-form" type="checkbox" />
+                      <span>Remover chave salva</span>
+                    </label>
+                    <p id="llm-key-note" class="onb-warning" role="status" hidden></p>
+                    <div class="actions">
+                      <button type="button" id="llm-profile-models" class="secondary">Buscar modelos</button>
+                      <button type="button" id="llm-profile-test" class="secondary">Testar</button>
+                      <button type="submit" id="llm-profile-save" form="llm-profile-form">Salvar perfil</button>
+                      <button type="button" id="llm-profile-cancel" class="secondary">Cancelar</button>
+                    </div>
+                    <p id="llm-profile-result" class="status" role="status"></p>
+                  </div>
+                </div>
+                <p class="hint">Tempo limite, máximo de tokens e temperatura valem para todos os perfis.</p>
                 <div class="field-row">
                   <label class="field" for="llm-timeout">
                     <span>Tempo limite (ms)</span>
@@ -1026,7 +1064,7 @@
                 <button type="submit" id="save-config">Salvar</button>
               </div>
               <p class="hint">
-                "Testar IA" usa a configuração já salva; salve antes se mudou o modelo ou a chave.
+                "Testar IA" testa o perfil em uso com a configuração já salva.
               </p>
               <p id="save-warning" class="hint">
                 Salvar já passa a valer. Só mudar a porta do painel reinicia o assistente.
@@ -1035,6 +1073,7 @@
               <p id="config-status" class="status" role="status"></p>
             </div>
           </form>
+          <form id="llm-profile-form" novalidate></form>
         </section>
 
         <section id="ajuda" class="view" aria-labelledby="titulo-ajuda" hidden>

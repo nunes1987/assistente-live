@@ -1,0 +1,113 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { stripTypeScriptTypes } from "node:module";
+import vm from "node:vm";
+
+const read = (path: string): Promise<string> => readFile(new URL(path, import.meta.url), "utf8");
+const html = await read("../overlay/panel.html");
+const ts = await read("../overlay/src/panel.ts");
+
+const context = vm.createContext({});
+vm.runInContext(
+  `${stripTypeScriptTypes(await read("../overlay/src/onboarding-logic.ts"), { mode: "strip" })}
+;globalThis.__onb = { ONB_PRESETS, onbLlmParaSalvar, onbProvedorDoEndereco, onbEnderecoLocal, onbAvisosChave, onbGeracao };`,
+  context,
+);
+const onb = (context as any).__onb;
+const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
+
+const carregado = { baseUrl: "https://a.example/v1", model: "m1" };
+
+test("perfis: endereço, modelo e chave só vão no salvar geral quando a pessoa mudou o guia", () => {
+  const enviar = (mudou: Record<string, string>) =>
+    plain(onb.onbLlmParaSalvar(carregado, { ...carregado, apiKey: "", ...mudou }));
+  assert.deepEqual(enviar({}), {});
+  assert.deepEqual(enviar({ baseUrl: " https://a.example/v1 " }), {});
+  assert.deepEqual(enviar({ model: "m2" }), { model: "m2" }, "só o modelo não sobrescreve o endereço");
+  const novo = { baseUrl: "https://b.example/v1", model: "m1", apiKey: "" };
+  assert.deepEqual(enviar({ baseUrl: novo.baseUrl }), novo);
+  // A chave digitada vai junto com o endereço que a pessoa está vendo.
+  assert.deepEqual(enviar({ apiKey: "chave-falsa" }), { ...carregado, apiKey: "chave-falsa" });
+});
+
+test("perfis: provedor preenche o endereço e o endereço aponta o provedor", () => {
+  for (const [nome, preset] of Object.entries(onb.ONB_PRESETS as Record<string, { baseUrl: string }>)) {
+    assert.equal(onb.onbProvedorDoEndereco(`${preset.baseUrl}/`), nome);
+  }
+  assert.equal(onb.ONB_PRESETS.lmstudio.baseUrl, "http://127.0.0.1:1234/v1");
+  assert.equal(onb.ONB_PRESETS.lmstudio.model, undefined);
+  assert.equal(onb.onbProvedorDoEndereco("https://outro.example/v1"), "custom");
+});
+
+test("perfis: endereço local não precisa de chave", () => {
+  for (const url of ["http://127.0.0.1:11434/v1", "http://localhost:1234/v1", "http://[::1]:8000/v1"]) {
+    assert.equal(onb.onbEnderecoLocal(url), true, url);
+  }
+  for (const url of ["https://api.openai.com/v1", "http://127.0.0.1.example.com/v1", "texto"]) {
+    assert.equal(onb.onbEnderecoLocal(url), false, url);
+  }
+});
+
+test("perfis: avisos da chave quando o endereço muda", () => {
+  const perfil = { baseUrl: "https://a.example/v1", hasKey: true, keyFromEnv: false };
+  assert.deepEqual(plain(onb.onbAvisosChave(perfil, "https://a.example/v1/")), []);
+  assert.deepEqual(plain(onb.onbAvisosChave(perfil, "https://b.example/v1")), [
+    "Mudou o endereço: digite a chave de novo; a chave salva só vale para o endereço antigo.",
+  ]);
+  const env = { ...perfil, hasKey: false, keyFromEnv: true };
+  const igual = plain(onb.onbAvisosChave(env, perfil.baseUrl)) as string[];
+  assert.equal(igual.length, 1);
+  assert.match(igual[0], /LLM_API_KEY/);
+  const mudou = plain(onb.onbAvisosChave(env, "https://b.example/v1")) as string[];
+  assert.ok(mudou.includes("Atenção: ao salvar, a chave da variável LLM_API_KEY passa a ir para o endereço novo."));
+  assert.deepEqual(plain(onb.onbAvisosChave(undefined, "https://b.example/v1")), []);
+});
+
+test("perfis: resposta que chega depois de trocar de editor é ignorada", () => {
+  const geracao = onb.onbGeracao();
+  const doPerfilA = geracao.marcar();
+  assert.equal(doPerfilA(), true);
+  geracao.avancar();
+  assert.equal(doPerfilA(), false);
+  assert.equal(geracao.marcar()(), true);
+  assert.match(ts, /const atual = editorGeracao\.marcar\(\);[\s\S]*?if \(!atual\(\)\) return;/);
+});
+
+test("perfis: o editor tem formulário próprio, fora do salvar geral", () => {
+  const geral = /<form id="config-form"[\s\S]*?<\/form>/.exec(html)?.[0] ?? "";
+  assert.ok(html.includes('<form id="llm-profile-form"'));
+  assert.doesNotMatch(geral, /<form id="llm-profile-form"/);
+  for (const id of [
+    "llm-profile-name",
+    "llm-preset",
+    "llm-base-url",
+    "llm-model",
+    "llm-api-key",
+    "llm-clear-key",
+  ]) {
+    const tag = new RegExp(`<(input|select)\\s[^>]*id="${id}"[^>]*>`).exec(geral)?.[0] ?? "";
+    assert.match(tag, /form="llm-profile-form"/, `${id}: Enter salva o perfil, nunca a configuração`);
+  }
+  assert.match(geral, /<button type="submit" id="llm-profile-save" form="llm-profile-form">Salvar perfil<\/button>/);
+  for (const [id, rotulo] of [
+    ["llm-profile-new", "Novo perfil"],
+    ["llm-profile-models", "Buscar modelos"],
+    ["llm-profile-test", "Testar"],
+    ["llm-profile-cancel", "Cancelar"],
+  ]) {
+    assert.match(geral, new RegExp(`<button type="button" id="${id}"[^>]*>${rotulo}</button>`));
+  }
+  assert.match(geral, /<datalist id="llm-model-list">/);
+  const build = /function buildConfig\(\)[\s\S]*?\n\}\n/.exec(ts)?.[0] ?? "";
+  assert.doesNotMatch(build, /\b(llmBaseUrl|llmModel|apiKeyInput|clearKeyInput)\b/);
+  assert.match(build, /onbLlmParaSalvar\(llmCarregado,/);
+  assert.doesNotMatch(ts, /clearApiKey/);
+});
+
+test("perfis: o guia tem LM Studio e Buscar modelos", () => {
+  const passo = /<section id="onb-step-2"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
+  assert.match(passo, /<option value="lmstudio">LM Studio local<\/option>/);
+  assert.match(passo, /<button type="button" id="onb-llm-models"[^>]*>Buscar modelos<\/button>/);
+  assert.match(passo, /<datalist id="onb-llm-model-list">/);
+});

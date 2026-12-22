@@ -1021,6 +1021,57 @@ details.config-group[open] > summary::before {
   box-shadow: 4px 4px 0 var(--shadow);
 }
 
+/* Perfis de IA */
+.perfis,
+.perfil-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.perfil-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.perfil {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg2);
+  overflow-wrap: anywhere;
+}
+
+.perfil-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.perfil-editor {
+  padding: 12px;
+  border: 2px solid var(--line-strong);
+  border-radius: 12px;
+}
+
+.perfil-editor h3 {
+  margin: 0;
+  font: 800 15px/1.25 "Nunito", system-ui, sans-serif;
+  color: var(--ink);
+}
+
 /* Barra fixa de alterações não salvas (fora do formulário de Configurações). */
 .unsaved-bar {
   position: fixed;
