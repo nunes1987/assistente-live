@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { Config } from "./config.ts";
+import { BEHAVIORS } from "./config.ts";
+import type { Behavior, Config } from "./config.ts";
 import type { ChatterDirectory } from "./chatters.ts";
 import type { LiveStartStore } from "./live-start.ts";
 import { formatUptime } from "./live-start.ts";
@@ -79,6 +80,20 @@ export const AFK_TOOL: ToolDefinition = {
   },
 };
 
+export const BEHAVIOR_TOOL: ToolDefinition = {
+  type: "function",
+  function: {
+    name: "mudar_comportamento",
+    description:
+      "Muda o jeito (tom) do mascote. Use só quando o streamer pedir claramente para ficar ácido/debochado, carinhoso ou voltar ao normal.",
+    parameters: {
+      type: "object",
+      properties: { comportamento: { type: "string", enum: [...BEHAVIORS] } },
+      required: ["comportamento"],
+    },
+  },
+};
+
 export const REPLAY_TOOL: ToolDefinition = {
   type: "function",
   function: {
@@ -132,6 +147,7 @@ export const FALLBACK_REACTIONS: Record<string, string> = {
   trocar_cena: "[feliz] Trocando!",
   mutar_fonte: "[neutro] Deixa comigo!",
   salvar_replay: "[feliz] Salvando o replay!",
+  mudar_comportamento: "[feliz] Deixa comigo!",
 };
 
 const MAX_CLIP_TITLE = 100;
@@ -154,6 +170,7 @@ export interface ToolDeps {
   appendNote(fileName: string, line: string): void;
   search?: SearchAccess;
   setAfk?: (on: boolean) => void;
+  setBehavior?: (behavior: Behavior) => void;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -296,6 +313,19 @@ export function createTools(deps: ToolDeps) {
     return { ok: true, ligado: args.ligado };
   }
 
+  async function mudarComportamento(args: Record<string, unknown>): Promise<ToolResult> {
+    if (!deps.setBehavior) return { ok: false, motivo: "ferramenta_desconhecida" };
+    const comportamento = BEHAVIORS.find((behavior) => behavior === args.comportamento);
+    if (comportamento === undefined) return { ok: false, motivo: "argumento_invalido" };
+    try {
+      deps.setBehavior(comportamento);
+    } catch (err) {
+      log(`Falha ao mudar o comportamento: ${err instanceof Error ? err.message : String(err)}`);
+      return { ok: false, motivo: "falha" };
+    }
+    return { ok: true, comportamento };
+  }
+
   function matchOption(options: string[], value: unknown): string | null {
     if (typeof value !== "string") return null;
     const wanted = normalizeForMatch(value).trim();
@@ -363,6 +393,8 @@ export function createTools(deps: ToolDeps) {
         return mutarFonte(safeArgs);
       case "salvar_replay":
         return salvarReplay();
+      case "mudar_comportamento":
+        return mudarComportamento(safeArgs);
       default:
         return { ok: false, motivo: "ferramenta_desconhecida" };
     }
@@ -371,6 +403,7 @@ export function createTools(deps: ToolDeps) {
   let definitions = TOOL_DEFINITIONS;
   if (deps.search) definitions = [...definitions, SEARCH_TOOL];
   if (deps.setAfk) definitions = [...definitions, AFK_TOOL];
+  if (deps.setBehavior) definitions = [...definitions, BEHAVIOR_TOOL];
   if (deps.voice.scenes.length > 0) definitions = [...definitions, sceneTool(deps.voice.scenes)];
   if (deps.voice.sources.length > 0) definitions = [...definitions, sourceTool(deps.voice.sources)];
   definitions = [...definitions, REPLAY_TOOL];

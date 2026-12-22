@@ -3,6 +3,7 @@ import { parseReply, SEARCH_VOICE_RULE } from "./llm.ts";
 import type { Expression, LlmMessage, LlmReply, ToolLlm } from "./llm.ts";
 import { FALLBACK_REACTIONS } from "./tools.ts";
 import type { Tools } from "./tools.ts";
+import type { History } from "./historico.ts";
 
 export const VOICE_RULES = [
   "Regras fixas da voz:",
@@ -19,8 +20,9 @@ export function buildVoiceSystemPrompt(persona: string, searchActive = false): s
   return `${persona.trim()}\n\n${rules}`;
 }
 
-export function buildVoiceUserMessage(transcript: string, chatters: Chatter[]): string {
+export function buildVoiceUserMessage(transcript: string, chatters: Chatter[], historyBlock = ""): string {
   const lines = [`Mensagem do streamer (transcrição): ${transcript}`];
+  if (historyBlock !== "") lines.unshift(historyBlock, "");
   if (chatters.length > 0) {
     const names = chatters
       .slice(0, 50)
@@ -91,6 +93,11 @@ export function fallbackResultLine(toolName: string, result: Record<string, unkn
     if (asString(result.motivo) === "fonte_desconhecida") return "[pensando] Não conheço essa fonte.";
     return "[neutro] Não consegui mudar essa fonte agora.";
   }
+  if (toolName === "mudar_comportamento") {
+    if (!ok) return "[neutro] Não consegui mudar meu jeito agora.";
+    const modo = result.comportamento === "acido" ? "ácido" : asString(result.comportamento);
+    return `[feliz] Pronto, agora tô no modo ${modo}!`;
+  }
   if (toolName === "salvar_replay") {
     return ok ? "[feliz] Replay salvo!" : "[neutro] Não consegui salvar o replay agora.";
   }
@@ -105,6 +112,7 @@ export interface VoiceDeps {
   speak(text: string, expression: Expression): Promise<void>;
   record(text: string): void;
   error?: (line: string) => void;
+  history?: History;
 }
 
 export interface Voice {
@@ -136,8 +144,9 @@ export function createVoice(deps: VoiceDeps): Voice {
       const searchActive = deps.tools.definitions.some((tool) => tool.function.name === "pesquisar_web");
       const baseMessages: LlmMessage[] = [
         { role: "system", content: buildVoiceSystemPrompt(deps.getPersona(), searchActive) },
-        { role: "user", content: buildVoiceUserMessage(transcript, chatters) },
+        { role: "user", content: buildVoiceUserMessage(transcript, chatters, deps.history?.block()) },
       ];
+      deps.history?.add("Streamer (voz)", transcript);
 
       let first;
       try {
