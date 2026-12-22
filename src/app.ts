@@ -39,15 +39,6 @@ const HEALTH_LINES: Record<HealthKind, string> = {
   obs_caiu: "Xi, perdi o contato com o OBS!",
 };
 
-function fileHasApiKey(path: string): boolean {
-  try {
-    const raw = JSON.parse(readFileSync(path, "utf8")) as { llm?: { apiKey?: unknown } } | null;
-    return typeof raw?.llm?.apiKey === "string" && raw.llm.apiKey !== "";
-  } catch {
-    return false;
-  }
-}
-
 function fileHasObsPassword(path: string): boolean {
   try {
     const raw = JSON.parse(readFileSync(path, "utf8")) as { obs?: { password?: unknown } } | null;
@@ -111,7 +102,10 @@ async function main(): Promise<void> {
     persist: (fields) => {
       // Never write the in-memory config: it may hold keys that came from env vars.
       const copy = admin.getConfig().config;
-      writeConfig(CONFIG_PATH, { ...copy, bot: { ...copy.bot, ...fields } }, false, false, false);
+      // Without address, model and key: the file's active profile stays as it is.
+      const { timeoutMs, maxTokens, temperature } = copy.llm;
+      const llm = { timeoutMs, maxTokens, temperature };
+      writeConfig(CONFIG_PATH, { ...copy, llm, bot: { ...copy.bot, ...fields } }, false, false, false);
     },
   });
 
@@ -369,11 +363,12 @@ async function main(): Promise<void> {
     getConfig: () => {
       const copy = structuredClone(config);
       copy.llm.apiKey = "";
+      for (const profile of copy.llm.profiles ?? []) profile.apiKey = "";
       copy.obs.password = "";
       copy.search.apiKey = "";
       return {
         config: copy,
-        hasApiKey: fileHasApiKey(CONFIG_PATH),
+        hasApiKey: (config.llm.profiles ?? []).some((p) => p.id === config.llm.activeProfile && p.apiKey !== ""),
         hasObsPassword: fileHasObsPassword(CONFIG_PATH),
         apiKeyFromEnv: process.env.LLM_API_KEY !== undefined && process.env.LLM_API_KEY !== "",
         searchKeyFromEnv: process.env.TAVILY_API_KEY !== undefined && process.env.TAVILY_API_KEY.trim() !== "",

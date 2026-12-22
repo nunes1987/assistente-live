@@ -400,6 +400,7 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
       const stored = admin.getConfig();
       const config = structuredClone(stored.config);
       config.llm.apiKey = "";
+      for (const profile of config.llm.profiles ?? []) profile.apiKey = "";
       config.obs.password = "";
       config.search.apiKey = "";
       sendJson(res, 200, {

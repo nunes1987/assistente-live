@@ -82,7 +82,8 @@ function writeConfigFile(path: string, config: Config): Buffer {
 
 function readStoredKey(path: string): string {
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as { llm?: { apiKey?: unknown } };
+    const parsed = JSON.parse(readFileSync(path, "utf8")) as { llm?: { apiKey?: unknown; profiles?: Array<{ apiKey: string }> } };
+    if (parsed.llm?.profiles?.length) return parsed.llm.profiles![0].apiKey;
     return typeof parsed.llm?.apiKey === "string" ? parsed.llm.apiKey : "";
   } catch {
     return "";
@@ -305,6 +306,8 @@ test("loadConfigOrDefault sem arquivo devolve padrões, configured false e não 
     snapshot.memory.notes = false;
     snapshot.spontaneous.enabled = false;
     snapshot.obs.enabled = false;
+    const { baseUrl, model, apiKey } = snapshot.llm;
+    snapshot.llm.profiles = [{ id: "padrao", name: "Minha IA", baseUrl, model, apiKey }];
     withEnvKey(undefined, () => {
       const first = loadConfigOrDefault(cfgPath);
       assert.equal(first.configured, false);
@@ -389,7 +392,7 @@ test("saveConfig grava UTF-8 sem BOM, JSON de 2 espaços com quebra final e não
     const parsed = JSON.parse(text) as Config;
     assert.equal(text, `${JSON.stringify(parsed, null, 2)}\n`);
     assert.equal(parsed.server.port, 4020);
-    assert.equal(parsed.llm.apiKey, FILE_KEY);
+    assert.equal(parsed.llm.profiles![0].apiKey, FILE_KEY);
     assert.ok(!existsSync(join(dir, "config.json.tmp")));
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -461,7 +464,7 @@ test("saveConfig trata config.json existente malformado como sem chave (decisão
     writeFileSync(cfgPath, "{ quebrado", "utf8");
     saveConfigFile(cfgPath, configWith((c) => { c.llm.apiKey = ""; c.server.port = 4030; }), false);
     const parsed = JSON.parse(readFileSync(cfgPath, "utf8")) as Config;
-    assert.equal(parsed.llm.apiKey, "");
+    assert.equal(parsed.llm.profiles![0].apiKey, "");
     assert.equal(parsed.server.port, 4030);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -567,7 +570,7 @@ test("POST /api/config mantém, troca e limpa a chave e responde com panelUrl na
         const keepText = keepRaw.toString("utf8");
         const keepParsed = JSON.parse(keepText) as Config;
         assert.equal(keepText, `${JSON.stringify(keepParsed, null, 2)}\n`);
-        assert.equal(keepParsed.llm.apiKey, FILE_KEY);
+        assert.equal(keepParsed.llm.profiles![0].apiKey, FILE_KEY);
         assert.equal(keepParsed.server.port, 4567);
         assert.ok(!keepText.includes(ENV_KEY));
         assert.ok(!existsSync(join(dir, "config.json.tmp")));
@@ -580,7 +583,7 @@ test("POST /api/config mantém, troca e limpa a chave e responde com panelUrl na
           panelUrl: "http://127.0.0.1:4568/panel",
         });
         const replaced = JSON.parse(readFileSync(cfgPath, "utf8")) as Config;
-        assert.equal(replaced.llm.apiKey, "sk-test-FAKE-NEW-1");
+        assert.equal(replaced.llm.profiles![0].apiKey, "sk-test-FAKE-NEW-1");
         assert.equal(replaced.server.port, 4568);
 
         const clearConfig = configWith((c) => { c.llm.apiKey = "sk-test-FAKE-NEW-2"; c.server.port = 4569; });
@@ -591,7 +594,7 @@ test("POST /api/config mantém, troca e limpa a chave e responde com panelUrl na
           panelUrl: "http://127.0.0.1:4569/panel",
         });
         const clearedText = readFileSync(cfgPath, "utf8");
-        assert.equal((JSON.parse(clearedText) as Config).llm.apiKey, "");
+        assert.equal((JSON.parse(clearedText) as Config).llm.profiles![0].apiKey, "");
         assert.ok(!clearedText.includes("sk-test-FAKE-NEW-2"));
         assert.ok(!clearedText.includes(ENV_KEY));
       });
@@ -1246,7 +1249,7 @@ test("app real: POST /api/config válido grava a porta nova, responde panelUrl e
     const parsed = JSON.parse(text) as Config;
     assert.equal(text, `${JSON.stringify(parsed, null, 2)}\n`);
     assert.equal(parsed.server.port, newPort);
-    assert.equal(parsed.llm.apiKey, newKey);
+    assert.equal(parsed.llm.profiles![0].apiKey, newKey);
     assert.ok(!text.includes(ENV_KEY));
     assert.ok(!existsSync(join(app.dir, "config.json.tmp")));
   });

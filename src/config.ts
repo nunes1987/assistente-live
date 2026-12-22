@@ -73,6 +73,23 @@ export interface Obs {
   password: string;
 }
 
+export interface LlmProfile {
+  id: string;
+  name: string;
+  baseUrl: string;
+  model: string;
+  apiKey: string;
+  reasoningEffort?: ReasoningEffort;
+}
+
+/** The only profile that receives LLM_API_KEY; also the one an old config file becomes. */
+export const DEFAULT_PROFILE_ID = "padrao";
+export const MAX_PROFILES = 20;
+const MAX_PROFILE_NAME_CHARS = 40;
+
+/** A parsed llm section: the profile list is there. */
+export type ProfiledLlm = Config["llm"] & { activeProfile: string; profiles: LlmProfile[] };
+
 export interface Config {
   server: { port: number };
   streamerbot: {
@@ -83,6 +100,10 @@ export interface Config {
     replyActions: ReplyActions;
   };
   llm: {
+    // Parsing always fills these two; optional only for llm sections built by hand.
+    activeProfile?: string;
+    profiles?: LlmProfile[];
+    // baseUrl, model, apiKey and reasoningEffort are the active profile's (useActiveProfile).
     baseUrl: string;
     model: string;
     apiKey: string;
@@ -134,6 +155,9 @@ export const DEFAULT_CONFIG: Config = {
     },
   },
   llm: {
+    // Empty until parsed: the four fields below become the "padrao" profile.
+    activeProfile: DEFAULT_PROFILE_ID,
+    profiles: [],
     baseUrl: "http://127.0.0.1:11434/v1",
     model: "qwen3:4b",
     apiKey: "",
@@ -227,6 +251,7 @@ function firstRunConfig(): Config {
   config.memory.notes = false;
   config.spontaneous.enabled = false;
   config.obs.enabled = false;
+  config.llm.profiles = normalizeProfiles(config.llm);
   return config;
 }
 
@@ -327,6 +352,47 @@ function trimNameList(value: unknown): unknown {
   return (value as string[]).map((item) => item.trim()).filter((item) => item !== "");
 }
 
+function requireLlmUrl(value: unknown, field: string): string {
+  const text = requireString(value, field);
+  let parsed: URL;
+  try {
+    parsed = new URL(text);
+  } catch {
+    fail(`${field} deve ser uma URL http(s) válida`);
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    fail(`${field} deve ser uma URL http(s) válida`);
+  }
+  if (parsed.username !== "" || parsed.password !== "") fail(`${field} não pode ter usuário ou senha`);
+  return text;
+}
+
+export { requireLlmUrl };
+
+function validateProfiles(profiles: LlmProfile[]): void {
+  if (profiles.length > MAX_PROFILES) fail(`llm.profiles: o máximo é de ${MAX_PROFILES} perfis`);
+  const ids = new Set<string>();
+  const names = new Set<string>();
+  profiles.forEach((profile, i) => {
+    const field = `llm.profiles[${i}]`;
+    requireString(profile.id, `${field}.id`);
+    if (ids.has(profile.id)) fail(`${field}.id está repetido`);
+    ids.add(profile.id);
+    const name = requireString(profile.name, `${field}: o nome`);
+    if (name.length > MAX_PROFILE_NAME_CHARS) {
+      fail(`${field}: o nome deve ter no máximo ${MAX_PROFILE_NAME_CHARS} caracteres`);
+    }
+    if (names.has(name.toLowerCase())) fail(`${field}: o nome já está em outro perfil`);
+    names.add(name.toLowerCase());
+    requireLlmUrl(profile.baseUrl, `${field}.baseUrl`);
+    requireString(profile.model, `${field}.model`);
+    requireString(profile.apiKey, `${field}.apiKey`, true);
+    if (profile.reasoningEffort !== undefined) {
+      requireEnum(profile.reasoningEffort, `${field}.reasoningEffort`, REASONING_EFFORTS);
+    }
+  });
+}
+
 function validate(raw: Config): void {
   requireInt(raw.server.port, "server.port", 1, 65535);
 
@@ -340,16 +406,7 @@ function validate(raw: Config): void {
   requireString(raw.streamerbot.replyActions.youtube, "streamerbot.replyActions.youtube");
   requireString(raw.streamerbot.replyActions.kick, "streamerbot.replyActions.kick");
 
-  requireString(raw.llm.baseUrl, "llm.baseUrl");
-  let parsed: URL;
-  try {
-    parsed = new URL(raw.llm.baseUrl);
-  } catch {
-    fail("llm.baseUrl deve ser uma URL http(s) válida");
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    fail("llm.baseUrl deve ser uma URL http(s) válida");
-  }
+  requireLlmUrl(raw.llm.baseUrl, "llm.baseUrl");
   requireString(raw.llm.model, "llm.model");
   requireString(raw.llm.apiKey, "llm.apiKey", true);
   requireInt(raw.llm.timeoutMs, "llm.timeoutMs", 1);
@@ -363,6 +420,8 @@ function validate(raw: Config): void {
       fail(`llm.reasoningEffort deve ser um de: ${REASONING_EFFORTS.join(", ")}`);
     }
   }
+
+  validateProfiles(raw.llm.profiles ?? []);
 
   requireString(raw.bot.name, "bot.name");
   const triggers = requireStringArray(raw.bot.triggers, "bot.triggers");
@@ -467,6 +526,50 @@ function validate(raw: Config): void {
   requireString(raw.obs.password, "obs.password", true);
 }
 
+// Keeps only the known profile fields; an old file (no profiles) becomes the "padrao" profile.
+function normalizeProfiles(llm: Config["llm"]): LlmProfile[] {
+  const list: unknown = llm.profiles ?? [];
+  if (!Array.isArray(list)) fail("llm.profiles deve ser uma lista");
+  const source: unknown[] =
+    list.length > 0
+      ? list
+      : [
+          {
+            id: DEFAULT_PROFILE_ID,
+            name: "Minha IA",
+            baseUrl: llm.baseUrl,
+            model: llm.model,
+            apiKey: llm.apiKey,
+            reasoningEffort: llm.reasoningEffort,
+          },
+        ];
+  return source.map((item, i) => {
+    if (!isObject(item)) fail(`llm.profiles[${i}] deve ser um objeto`);
+    const profile = {
+      id: item.id,
+      name: typeof item.name === "string" ? item.name.trim() : item.name,
+      baseUrl: item.baseUrl,
+      model: item.model,
+      apiKey: item.apiKey ?? "",
+    } as LlmProfile;
+    if (item.reasoningEffort !== undefined) profile.reasoningEffort = item.reasoningEffort as ReasoningEffort;
+    return profile;
+  });
+}
+
+/** The one place that fills the effective llm fields. `envKey` only reaches the "padrao" profile. */
+function useActiveProfile(llm: Config["llm"], envKey = ""): void {
+  const profiles = llm.profiles ?? [];
+  const active = profiles.find((profile) => profile.id === llm.activeProfile) ?? profiles[0];
+  if (active === undefined) return;
+  llm.activeProfile = active.id;
+  llm.baseUrl = active.baseUrl;
+  llm.model = active.model;
+  llm.apiKey = active.id === DEFAULT_PROFILE_ID && envKey !== "" ? envKey : active.apiKey;
+  if (active.reasoningEffort === undefined) delete llm.reasoningEffort;
+  else llm.reasoningEffort = active.reasoningEffort;
+}
+
 function mergeRaw(raw: Record<string, unknown>): Config {
   const merged: Config = {
     server: mergeSection(DEFAULT_CONFIG.server, raw.server, "server"),
@@ -526,6 +629,8 @@ function mergeRaw(raw: Record<string, unknown>): Config {
       "streamerbot.replyActions",
     );
   }
+  merged.llm.profiles = normalizeProfiles(merged.llm);
+  useActiveProfile(merged.llm);
   // Legacy bot.personality now lives in personalidade.md; ignore it and drop it on save.
   delete (merged.bot as unknown as Record<string, unknown>).personality;
   return merged;
@@ -533,10 +638,7 @@ function mergeRaw(raw: Record<string, unknown>): Config {
 
 /** Env keys win in memory; they are never written to config.json. */
 export function applyEnvKey(config: Config): void {
-  const envKey = process.env.LLM_API_KEY;
-  if (envKey !== undefined && envKey !== "") {
-    config.llm.apiKey = envKey;
-  }
+  useActiveProfile(config.llm, process.env.LLM_API_KEY ?? "");
   const envSearchKey = process.env.TAVILY_API_KEY;
   if (envSearchKey !== undefined && envSearchKey.trim() !== "") {
     config.search.apiKey = envSearchKey.trim();
@@ -599,31 +701,46 @@ export function loadConfigOrDefault(path = "config.json"): { config: Config; con
   return { config: parseConfigText(text, path), configured: true };
 }
 
-function currentFileKey(path: string): string {
+function currentFileLlm(path: string): Record<string, unknown> {
   try {
     const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
-    if (isObject(raw) && isObject(raw.llm) && typeof raw.llm.apiKey === "string") return raw.llm.apiKey;
+    if (isObject(raw) && isObject(raw.llm)) return raw.llm;
   } catch {
-    // missing or malformed current file: no key to preserve
+    // missing or malformed current file: nothing to preserve
   }
-  return "";
+  return {};
 }
 
-function currentFileReasoningEffort(path: string): ReasoningEffort | undefined {
-  try {
-    const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
-    if (
-      isObject(raw) &&
-      isObject(raw.llm) &&
-      typeof raw.llm.reasoningEffort === "string" &&
-      REASONING_EFFORTS.includes(raw.llm.reasoningEffort as ReasoningEffort)
-    ) {
-      return raw.llm.reasoningEffort as ReasoningEffort;
-    }
-  } catch {
-    // missing or malformed current file
-  }
-  return undefined;
+export function sameAddress(a: string, b: string): boolean {
+  const clean = (url: string) => url.trim().replace(/\/+$/, "");
+  return clean(a) === clean(b);
+}
+
+/**
+ * The incoming llm section on top of the file's profiles: the loose baseUrl/model/apiKey apply to the
+ * active profile (absent = unchanged), and profiles sent by the caller are ignored.
+ */
+function mergeIncomingLlm(path: string, incoming: Record<string, unknown>, clearApiKey: boolean) {
+  const file = mergeSection(DEFAULT_CONFIG.llm, currentFileLlm(path), "llm");
+  if (!REASONING_EFFORTS.includes(file.reasoningEffort as ReasoningEffort)) delete file.reasoningEffort;
+  const profiles = normalizeProfiles(file);
+  const active = profiles.find((profile) => profile.id === file.activeProfile) ?? profiles[0];
+  const {
+    activeProfile: _activeProfile,
+    profiles: _profiles,
+    baseUrl,
+    model,
+    apiKey,
+    reasoningEffort,
+    ...shared
+  } = incoming;
+  const next: Record<string, unknown> = { ...active };
+  if (baseUrl !== undefined) next.baseUrl = baseUrl;
+  if (model !== undefined) next.model = model;
+  if (reasoningEffort !== undefined) next.reasoningEffort = reasoningEffort;
+  const kept = typeof next.baseUrl === "string" && sameAddress(active.baseUrl, next.baseUrl) ? active.apiKey : "";
+  next.apiKey = clearApiKey ? "" : apiKey === undefined || apiKey === "" ? kept : apiKey;
+  return { ...shared, activeProfile: active.id, profiles: profiles.map((p) => (p === active ? next : p)) };
 }
 
 function currentFileLiveFields(path: string): Record<string, unknown> {
@@ -670,8 +787,6 @@ export function saveConfig(
   clearObsPassword = false,
   clearSearchKey = false,
 ): Config {
-  const fileKey = currentFileKey(path);
-  const fileReasoningEffort = currentFileReasoningEffort(path);
   const fileObsPassword = currentFileObsPassword(path);
   const fileSearchKey = currentFileSearchKey(path);
   const fileLiveFields = currentFileLiveFields(path);
@@ -682,17 +797,9 @@ export function saveConfig(
   }
   if (isObject(blob)) {
     const withLlm: Record<string, unknown> = blob.llm === undefined ? { ...blob, llm: {} } : blob;
-    if (isObject(withLlm.llm)) {
-      const incoming = withLlm.llm.apiKey;
-      const key = clearApiKey ? "" : incoming === undefined || incoming === "" ? fileKey : incoming;
-      const nextLlm: Record<string, unknown> = { ...withLlm.llm, apiKey: key };
-      if (nextLlm.reasoningEffort === undefined && fileReasoningEffort !== undefined) {
-        nextLlm.reasoningEffort = fileReasoningEffort;
-      }
-      blob = { ...withLlm, llm: nextLlm };
-    } else {
-      blob = withLlm;
-    }
+    blob = isObject(withLlm.llm)
+      ? { ...withLlm, llm: mergeIncomingLlm(path, withLlm.llm, clearApiKey) }
+      : withLlm;
   }
   if (isObject(blob)) {
     const withObs: Record<string, unknown> = blob.obs === undefined ? { ...blob, obs: {} } : blob;
@@ -718,8 +825,37 @@ export function saveConfig(
     }
   }
   const cfg = parseConfig(blob);
-  const tmp = `${path}.tmp`;
-  writeFileSync(tmp, JSON.stringify(cfg, null, 2) + "\n", "utf8");
-  renameSync(tmp, path);
+  writeConfigFile(path, cfg);
   return cfg;
+}
+
+/** Reading or writing config.json failed; the message has local paths and is only for the log. */
+export class ConfigFileError extends Error {}
+
+// The effective llm fields are not written: the file only has the profiles (and never an env key).
+function writeConfigFile(path: string, config: Config): void {
+  const { timeoutMs, maxTokens, temperature, activeProfile, profiles } = config.llm;
+  const file = { ...config, llm: { timeoutMs, maxTokens, temperature, activeProfile, profiles } };
+  try {
+    const tmp = `${path}.tmp`;
+    writeFileSync(tmp, JSON.stringify(file, null, 2) + "\n", "utf8");
+    renameSync(tmp, path);
+  } catch (err) {
+    throw new ConfigFileError(err instanceof Error ? err.message : String(err));
+  }
+}
+
+/** Changes the saved profiles, starting from the file (not from memory, which may hold env keys). */
+export function updateProfiles(path: string, change: (llm: ProfiledLlm) => void): Config {
+  let config: Config;
+  try {
+    config = parseConfig(JSON.parse(readFileSync(path, "utf8")));
+  } catch (err) {
+    throw new ConfigFileError(err instanceof Error ? err.message : String(err));
+  }
+  change(config.llm as ProfiledLlm);
+  useActiveProfile(config.llm);
+  validate(config);
+  writeConfigFile(path, config);
+  return config;
 }

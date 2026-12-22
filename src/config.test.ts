@@ -179,11 +179,11 @@ test("saveConfig keeps the current file key when input key is empty or missing",
     const saved = saveConfig(path, { server: { port: 4002 }, llm: { apiKey: "" } }, false);
     assert.equal(saved.llm.apiKey, "old-key");
     assert.equal(saved.server.port, 4002);
-    assert.equal(JSON.parse(readFileSync(path, "utf8")).llm.apiKey, "old-key");
+    assert.equal(JSON.parse(readFileSync(path, "utf8")).llm.profiles[0].apiKey, "old-key");
 
     const savedMissing = saveConfig(path, { server: { port: 4003 } }, false);
     assert.equal(savedMissing.llm.apiKey, "old-key");
-    assert.equal(JSON.parse(readFileSync(path, "utf8")).llm.apiKey, "old-key");
+    assert.equal(JSON.parse(readFileSync(path, "utf8")).llm.profiles[0].apiKey, "old-key");
   });
 });
 
@@ -192,11 +192,11 @@ test("saveConfig replaces the key when a new one is given and clears it with the
     writeFileSync(path, JSON.stringify({ llm: { apiKey: "old-key" } }), "utf8");
     const replaced = saveConfig(path, { llm: { apiKey: "new-key" } }, false);
     assert.equal(replaced.llm.apiKey, "new-key");
-    assert.equal(JSON.parse(readFileSync(path, "utf8")).llm.apiKey, "new-key");
+    assert.equal(JSON.parse(readFileSync(path, "utf8")).llm.profiles[0].apiKey, "new-key");
 
     const cleared = saveConfig(path, { llm: { apiKey: "new-key" } }, true);
     assert.equal(cleared.llm.apiKey, "");
-    assert.equal(JSON.parse(readFileSync(path, "utf8")).llm.apiKey, "");
+    assert.equal(JSON.parse(readFileSync(path, "utf8")).llm.profiles[0].apiKey, "");
   });
 });
 
@@ -206,7 +206,8 @@ test("saveConfig writes 2-space JSON without BOM and leaves no tmp file", () => 
     const bytes = readFileSync(path);
     assert.notEqual(bytes[0], 0xef, "arquivo não deve começar com BOM");
     const text = bytes.toString("utf8");
-    assert.equal(text, JSON.stringify(saved, null, 2) + "\n");
+    assert.equal(text, JSON.stringify(JSON.parse(text), null, 2) + "\n");
+    assert.equal(JSON.parse(text).server.port, saved.server.port);
     assert.equal(existsSync(path + ".tmp"), false);
   });
 });
@@ -586,7 +587,7 @@ test("saveConfig accepts an old config without search and fills the defaults", (
       assert.deepEqual(saved.search, { enabled: true, cooldownSeconds: 30, apiKey: "" });
       const text = readFileSync(path, "utf8");
       assert.equal(JSON.parse(text).search.cooldownSeconds, 30);
-      assert.equal(JSON.parse(text).llm.apiKey, "old-key");
+      assert.equal(JSON.parse(text).llm.profiles[0].apiKey, "old-key");
       assert.equal(existsSync(join(dir, "config.json.tmp")), false);
     });
   });
