@@ -1465,7 +1465,9 @@ test("app real: configuração inválida ou falha de gravação não muda a mem�
       assert.equal((await postJson(app.port, "/api/config", { config: next })).status, 400);
       next.moderation.maxQueue = 3;
       mkdirSync(`${app.configPath}.tmp`); // a gravação falha
-      assert.equal((await postJson(app.port, "/api/config", { config: next })).status, 400);
+      const failed = await postJson(app.port, "/api/config", { config: next });
+      assert.equal(failed.status, 500);
+      assert.deepEqual(failed.json(), { error: "Não foi possível salvar a configuração" });
       assert.ok(readFileSync(app.configPath).equals(before));
       await postJson(app.port, "/api/llm-test", {});
       assert.equal(llmRequest(fake.calls[0]).model, "modelo-fake");
@@ -1583,5 +1585,30 @@ test("app real: ativar outro perfil vale no próximo pedido, o em andamento term
   } finally {
     await a.close();
     await b.close();
+  }
+});
+
+test("app real: OBS que recusou a senha tenta de novo ao salvar", async () => {
+  let total = 0;
+  const obs = new WebSocketServer({ port: 0, host: "127.0.0.1", handleProtocols: (protocols) => [...protocols][0] ?? false });
+  await new Promise<void>((resolve) => obs.once("listening", () => resolve()));
+  obs.on("connection", (ws) => {
+    total++;
+    ws.close(4009);
+  });
+  const config = appConfig({ port: await getFreePort(), llmBaseUrl: "http://127.0.0.1:9/v1" });
+  Object.assign(config.obs, { enabled: true, port: (obs.address() as { port: number }).port });
+  const status = async (app: RunningApp) =>
+    ((await httpCall(app.port, "GET", "/api/state")).json() as { obs: string }).obs;
+  try {
+    await withApp(config, undefined, async (app) => {
+      await until(async () => (await status(app)) === "auth_failed", "senha recusada");
+      assert.equal(total, 1);
+      // A senha foi arrumada no OBS: os dados de conexão salvos são os mesmos.
+      await save(app, config);
+      await until(() => total === 2, "nova tentativa");
+    });
+  } finally {
+    await new Promise<void>((resolve) => obs.close(() => resolve()));
   }
 });

@@ -480,7 +480,13 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
           clearSearchKey === true,
         );
       } catch (err) {
-        sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+        const message = err instanceof Error ? err.message : String(err);
+        if (err instanceof ConfigFileError) {
+          console.error(redact(`Falha ao salvar a configuração: ${message}`));
+          sendJson(res, 500, { error: "Não foi possível salvar a configuração" });
+          return;
+        }
+        sendJson(res, 400, { error: message });
         return;
       }
       const restarting = result.restarting !== false;

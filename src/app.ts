@@ -245,7 +245,7 @@ async function main(): Promise<void> {
   });
 
   // Runs after config.json was written, so nothing here may fail the save.
-  function applySaved(next: Config): void {
+  function applySaved(next: Config, retryObs = false): void {
     applyEnvKey(next);
     const before = connectionKeys();
     const changed = applyConfig(config, next);
@@ -257,7 +257,7 @@ async function main(): Promise<void> {
     }
     const after = connectionKeys();
     if (after.streamerbot !== before.streamerbot) startStreamerbot();
-    if (after.obs !== before.obs) startObs();
+    if (after.obs !== before.obs || retryObs) startObs();
     if (changed.has("search")) warnSearchWithoutKey();
     pipeline.syncSpontaneous();
     if (changed.has("appearance")) server?.broadcast({ type: "appearance", appearance: config.appearance });
@@ -395,7 +395,8 @@ async function main(): Promise<void> {
       const panelUrl = `http://127.0.0.1:${saved.server.port}/panel`;
       // A new port needs a new process: leave the memory alone and restart.
       if (saved.server.port !== config.server.port) return { panelUrl, restarting: true };
-      applySaved(saved);
+      // A refused password stops the OBS client for good: saving again is the user's retry.
+      applySaved(saved, obs?.status() === "auth_failed");
       return { panelUrl, restarting: false };
     },
     testLlm: async () => {
