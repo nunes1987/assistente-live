@@ -18,6 +18,7 @@ Um painel local permite silenciar o mascote e enviar mensagens de teste sem pass
 - **Qualquer LLM compatível com OpenAI**: Ollama local (padrão), OpenRouter, Groq ou outro endpoint.
 - **Overlay no OBS**: mascote com expressões, balão animado, tema e fontes configuráveis.
 - **Fala as respostas**: voz Edge TTS e comandos de voz para clipe, timeout, notas, cenas e fontes do OBS e replay.
+- **Entra na conversa**: lembra o papo recente, sabe o jogo e a hora, atende pelo nome e tem modo ácido ou carinhoso.
 - **Cuida do chat**: modo AFK, conversa espontânea, alertas da live e memória dos viewers.
 - **Pesquisa na internet** com Tavily quando não sabe a resposta.
 - **Saúde da live** via OBS WebSocket.

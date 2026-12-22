@@ -42,6 +42,20 @@ O `npm start` compila os scripts do overlay e sobe o backend em `http://127.0.0.
 
 O servidor escuta **somente em `127.0.0.1`** e recusa requisições com `Host` diferente de `127.0.0.1:<porta>` ou `localhost:<porta>`. Não há cabeçalhos CORS.
 
+### Comportamento e chat
+
+```json
+"bot": {
+  "behavior": "normal",
+  "replyInChat": true,
+  "callByName": true
+}
+```
+
+`behavior` aceita `normal`, `acido` ou `carinhoso`. Os três campos podem ser trocados no painel sem reiniciar; veja [Recursos](recursos.md#conversa-e-comportamento).
+
+**Dica:** para o mascote responder com outra conta, marque **Use Bot Account** na sub-ação "Send Message to Channel" das ações de resposta no Streamer.bot e coloque essa conta em `bot.ignoreUsers`.
+
 ### Configurando o LLM
 
 O LLM é chamado em `POST {baseUrl}/chat/completions`. A chave pode ficar em `llm.apiKey` **ou** na variável de ambiente `LLM_API_KEY` (a variável vence). Pelo painel a chave é digitada no campo "Chave de API" e nunca volta para o navegador (só é mostrado se existe uma chave salva); a chave da variável de ambiente nunca é gravada no arquivo. Nunca comite o `config.json` nem a chave.

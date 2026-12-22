@@ -2,6 +2,16 @@
 
 ## Recursos
 
+### Conversa e comportamento
+
+- **Comportamentos:** `normal`, `acido` (sarcástico, com palavrão leve) e `carinhoso`. Troque no painel ou fale "Mascote, fica ácido", "fica carinhoso" ou "volta ao normal". O chat não consegue trocar.
+- **Chamar pelo nome** (`bot.callByName`, ligado por padrão): além dos gatilhos, o mascote responde quando o nome aparece em qualquer parte da mensagem ("e aí mascote, tudo bem?").
+- **Resposta no chat** (`bot.replyInChat`, ligado por padrão): desligado, a resposta sai só no overlay e na voz; o link do clipe continua indo para o chat.
+- **Histórico:** o mascote lembra as últimas 12 falas (chat, sua voz e as dele) dos últimos 10 minutos, só em memória.
+- **Contexto da live:** data, hora, tempo de live e o assunto digitado no painel (ou o jogo informado pela Twitch) entram em toda resposta.
+
+Essas opções valem sem reiniciar o app. Detalhes em [decisions/0014](decisions/0014-conversa-e-comportamento.md).
+
 ### Voz (Edge TTS)
 
 O mascote fala as respostas usando o Edge TTS (o serviço "Ler em voz alta" do Microsoft Edge). **Atenção:** é um serviço gratuito e não oficial da Microsoft, que pode mudar ou parar de funcionar sem aviso; além disso, **o texto da resposta é enviado à Microsoft** para gerar o áudio.
