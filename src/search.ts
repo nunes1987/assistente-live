@@ -41,11 +41,12 @@ export interface SearchGate {
   mark(): void;
 }
 
-export function createSearchGate(cooldownMs: number, now: () => number = Date.now): SearchGate {
+export function createSearchGate(cooldown: number | (() => number), now: () => number = Date.now): SearchGate {
+  const cooldownMs = typeof cooldown === "function" ? cooldown : () => cooldown;
   let last: number | null = null;
   return {
-    isFree: () => last === null || now() - last >= cooldownMs,
-    msUntilFree: () => (last === null ? 0 : Math.max(0, cooldownMs - (now() - last))),
+    isFree: () => last === null || now() - last >= cooldownMs(),
+    msUntilFree: () => (last === null ? 0 : Math.max(0, cooldownMs() - (now() - last))),
     mark: () => {
       last = now();
     },

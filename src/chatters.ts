@@ -37,16 +37,19 @@ export interface ChattersOptions {
 
 export function createChatters(options: ChattersOptions = {}): ChatterDirectory {
   const limit = options.limit ?? 50;
-  const botName = normalizeChatterName(options.botName ?? "");
-  const ignored = new Set((options.ignoreUsers ?? []).map(normalizeChatterName).filter((n) => n !== ""));
+  // Read at use: the app passes getters over the live config.
+  const botName = () => normalizeChatterName(options.botName ?? "");
+  const ignored = () => new Set((options.ignoreUsers ?? []).map(normalizeChatterName).filter((n) => n !== ""));
   const entries: Chatter[] = [];
 
   function isProtected(chatter: Chatter): boolean {
     if (chatter.isBroadcaster || chatter.isMod) return true;
     const name = normalizeChatterName(chatter.user);
-    if (botName !== "" && name === botName) return true;
-    if (ignored.has(name)) return true;
-    if (chatter.login !== undefined && ignored.has(normalizeChatterName(chatter.login))) return true;
+    const bot = botName();
+    const skip = ignored();
+    if (bot !== "" && name === bot) return true;
+    if (skip.has(name)) return true;
+    if (chatter.login !== undefined && skip.has(normalizeChatterName(chatter.login))) return true;
     return false;
   }
 
@@ -54,9 +57,11 @@ export function createChatters(options: ChattersOptions = {}): ChatterDirectory 
     if (msg.platform === "teste") return;
     const name = normalizeChatterName(msg.user);
     if (name === "") return;
-    if (botName !== "" && name === botName) return;
-    if (ignored.has(name)) return;
-    if (msg.login !== undefined && ignored.has(normalizeChatterName(msg.login))) return;
+    const bot = botName();
+    const skip = ignored();
+    if (bot !== "" && name === bot) return;
+    if (skip.has(name)) return;
+    if (msg.login !== undefined && skip.has(normalizeChatterName(msg.login))) return;
 
     const key = `${msg.platform}:${msg.userId}`;
     const index = entries.findIndex((e) => `${e.platform}:${e.userId}` === key);
@@ -86,7 +91,8 @@ export function createChatters(options: ChattersOptions = {}): ChatterDirectory 
   function resolve(query: string): ResolveResult {
     const q = normalizeChatterName(query);
     if (q === "") return { ok: false, motivo: "nao_encontrado" };
-    if ((botName !== "" && q === botName) || ignored.has(q)) return { ok: false, motivo: "protegido" };
+    const bot = botName();
+    if ((bot !== "" && q === bot) || ignored().has(q)) return { ok: false, motivo: "protegido" };
 
     const exact = entries.filter((c) => names(c).some((n) => n === q));
     if (exact.length === 1) {

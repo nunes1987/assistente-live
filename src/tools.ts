@@ -400,14 +400,22 @@ export function createTools(deps: ToolDeps) {
     }
   }
 
-  let definitions = TOOL_DEFINITIONS;
-  if (deps.search) definitions = [...definitions, SEARCH_TOOL];
-  if (deps.setAfk) definitions = [...definitions, AFK_TOOL];
-  if (deps.setBehavior) definitions = [...definitions, BEHAVIOR_TOOL];
-  if (deps.voice.scenes.length > 0) definitions = [...definitions, sceneTool(deps.voice.scenes)];
-  if (deps.voice.sources.length > 0) definitions = [...definitions, sourceTool(deps.voice.sources)];
-  definitions = [...definitions, REPLAY_TOOL];
-  return { definitions, execute };
+  function currentDefinitions(): ToolDefinition[] {
+    let definitions = TOOL_DEFINITIONS;
+    if (deps.search) definitions = [...definitions, SEARCH_TOOL];
+    if (deps.setAfk) definitions = [...definitions, AFK_TOOL];
+    if (deps.setBehavior) definitions = [...definitions, BEHAVIOR_TOOL];
+    if (deps.voice.scenes.length > 0) definitions = [...definitions, sceneTool(deps.voice.scenes)];
+    if (deps.voice.sources.length > 0) definitions = [...definitions, sourceTool(deps.voice.sources)];
+    return [...definitions, REPLAY_TOOL];
+  }
+
+  return {
+    get definitions() {
+      return currentDefinitions();
+    },
+    execute,
+  };
 }
 
 export type Tools = ReturnType<typeof createTools>;

@@ -387,13 +387,11 @@ export function connectStreamerbot(
       }
     }
 
-    const listenAction = hooks.listenAction ?? "";
-    if (listenAction !== "") {
-      void client.on("Raw.Action", (payload: unknown) => {
-        const data = asRecord(asRecord(payload)?.data);
-        if (data && listenActionMatches(data.name, listenAction)) hooks.onListen?.();
-      });
-    }
+    // Always registered: the action name is read at each event (an empty one never matches).
+    void client.on("Raw.Action", (payload: unknown) => {
+      const data = asRecord(asRecord(payload)?.data);
+      if (data && listenActionMatches(data.name, hooks.listenAction ?? "")) hooks.onListen?.();
+    });
     void client.on("Twitch.StreamOnline", (payload: unknown) => {
       const startedAt = extractStreamStart("Twitch", payload);
       if (startedAt !== null) hooks.onStreamStart?.(startedAt);

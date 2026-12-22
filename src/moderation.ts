@@ -82,13 +82,20 @@ export function fold(text: string): string {
 }
 
 export function createModeration(config: ModerationConfig, now: () => number = Date.now) {
-  const blocklist = config.blocklist.map(normalizeForMatch).filter((item) => item !== "");
-  const foldedBlocklist = blocklist.map(fold).filter((item) => item !== "");
+  let source: string[] | null = null;
+  let blocklist: string[] = [];
+  let foldedBlocklist: string[] = [];
   const lastByUser = new Map<string, number>();
   const spamHistory = new Map<string, SpamEntry[]>();
   let lastGlobal = Number.NEGATIVE_INFINITY;
 
   function hitsBlocklist(text: string): boolean {
+    // A saved change replaces the array; refold only then, not at every message.
+    if (config.blocklist !== source) {
+      source = config.blocklist;
+      blocklist = source.map(normalizeForMatch).filter((item) => item !== "");
+      foldedBlocklist = blocklist.map(fold).filter((item) => item !== "");
+    }
     const normalized = normalizeForMatch(text);
     if (blocklist.some((entry) => normalized.includes(entry))) return true;
     const folded = fold(text);

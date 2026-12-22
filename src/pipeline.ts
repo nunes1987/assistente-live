@@ -98,6 +98,7 @@ export interface Pipeline {
   state(): { muted: boolean; afk: boolean; log: LogEntry[] };
   record(kind: LogKind, platform: string, user: string, text: string): void;
   speak(text: string, expression: Expression): Promise<void>;
+  syncSpontaneous(): void;
 }
 
 const LOG_LIMIT = 50;
@@ -153,10 +154,9 @@ function errorText(err: unknown): string {
 }
 
 export function createPipeline(deps: PipelineDeps): Pipeline {
-  const { config, llm, moderation, overlay, reply, getPersona, tts, audioStore, search, viewers, history } = deps;
+  const { config, llm, moderation, overlay, reply, getPersona, tts, audioStore, viewers, history } = deps;
   const now = deps.now ?? Date.now;
   const setTimer = deps.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
-  const ignoreUsers = new Set(config.bot.ignoreUsers.map((name) => name.trim().toLowerCase()));
 
   let muted = false;
   const log: LogEntry[] = [];
@@ -174,6 +174,8 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
   const spontaneousCandidates: Array<{ entry: AfkEntry; at: number; historyId?: number }> = [];
   const echoes: Array<{ text: string; at: number }> = [];
   let lastSpontaneousAt = config.spontaneous.enabled ? now() : 0;
+  let spontaneousEnabled = config.spontaneous.enabled;
+  let spontaneousTicking = false;
   let runningSpontaneous = false;
   let pendingAlerts = 0;
   let followTimerPending = false;
@@ -483,7 +485,12 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
   }
 
   function scheduleSpontaneousTick(): void {
+    spontaneousTicking = true;
     setTimer(() => {
+      if (!config.spontaneous.enabled) {
+        spontaneousTicking = false;
+        return;
+      }
       scheduleSpontaneousTick();
       spontaneousTick();
     }, SPONTANEOUS_TICK_MS);
@@ -625,14 +632,15 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     storeOwnLine(msg.platform, text);
   }
 
-  function scheduleWaiting(searchAccess: SearchAccess): void {
+  // deps.search is read at use: it may be turned off (or get a new key) while questions wait.
+  function scheduleWaiting(): void {
     if (timerPending || deferredPending > 0 || waiting.length === 0) return;
     timerPending = true;
-    const delay = Math.max(0, searchAccess.gate.msUntilFree());
+    const delay = Math.max(0, deps.search?.gate.msUntilFree() ?? 0);
     setTimer(() => {
       timerPending = false;
-      if (!searchAccess.gate.isFree()) {
-        scheduleWaiting(searchAccess);
+      if (deps.search && !deps.search.gate.isFree()) {
+        scheduleWaiting();
         return;
       }
       const item = waiting.shift();
@@ -703,7 +711,6 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
   }
 
   async function handleBusy(
-    searchAccess: SearchAccess,
     msg: ChatMessage,
     prompt: string,
     consulta: string,
@@ -717,7 +724,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       return;
     }
     waiting.push({ msg, prompt, consulta, historyId });
-    scheduleWaiting(searchAccess);
+    scheduleWaiting();
     const template = WAITING_LINES[waitingRotation % WAITING_LINES.length];
     waitingRotation = (waitingRotation + 1) % WAITING_LINES.length;
     const raw = template(msg.user);
@@ -771,7 +778,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     const rawConsulta = typeof toolCall.arguments.consulta === "string" ? toolCall.arguments.consulta : "";
     const consulta = rawConsulta.trim() === "" ? prompt : rawConsulta;
     if (!searchAccess.gate.isFree()) {
-      await handleBusy(searchAccess, msg, prompt, consulta, historyId);
+      await handleBusy(msg, prompt, consulta, historyId);
       return;
     }
 
@@ -860,6 +867,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       return;
     }
 
+    const search = deps.search;
     if (!search) {
       let result;
       try {
@@ -905,9 +913,9 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
           broadcastIdle();
         } finally {
           runningSpontaneous = false;
-          if (job.deferred && search) {
+          if (job.deferred) {
             deferredPending--;
-            scheduleWaiting(search);
+            scheduleWaiting();
           }
         }
       }
@@ -923,7 +931,8 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
 
   function handle(msg: ChatMessage): void {
     deps.chatters?.record(msg);
-    if (ignoreUsers.has(msg.user.trim().toLowerCase())) return;
+    const author = msg.user.trim().toLowerCase();
+    if (config.bot.ignoreUsers.some((name) => name.trim().toLowerCase() === author)) return;
     if (isEcho(msg.text)) {
       addLog("drop", msg, "eco");
       return;
@@ -1006,5 +1015,13 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
 
   if (config.spontaneous.enabled) scheduleSpontaneousTick();
 
-  return { handle, alert, setMuted, setAfk, state, record, speak };
+  /** Call after the configuration changes; turning it on waits a full interval before speaking. */
+  function syncSpontaneous(): void {
+    const enabled = config.spontaneous.enabled;
+    if (enabled && !spontaneousEnabled) lastSpontaneousAt = now();
+    spontaneousEnabled = enabled;
+    if (enabled && !spontaneousTicking) scheduleSpontaneousTick();
+  }
+
+  return { handle, alert, setMuted, setAfk, state, record, speak, syncSpontaneous };
 }

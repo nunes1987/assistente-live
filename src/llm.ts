@@ -151,18 +151,21 @@ export function createLlm(
   fetchImpl: typeof fetch = fetch,
   log: LogFn = (line) => console.error(line),
 ): ToolLlm {
-  const url = `${config.baseUrl.replace(/\/+$/, "")}/chat/completions`;
-  const opencodeSession = isOpencodeGoUrl(config.baseUrl) ? randomUUID() : null;
+  let session = { baseUrl: "", id: null as string | null };
 
   function headers(): Record<string, string> {
+    if (session.baseUrl !== config.baseUrl) {
+      session = { baseUrl: config.baseUrl, id: isOpencodeGoUrl(config.baseUrl) ? randomUUID() : null };
+    }
     const value: Record<string, string> = { "Content-Type": "application/json" };
     if (config.apiKey !== "") value["Authorization"] = `Bearer ${config.apiKey}`;
-    if (opencodeSession !== null) value["x-opencode-session"] = opencodeSession;
+    if (session.id !== null) value["x-opencode-session"] = session.id;
     return value;
   }
 
   async function post(body: Record<string, unknown>): Promise<Record<string, unknown> | null> {
-    const response = await fetchImpl(url, {
+    // url, headers and body are read before the first await: a request in flight keeps its provider.
+    const response = await fetchImpl(`${config.baseUrl.replace(/\/+$/, "")}/chat/completions`, {
       method: "POST",
       headers: headers(),
       body: JSON.stringify(body),
