@@ -72,11 +72,12 @@ export function createLiveContext(deps: { now?: () => number; uptime?: () => str
 
 export type LiveContext = ReturnType<typeof createLiveContext>;
 
-/** The panel/voice switches: saved first, so a failed write changes nothing. */
+/** The panel/voice switches: saved first, so a failed write changes nothing. Unconfigured: memory only. */
 export function createLiveSettings(deps: {
   config: Config;
   context: LiveContext;
   persist: (fields: LiveSettings) => void;
+  configured: () => boolean;
 }) {
   const { config, context } = deps;
   const current = (): LiveSettings => ({
@@ -95,7 +96,8 @@ export function createLiveSettings(deps: {
     };
     const topic = patch.topic === undefined ? undefined : sanitizeTopic(patch.topic);
     if (JSON.stringify(next) !== JSON.stringify(before)) {
-      deps.persist(next);
+      // Creating config.json here would skip the first-run onboarding on the next start.
+      if (deps.configured()) deps.persist(next);
       Object.assign(config.bot, next);
     }
     if (topic !== undefined) context.setTopic(topic);

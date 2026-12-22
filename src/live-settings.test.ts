@@ -18,13 +18,14 @@ const pipeline: ServerPipeline = {
   state: () => ({ muted: false, afk: false, log: [] }),
 };
 
-function setup(persist: () => void = () => {}) {
+function setup(persist: () => void = () => {}, configured = true) {
   const config = structuredClone(DEFAULT_CONFIG);
   const context = createLiveContext();
   const persisted: unknown[] = [];
   const settings = createLiveSettings({
     config,
     context,
+    configured: () => configured,
     persist: (fields) => {
       persist();
       persisted.push(fields);
@@ -116,6 +117,15 @@ test("falha ao salvar: 500 e nada muda", async () => {
   });
 });
 
+test("sem configuração salva: aplica só em memória e não grava o config.json", () => {
+  const ctx = setup(() => assert.fail("não deveria gravar"), false);
+  const state = ctx.settings.apply({ behavior: "acido", replyInChat: false, topic: "xadrez" });
+  assert.deepEqual(state, { ...DEFAULT_LIVE, behavior: "acido", replyInChat: false, topic: "xadrez" });
+  assert.equal(ctx.config.bot.behavior, "acido");
+  assert.equal(ctx.config.bot.replyInChat, false);
+  assert.equal(ctx.persisted.length, 0);
+});
+
 test("a rota tem a mesma guarda de origem e não existe sem admin; /api/state traz o padrão", async () => {
   const ctx = setup();
   await withServer(adminFor(ctx), async (_base, post) => {
@@ -140,6 +150,7 @@ test("persistir a partir de uma cópia sem chaves mantém a chave do arquivo e n
     const settings = createLiveSettings({
       config,
       context: createLiveContext(),
+      configured: () => true,
       persist: (fields) => {
         const copy = structuredClone(config);
         copy.llm.apiKey = "";

@@ -96,6 +96,7 @@ async function main(): Promise<void> {
   const liveSettings = createLiveSettings({
     config,
     context: liveContext,
+    configured: () => configured,
     persist: (fields) => {
       // Never write the in-memory config: it may hold keys that came from env vars.
       const copy = admin.getConfig().config;
