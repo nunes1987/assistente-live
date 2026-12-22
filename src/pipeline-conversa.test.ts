@@ -83,6 +83,28 @@ test("eco da própria resposta é descartado por 60 segundos, inclusive pelo nom
   assert.equal(ctx.prompts.length, 2);
 });
 
+test("eco da primeira resposta continua valendo por 60 segundos mesmo depois de 12 respostas", async () => {
+  let n = 0;
+  const ctx = setup({
+    llm: {
+      ask: async () => ({ text: `Resposta número ${++n} bem comprida`, expression: "feliz" }),
+    },
+  });
+  for (let i = 0; i < 12; i++) {
+    ctx.clock.time = i * 4000;
+    await ctx.send("!mascote oi");
+  }
+  assert.equal(ctx.replies.length, 12);
+  ctx.clock.time = 44000;
+  await ctx.send("@mascote Resposta número 1 bem comprida");
+  assert.deepEqual(ctx.drops(), ["eco"]);
+  assert.equal(ctx.replies.length, 12);
+  ctx.clock.time = 61001;
+  await ctx.send("@mascote Resposta número 1 bem comprida");
+  assert.equal(ctx.replies.length, 13);
+  assert.deepEqual(ctx.drops(), ["eco"]);
+});
+
 test("resposta curta não vira filtro de eco", async () => {
   const ctx = setup({}, "Oi!");
   await ctx.send("!mascote oi");

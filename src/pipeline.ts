@@ -103,7 +103,7 @@ export interface Pipeline {
 const LOG_LIMIT = 50;
 const MAX_WAITING = 3;
 const ECHO_WINDOW_MS = 60000;
-const ECHO_MAX = 10;
+const ECHO_SAFETY_MAX = 100;
 const ECHO_MIN_CHARS = 8;
 export const NOTE_COOLDOWN_MS = 600000;
 
@@ -204,8 +204,12 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
   function rememberEcho(text: string): void {
     const normalized = normalizeForMatch(text).trim();
     if (normalized.length < ECHO_MIN_CHARS) return;
-    echoes.push({ text: normalized, at: now() });
-    if (echoes.length > ECHO_MAX) echoes.shift();
+    const time = now();
+    for (let i = echoes.length - 1; i >= 0; i--) {
+      if (time - echoes[i].at > ECHO_WINDOW_MS) echoes.splice(i, 1);
+    }
+    echoes.push({ text: normalized, at: time });
+    if (echoes.length > ECHO_SAFETY_MAX) echoes.shift();
   }
 
   function chatUserContent(msg: ChatMessage, prompt: string, historyId?: number): string {
