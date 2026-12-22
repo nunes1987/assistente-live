@@ -374,3 +374,27 @@ test("um teste de IA por vez, somando /api/llm-test; Host e Origin valem nas rot
     await held.close();
   }
 });
+
+test("outro endereço descarta o reasoningEffort, no salvar e no teste; outro modelo mantém", async () => {
+  await withRoutes(async ({ api, a, b, file }) => {
+    await api("/test", { id: "b", baseUrl: a.url, model: "m" });
+    assert.equal(JSON.parse(a.calls[0].body).reasoning_effort, undefined);
+    await api("/save", { id: "b", name: "B", baseUrl: `${b.url}/`, model: "outro" });
+    assert.equal(file().llm.profiles[1].reasoningEffort, "low");
+    await api("/save", { id: "b", name: "B", baseUrl: a.url, model: "outro" });
+    assert.ok(!("reasoningEffort" in file().llm.profiles[1]));
+  });
+});
+
+test("chave digitada é aparada no salvar, testar e buscar modelos; só espaços usa a salva", async () => {
+  await withRoutes(async ({ api, b, file }) => {
+    await api("/models", { id: "b", baseUrl: b.url, apiKey: "  " });
+    await api("/test", { id: "b", baseUrl: b.url, model: "m", apiKey: " nova \n" });
+    await api("/models", { id: "b", baseUrl: b.url, apiKey: " nova " });
+    assert.deepEqual(b.calls.map((c) => c.auth), [`Bearer ${B_KEY}`, "Bearer nova", "Bearer nova"]);
+    await api("/save", { id: "b", name: "B", baseUrl: b.url, model: "mb", apiKey: "   " });
+    assert.equal(file().llm.profiles[1].apiKey, B_KEY);
+    await api("/save", { id: "b", name: "B", baseUrl: b.url, model: "mb", apiKey: " outra " });
+    assert.equal(file().llm.profiles[1].apiKey, "outra");
+  });
+});

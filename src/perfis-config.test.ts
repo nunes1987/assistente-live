@@ -114,3 +114,25 @@ test("salvar a configuração ignora os perfis recebidos e aplica os campos solt
     assert.equal(read().llm.profiles[0].apiKey, "chave-a", "clearApiKey é só do ativo");
   });
 });
+
+test("salvar a configuração com outro endereço descarta o reasoningEffort; outro modelo mantém", () => {
+  withFile(two("b"), (path, read) => {
+    saveConfig(path, { llm: { model: "mb2" } }, false);
+    assert.equal(read().llm.profiles[1].reasoningEffort, "low");
+    saveConfig(path, { llm: { baseUrl: `${B.baseUrl}/` } }, false);
+    assert.equal(read().llm.profiles[1].reasoningEffort, "low");
+    saveConfig(path, { llm: { baseUrl: "http://c.test/v1" } }, false);
+    assert.ok(!("reasoningEffort" in read().llm.profiles[1]));
+    saveConfig(path, { llm: { baseUrl: "http://d.test/v1", reasoningEffort: "high" } }, false);
+    assert.equal(read().llm.profiles[1].reasoningEffort, "high");
+  });
+});
+
+test("salvar a configuração apara a chave digitada; só espaços mantém a salva", () => {
+  withFile(two("b"), (path, read) => {
+    saveConfig(path, { llm: { apiKey: "   " } }, false);
+    assert.equal(read().llm.profiles[1].apiKey, "chave-b");
+    saveConfig(path, { llm: { apiKey: "  nova-chave \n" } }, false);
+    assert.equal(read().llm.profiles[1].apiKey, "nova-chave");
+  });
+});

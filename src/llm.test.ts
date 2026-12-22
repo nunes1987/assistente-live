@@ -292,3 +292,8 @@ test("chat propagates AbortError from a timed out fetch", async () => {
   const llm = createLlm(llmConfig, fakeFetch);
   await assert.rejects(() => llm.chat([{ role: "user", content: "oi" }]), { name: "AbortError" });
 });
+
+test("resposta 200 que não é JSON vira um erro fixo, sem citar o corpo", async () => {
+  const llm = createLlm(llmConfig, (async () => new Response("chave-falsa-ecoada", { status: 200 })) as typeof fetch);
+  await assert.rejects(llm.ask("s", "u"), { message: "Resposta inválida do provedor" });
+});

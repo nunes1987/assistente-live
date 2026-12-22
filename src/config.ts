@@ -737,9 +737,11 @@ function mergeIncomingLlm(path: string, incoming: Record<string, unknown>, clear
   const next: Record<string, unknown> = { ...active };
   if (baseUrl !== undefined) next.baseUrl = baseUrl;
   if (model !== undefined) next.model = model;
+  const same = typeof next.baseUrl === "string" && sameAddress(active.baseUrl, next.baseUrl);
+  if (!same) delete next.reasoningEffort;
   if (reasoningEffort !== undefined) next.reasoningEffort = reasoningEffort;
-  const kept = typeof next.baseUrl === "string" && sameAddress(active.baseUrl, next.baseUrl) ? active.apiKey : "";
-  next.apiKey = clearApiKey ? "" : apiKey === undefined || apiKey === "" ? kept : apiKey;
+  const typed = typeof apiKey === "string" ? apiKey.trim() : apiKey;
+  next.apiKey = clearApiKey ? "" : typed === undefined || typed === "" ? (same ? active.apiKey : "") : typed;
   return { ...shared, activeProfile: active.id, profiles: profiles.map((p) => (p === active ? next : p)) };
 }
 

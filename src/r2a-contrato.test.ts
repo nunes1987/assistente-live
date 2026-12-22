@@ -432,7 +432,6 @@ test("chave ecoada pelo provedor em erro JSON, HTML ou nome de modelo não chega
 
 test(
   "chave ecoada como texto puro com status 200 não chega ao navegador",
-  { todo: "defeito: a mensagem do JSON.parse cita o começo do corpo em /api/llm-test e no log do chat" },
   async () => {
     const all = await echoRun(["texto200"]);
     assert.ok(!all.includes("chave-fals"), all.slice(Math.max(0, all.indexOf("chave-fals") - 200)).slice(0, 400));

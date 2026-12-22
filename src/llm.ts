@@ -176,9 +176,14 @@ export function createLlm(
       throw new Error(`LLM HTTP ${response.status}`);
     }
 
-    const data = (await response.json()) as {
-      choices?: Array<{ message?: Record<string, unknown> }>;
-    };
+    let data: { choices?: Array<{ message?: Record<string, unknown> }> };
+    try {
+      data = (await response.json()) as typeof data;
+    } catch (err) {
+      // The parse message quotes the body, which may echo the key.
+      if (err instanceof SyntaxError) throw new Error("Resposta inválida do provedor");
+      throw err;
+    }
     return data.choices?.[0]?.message ?? null;
   }
 

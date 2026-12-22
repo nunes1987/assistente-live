@@ -58,7 +58,7 @@ O servidor escuta **somente em `127.0.0.1`** e recusa requisições com `Host` d
 
 ### Configurando o LLM
 
-O LLM é chamado em `POST {baseUrl}/chat/completions`. Cada IA salva é um **perfil** em `llm.profiles` (de 1 a 20), e `llm.activeProfile` diz qual está em uso; trocar vale na hora. A chave pode ficar no `apiKey` do perfil **ou** na variável de ambiente `LLM_API_KEY`, que vence e vale **só para o perfil de id `padrao`**. Pelo painel a chave é digitada no campo "Chave de API" e nunca volta para o navegador (só é mostrado se existe uma chave salva); a chave da variável de ambiente nunca é gravada no arquivo. A chave salva vale para o endereço em que foi salva: ao mudar o `baseUrl` sem digitar uma chave nova, ela é apagada. Nunca comite o `config.json` nem a chave.
+O LLM é chamado em `POST {baseUrl}/chat/completions`. Cada IA salva é um **perfil** em `llm.profiles` (de 1 a 20), e `llm.activeProfile` diz qual está em uso; trocar vale na hora. A chave pode ficar no `apiKey` do perfil **ou** na variável de ambiente `LLM_API_KEY`, que vence e vale **só para o perfil de id `padrao`**. Pelo painel a chave é digitada no campo "Chave de API" e nunca volta para o navegador (só é mostrado se existe uma chave salva); a chave da variável de ambiente nunca é gravada no arquivo. A chave salva vale para o endereço em que foi salva: ao mudar o `baseUrl` sem digitar uma chave nova, ela é apagada, e o `reasoningEffort` do perfil também. Nunca comite o `config.json` nem a chave.
 
 Um arquivo antigo, com `baseUrl`, `model` e `apiKey` direto em `llm`, continua funcionando: vira o perfil `padrao` ("Minha IA") e é regravado no formato novo no próximo salvamento. `timeoutMs`, `maxTokens` e `temperature` valem para todos os perfis.
 

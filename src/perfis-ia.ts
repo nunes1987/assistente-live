@@ -153,7 +153,7 @@ export function createAiProfiles(deps: {
     const name = text(body, "name");
     const baseUrl = text(body, "baseUrl");
     const model = text(body, "model");
-    const typed = optionalText(body, "apiKey") ?? "";
+    const typed = (optionalText(body, "apiKey") ?? "").trim();
     if (body.clearKey !== undefined && typeof body.clearKey !== "boolean") {
       throw new ProfileError(400, "Campo clearKey deve ser booleano");
     }
@@ -161,9 +161,10 @@ export function createAiProfiles(deps: {
     const state = change((llm) => {
       const index = givenId === undefined ? llm.profiles.length : indexOf(llm, givenId);
       const old = llm.profiles[index];
-      const kept = old !== undefined && sameAddress(old.baseUrl, baseUrl) ? old.apiKey : "";
-      const apiKey = body.clearKey === true ? "" : typed || kept;
+      const same = old !== undefined && sameAddress(old.baseUrl, baseUrl);
+      const apiKey = body.clearKey === true ? "" : typed || (same ? old.apiKey : "");
       llm.profiles[index] = { ...old, id, name, baseUrl, model, apiKey };
+      if (!same) delete llm.profiles[index].reasoningEffort;
     });
     return { ...state, id };
   }
@@ -197,7 +198,7 @@ export function createAiProfiles(deps: {
 
   function form(body: Record<string, unknown>): { baseUrl: string; key: string } {
     const baseUrl = requireLlmUrl(text(body, "baseUrl"), "llm.baseUrl");
-    return { baseUrl, key: resolveKey(body.id, baseUrl, optionalText(body, "apiKey")) };
+    return { baseUrl, key: resolveKey(body.id, baseUrl, optionalText(body, "apiKey")?.trim()) };
   }
 
   async function models(body: Record<string, unknown>): Promise<ModelsResult> {
@@ -208,21 +209,20 @@ export function createAiProfiles(deps: {
   async function test(body: Record<string, unknown>): Promise<ProfileTestResult> {
     const { baseUrl, key } = form(body);
     const model = text(body, "model");
+    const saved = find(body.id);
     const llm = createLlm({
       ...config.llm,
       baseUrl,
       model,
       apiKey: key,
-      reasoningEffort: find(body.id)?.reasoningEffort,
+      reasoningEffort: saved !== undefined && sameAddress(saved.baseUrl, baseUrl) ? saved.reasoningEffort : undefined,
     });
     try {
       const reply = await llm.ask(...deps.testPrompt());
       if (reply === null) return failure("LLM não retornou resposta", key, "LLM não retornou resposta");
       return { ok: true, text: scrub(reply.text, key), expression: reply.expression };
     } catch (err) {
-      // A JSON parse error quotes a piece of the body, which may be a piece of the key.
-      const raw =
-        err instanceof SyntaxError ? "Resposta inválida do provedor" : err instanceof Error ? err.message : String(err);
+      const raw = err instanceof Error ? err.message : String(err);
       return failure(raw, key, friendlyError(raw, { baseUrl, model }));
     }
   }
