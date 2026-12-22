@@ -1299,6 +1299,38 @@ async function painelSalvarConfig(statusEl: HTMLElement, button: HTMLButtonEleme
     }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = (await response.json()) as { restarting: boolean; panelUrl: string };
+    if (!data.restarting) {
+      // Nada secreto fica no DOM; o formulário volta a ser o que foi gravado.
+      apiKeyInput.value = "";
+      onbLlmApiKey.value = "";
+      clearKeyInput.checked = false;
+      obsPassword.value = "";
+      obsClearPassword.checked = false;
+      searchKeyInput.value = "";
+      onbSearchApiKey.value = "";
+      searchKeyClear.checked = false;
+      assinaturaCarregada = assinaturaFormulario();
+      // Testes feitos com a configuração anterior não valem mais.
+      onbLlmResultado = null;
+      onbAcoesResultado = null;
+      onbFinalOk = false;
+      const recarregou = await loadConfig();
+      setStatus(
+        statusEl,
+        recarregou
+          ? "Configuração salva; já está valendo."
+          : "Configuração salva; já está valendo. Recarregue a página para ver os valores.",
+        "ok",
+      );
+      button.disabled = false;
+      atualizarBarraSalvar();
+      // O guia segue para o mesmo ponto a que o recarregamento da página levava.
+      if (button === onboardingSave) {
+        if (onbProgresso.done) onbFechar();
+        else onbIrPara(1, true);
+      }
+      return;
+    }
     panelUrl = data.panelUrl;
     // A chave da Tavily não fica no DOM depois de um salvamento bem-sucedido.
     searchKeyInput.value = "";
@@ -1995,7 +2027,7 @@ onbCheck1.addEventListener("click", () => {
   const triggers = csv(onbBotTriggers);
   if (nome !== "" && triggers.length > 0) {
     onbMarcar(1, "ok");
-    setStatus(onbStep1Result, "ok — nome e chamada preenchidos. Clique em Salvar e reiniciar para aplicar.", "ok");
+    setStatus(onbStep1Result, "ok — nome e chamada preenchidos. Clique em Salvar para aplicar.", "ok");
   } else {
     setStatus(onbStep1Result, "pendente — preencha o nome e pelo menos uma palavra que chama o assistente.", "error");
   }

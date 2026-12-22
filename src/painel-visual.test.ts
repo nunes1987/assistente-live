@@ -343,7 +343,7 @@ test("painel: barra fixa de alterações não salvas fica fora do formulário e 
   assert.match(tag, /\bhidden\b/, "a barra começa escondida");
   assert.match(html, /id="unsaved-message"[^>]*role="status"[^>]*aria-live="polite"/);
   assert.match(html, /id="unsaved-message"[^>]*>\s*Você tem alterações não salvas\s*<\/p>/);
-  assert.match(html, /<button type="button" id="unsaved-save">Salvar e reiniciar<\/button>/);
+  assert.match(html, /<button type="button" id="unsaved-save">Salvar<\/button>/);
   assert.match(html, /<button type="button" id="unsaved-discard"[^>]*>Descartar<\/button>/);
   assert.match(ts, /unsavedSaveButton\.addEventListener\("click"/);
   assert.match(ts, /configForm\.requestSubmit\(saveButton\)/, "botão da barra dispara o mesmo submit de #save-config");
@@ -442,3 +442,24 @@ test("painel: passo 5 do guia mostra a mesma chave da Tavily quando a pesquisa �
   assert.match(ts, /onbLigarTexto\(searchKeyInput, onbSearchApiKey\);/);
   assert.match(ts, /onbSearchApiKey\.value = searchKeyInput\.value;/);
 });
+
+test("painel: salvar sem reinício não navega, limpa os segredos, recarrega o formulário e segue o guia", async () => {
+  const { html, ts } = await readPanel();
+  const fn = /async function painelSalvarConfig[\s\S]*?\n\}\n/.exec(ts)?.[0] ?? "";
+  const applied = /if \(!data\.restarting\) \{[\s\S]*?\n      return;\n    \}/.exec(fn)?.[0] ?? "";
+  for (const field of ["apiKeyInput", "onbLlmApiKey", "obsPassword", "searchKeyInput", "onbSearchApiKey"]) {
+    assert.ok(applied.includes(`${field}.value = "";`), `${field} limpo`);
+  }
+  for (const box of ["clearKeyInput", "obsClearPassword", "searchKeyClear"]) {
+    assert.ok(applied.includes(`${box}.checked = false;`), `${box} desmarcado`);
+  }
+  assert.match(applied, /await loadConfig\(\)/);
+  assert.match(applied, /Configuração salva; já está valendo\./);
+  assert.match(applied, /button\.disabled = false;/);
+  assert.match(applied, /onbIrPara\(1, true\)/);
+  assert.doesNotMatch(applied, /location\.href/);
+  assert.match(fn, /await waitForServer\(panelUrl\);\s*location\.href = panelUrl;/);
+  assert.doesNotMatch(html + ts, /Salvar e reiniciar/);
+  assert.match(html, /Só mudar a porta do painel reinicia o assistente/);
+});
+

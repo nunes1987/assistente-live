@@ -190,7 +190,7 @@
                   </div>
                 </div>
                 <p class="hint">
-                  "Conferir" usa a configuração já salva; se mudou algo aqui, clique em "Salvar e reiniciar" antes.
+                  "Conferir" usa a configuração já salva; se mudou algo aqui, clique em "Salvar" antes.
                 </p>
                 <p id="onb-llm-result" class="status" role="status" aria-live="polite"></p>
               </section>
@@ -426,10 +426,10 @@
               <button type="button" id="onboarding-next">Avançar</button>
               <button type="button" id="onboarding-finish">Concluir</button>
               <button type="button" id="onboarding-skip" class="secondary">Pular por enquanto</button>
-              <button type="button" id="onboarding-save" class="secondary">Salvar e reiniciar</button>
+              <button type="button" id="onboarding-save" class="secondary">Salvar</button>
             </div>
             <p id="onboarding-save-note" class="hint">
-              Salvar reinicia o assistente (o mudo e o registro voltam ao início e o overlay some uns 2 s)
+              Salvar já passa a valer. Só mudar a porta do painel reinicia o assistente.
             </p>
             <p id="onboarding-save-status" class="status" role="status"></p>
           </section>
@@ -492,7 +492,7 @@
               </label>
               <p class="hint">
                 Desligado por padrão. O assistente responde no máximo uma vez por intervalo a uma pergunta ou mensagem
-                que cite o nome dele, sem gatilho e fora do modo AFK. Vale após "Salvar e reiniciar".
+                que cite o nome dele, sem gatilho e fora do modo AFK. Vale assim que você salvar.
               </p>
             </section>
           </div>
@@ -597,7 +597,7 @@
           <section class="card" aria-labelledby="titulo-aparencia">
             <h2 id="titulo-aparencia">Aparência</h2>
             <p class="hint">
-              O visual do balão e do mascote no overlay. Vale após "Salvar e reiniciar"; a prévia abaixo mostra na hora,
+              O visual do balão e do mascote no overlay. Vale assim que você salvar; a prévia abaixo mostra na hora,
               sem salvar.
             </p>
             <div class="field-row">
@@ -691,7 +691,7 @@
             </label>
             <p class="hint">
               Fica salvo só neste computador, em <code>memoria/viewers.json</code>. O viewer pode pedir "esquece de mim"
-              no chat. Você pode esquecer um viewer ou apagar tudo aqui. As opções acima valem após "Salvar e reiniciar".
+              no chat. Você pode esquecer um viewer ou apagar tudo aqui. As opções acima valem assim que você salvar.
             </p>
             <div class="actions">
               <button type="button" id="viewers-refresh" class="secondary">Atualizar lista</button>
@@ -1023,13 +1023,13 @@
             <div class="save-bar">
               <div class="actions">
                 <button type="button" id="test-llm" class="secondary">Testar IA</button>
-                <button type="submit" id="save-config">Salvar e reiniciar</button>
+                <button type="submit" id="save-config">Salvar</button>
               </div>
               <p class="hint">
                 "Testar IA" usa a configuração já salva; salve antes se mudou o modelo ou a chave.
               </p>
               <p id="save-warning" class="hint">
-                Salvar reinicia o assistente (o mudo e o registro voltam ao início e o overlay some uns 2 s)
+                Salvar já passa a valer. Só mudar a porta do painel reinicia o assistente.
               </p>
               <p id="llm-test-result" class="status" role="status"></p>
               <p id="config-status" class="status" role="status"></p>
@@ -1067,7 +1067,7 @@
               <li><strong>Ouvir agora:</strong> escuta um comando de voz pelo microfone do navegador.</li>
               <li><strong>Enviar teste:</strong> passa uma mensagem pelo mesmo caminho do chat e mostra a resposta no overlay.</li>
               <li><strong>Testar alerta:</strong> manda um alerta de exemplo para o overlay.</li>
-              <li><strong>Salvar e reiniciar:</strong> grava a configuração e reinicia o painel por alguns segundos.</li>
+              <li><strong>Salvar:</strong> grava a configuração e ela já passa a valer; só mudar a porta do painel reinicia o assistente.</li>
             </ul>
           </section>
 
@@ -1113,7 +1113,7 @@
           Você tem alterações não salvas
         </p>
         <div class="actions">
-          <button type="button" id="unsaved-save">Salvar e reiniciar</button>
+          <button type="button" id="unsaved-save">Salvar</button>
           <button type="button" id="unsaved-discard" class="secondary">Descartar</button>
         </div>
       </div>

@@ -15,7 +15,7 @@ Quando nada está falando nem na fila e a expressão não é `pensando`, o masco
 
 ## Aparência
 
-Tudo de visual do mascote e do balão fica na seção `appearance` do `config.json` e no card **Aparência** (em Personalidade) do painel, com **prévia ao vivo** usando um texto de exemplo. Os valores são aplicados ao overlay ao conectar (o servidor envia a aparência atual pelo WebSocket antes de qualquer outra mensagem) e só valem no overlay depois de **Salvar e reiniciar**.
+Tudo de visual do mascote e do balão fica na seção `appearance` do `config.json` e no card **Aparência** (em Personalidade) do painel, com **prévia ao vivo** usando um texto de exemplo. Os valores são aplicados ao overlay ao conectar (o servidor envia a aparência atual pelo WebSocket antes de qualquer outra mensagem) e, ao **Salvar**, o overlay conectado já recebe a aparência nova.
 
 | Opção | Valores | Padrão | O que faz |
 | --- | --- | --- | --- |
