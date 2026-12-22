@@ -138,7 +138,7 @@ test("ask rejects when fetch rejects with AbortError", async () => {
   await assert.rejects(() => llm.ask("s", "u"), { name: "AbortError" });
 });
 
-const BOT = { name: "Mascote", triggers: ["!mascote"], ignoreUsers: [] };
+const BOT = { name: "Mascote", triggers: ["!mascote"], ignoreUsers: [], behavior: "normal" as const, replyInChat: true, callByName: true };
 
 const FIXED_RULES = [
   "Regras fixas:",

@@ -22,7 +22,10 @@
   "bot": {
     "name": "Mascote",
     "triggers": ["!mascote", "@mascote"],
-    "ignoreUsers": []
+    "ignoreUsers": [],
+    "behavior": "normal",
+    "replyInChat": true,
+    "callByName": true
   },
   "tts": {
     "enabled": false,

@@ -13,6 +13,10 @@ export type AppearanceFont = "pixelify" | "press-start" | "vt323" | "nunito";
 export type BubbleSide = "direita" | "esquerda";
 export type ReasoningEffort = "none" | "low" | "medium" | "high";
 const REASONING_EFFORTS: readonly ReasoningEffort[] = ["none", "low", "medium", "high"];
+export type Behavior = "normal" | "acido" | "carinhoso";
+export const BEHAVIORS: readonly Behavior[] = ["normal", "acido", "carinhoso"];
+// Switched live from the panel/voice; the panel form does not send them.
+const LIVE_BOT_FIELDS = ["behavior", "replyInChat", "callByName"] as const;
 
 export interface Appearance {
   bubbleStyle: BubbleStyle;
@@ -91,6 +95,9 @@ export interface Config {
     name: string;
     triggers: string[];
     ignoreUsers: string[];
+    behavior: Behavior;
+    replyInChat: boolean;
+    callByName: boolean;
   };
   moderation: {
     maxInputChars: number;
@@ -138,6 +145,9 @@ export const DEFAULT_CONFIG: Config = {
     name: "Mascote",
     triggers: ["!mascote", "@mascote"],
     ignoreUsers: [],
+    behavior: "normal",
+    replyInChat: true,
+    callByName: true,
   },
   moderation: {
     maxInputChars: 300,
@@ -360,6 +370,15 @@ function validate(raw: Config): void {
     fail("bot.triggers deve ser uma lista não vazia de textos não vazios");
   }
   requireStringArray(raw.bot.ignoreUsers, "bot.ignoreUsers");
+  if (!BEHAVIORS.includes(raw.bot.behavior)) {
+    fail("bot.behavior deve ser normal, acido ou carinhoso");
+  }
+  if (typeof raw.bot.replyInChat !== "boolean") {
+    fail("bot.replyInChat deve ser true ou false");
+  }
+  if (typeof raw.bot.callByName !== "boolean") {
+    fail("bot.callByName deve ser true ou false");
+  }
 
   requireInt(raw.moderation.maxInputChars, "moderation.maxInputChars", 1);
   requireNumber(raw.moderation.userCooldownSec, "moderation.userCooldownSec", 0);
@@ -606,6 +625,21 @@ function currentFileReasoningEffort(path: string): ReasoningEffort | undefined {
   return undefined;
 }
 
+function currentFileLiveFields(path: string): Record<string, unknown> {
+  const kept: Record<string, unknown> = {};
+  try {
+    const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
+    if (isObject(raw) && isObject(raw.bot)) {
+      for (const field of LIVE_BOT_FIELDS) {
+        if (raw.bot[field] !== undefined) kept[field] = raw.bot[field];
+      }
+    }
+  } catch {
+    // missing or malformed current file: defaults apply
+  }
+  return kept;
+}
+
 function currentFileObsPassword(path: string): string {
   try {
     const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
@@ -639,7 +673,12 @@ export function saveConfig(
   const fileReasoningEffort = currentFileReasoningEffort(path);
   const fileObsPassword = currentFileObsPassword(path);
   const fileSearchKey = currentFileSearchKey(path);
+  const fileLiveFields = currentFileLiveFields(path);
   let blob: unknown = input;
+  if (isObject(blob)) {
+    const bot = blob.bot === undefined ? {} : blob.bot;
+    if (isObject(bot)) blob = { ...blob, bot: { ...fileLiveFields, ...bot } };
+  }
   if (isObject(blob)) {
     const withLlm: Record<string, unknown> = blob.llm === undefined ? { ...blob, llm: {} } : blob;
     if (isObject(withLlm.llm)) {

@@ -879,3 +879,31 @@ test("saveConfig keeps the stored obs.password when empty or missing and clears 
     assert.equal(existsSync(join(dir, "config.json.tmp")), false);
   });
 });
+
+test("config: bot.behavior, replyInChat e callByName têm padrão e recusam valor inválido", () => {
+  const bot = parseConfig({}).bot;
+  assert.equal(bot.behavior, "normal");
+  assert.equal(bot.replyInChat, true);
+  assert.equal(bot.callByName, true);
+  const cases: Array<[Record<string, unknown>, string]> = [
+    [{ behavior: "bravo" }, "bot.behavior deve ser normal, acido ou carinhoso"],
+    [{ replyInChat: "sim" }, "bot.replyInChat deve ser true ou false"],
+    [{ callByName: 1 }, "bot.callByName deve ser true ou false"],
+  ];
+  for (const [patch, message] of cases) {
+    assert.throws(() => parseConfig({ bot: patch }), { message: `Configuração inválida: ${message}` });
+  }
+});
+
+test("saveConfig mantém behavior/replyInChat/callByName do arquivo quando o bot recebido não os traz", () => {
+  const file = { bot: { behavior: "acido", replyInChat: false, callByName: false } };
+  withTempConfig(JSON.stringify(file), (path) => {
+    const kept = saveConfig(path, { bot: { name: "Mascote" } }, false);
+    assert.deepEqual([kept.bot.behavior, kept.bot.replyInChat, kept.bot.callByName], ["acido", false, false]);
+    const noBot = saveConfig(path, { server: { port: 4002 } }, false);
+    assert.equal(noBot.bot.behavior, "acido");
+    const written = saveConfig(path, { bot: { behavior: "carinhoso", replyInChat: true, callByName: true } }, false);
+    assert.deepEqual([written.bot.behavior, written.bot.replyInChat, written.bot.callByName], ["carinhoso", true, true]);
+    assert.equal(loadConfig(path).bot.behavior, "carinhoso");
+  });
+});
