@@ -17,7 +17,7 @@ Na primeira vez ele instala as dependências, compila o overlay, sobe o mascote 
 
 Se o `config.json` ainda não existir, o mascote usa os valores padrão (Ollama local + Streamer.bot em `127.0.0.1:8080`) e o painel mostra um passo a passo de primeira execução (no passo 3 dele dá para copiar as 3 ações prontas do Streamer.bot).
 
-**Recursos opcionais em instalação nova:** quando ainda não existe `config.json`, os recursos opcionais — voz (Edge TTS), comandos de voz, pesquisa na internet, alertas da live, memória dos viewers (e as notas da IA), conversa espontânea e saúde da live (OBS WebSocket) — começam **desligados**. O painel guia a primeira execução e liga cada um quando você escolher. As seções que dizem "ligado por padrão" descrevem um `config.json` já existente; um arquivo salvo continua valendo exatamente como está.
+**Recursos opcionais em instalação nova:** quando ainda não existe `config.json`, os recursos opcionais — voz (Edge TTS), comandos de voz, pesquisa na internet, alertas da live, memória dos viewers (e as notas da IA), conversa espontânea e saúde da live (OBS WebSocket) — começam **desligados**. O painel guia a primeira execução e liga cada um quando você escolher (**Avançar** e **Concluir** salvam). As seções que dizem "ligado por padrão" descrevem um `config.json` já existente; um arquivo salvo continua valendo exatamente como está.
 
 O `iniciar.bat` confere se o Node.js instalado é 22.18 ou mais novo; se não for, explica como instalar em https://nodejs.org.
 

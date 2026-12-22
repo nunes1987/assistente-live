@@ -119,3 +119,9 @@ test("humor: guia aberto é primeiro uso; só a conexão caída diz qual é o pr
   assert.equal(humor({}).expr, "feliz");
   assert.equal(humor({ configurado: false }).expr, "neutro");
 });
+
+test("textos do AFK dizem que ele responde sem ser chamado", () => {
+  assert.doesNotMatch(html, /segura as respostas/i);
+  assert.equal([...html.matchAll(/<strong>Modo AFK:<\/strong>[^<]*sem ser chamado/g)].length, 2);
+  assert.match(html, /<strong>descartado:<\/strong>[^<]*fila cheia/);
+});

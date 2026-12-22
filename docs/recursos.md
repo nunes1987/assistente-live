@@ -80,7 +80,7 @@ Quando o mascote não sabe a resposta ou a pergunta depende de algo atual, ele p
 #### Chave da Tavily
 
 1. Crie uma chave grátis em https://app.tavily.com (o plano gratuito dá 1.000 pesquisas por mês, sem cartão de crédito).
-2. No painel, abra **Configurações > Pesquisa na internet** (ou o passo 5 do primeiro uso), cole a chave no campo **Chave da Tavily** e clique em **Salvar**. A chave fica só no `config.json` e é só de escrita: nunca volta para o painel, para o registro nem para o navegador. Deixe o campo em branco para manter a chave guardada, ou marque **Remover chave guardada** para apagá-la.
+2. No painel, abra **Configurações > Pesquisa na internet** (ou o passo 5 do primeiro uso), cole a chave no campo **Chave da Tavily** e clique em **Salvar** (no primeiro uso, **Avançar** salva). A chave fica só no `config.json` e é só de escrita: nunca volta para o painel, para o registro nem para o navegador. Deixe o campo em branco para manter a chave guardada, ou marque **Remover chave guardada** para apagá-la.
 3. O painel mostra o status numa linha: **Chave detectada** em verde (dizendo se a chave vem da variável de ambiente ou se está salva no `config.json`) ou **Chave não encontrada** em âmbar; sem chave a pesquisa fica desligada.
 4. A variável de ambiente `TAVILY_API_KEY` continua funcionando e tem prioridade sobre a chave salva no `config.json` (depois de definí-la, feche e reabra o terminal e o assistente). Se a pesquisa estiver ligada sem chave, o console avisa uma vez ao iniciar.
 
@@ -164,5 +164,5 @@ Dá para guardar até 20 perfis (nome, endereço, modelo e chave) e trocar entre
 
 - **Trocar ao vivo:** em **Ao vivo**, cartão **Jeito dele agora**, escolha em **IA ativa**.
 - **Gerenciar:** em **Configurações > IA**, com **Novo perfil**, **Usar**, **Editar** e **Apagar** (o perfil em uso não pode ser apagado).
-- **No editor:** o **Provedor** só preenche o endereço (e o modelo sugerido do Ollama). **Buscar modelos** lista o que o endereço oferece; a lista pode incluir modelos que não conversam e não prova que a chave funciona, então use **Testar**, que testa o que está na tela, salvo ou não. **Salvar perfil** grava; editar o perfil em uso vale na hora.
+- **No editor:** o **Provedor** preenche o endereço e o modelo sugerido (hoje só o Ollama tem um; nos outros o campo Modelo fica vazio). **Buscar modelos** lista o que o endereço oferece; a lista pode incluir modelos que não conversam e não prova que a chave funciona, então use **Testar**, que testa o que está na tela, salvo ou não. **Salvar perfil** grava; editar o perfil em uso vale na hora.
 - **Chave:** ela só vai para o endereço com que foi salva. Ao mudar o endereço, digite a chave de novo. A variável `LLM_API_KEY` vale só para o primeiro perfil (o criado pelo primeiro uso ou a partir de uma configuração antiga).

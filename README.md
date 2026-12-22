@@ -26,6 +26,15 @@ Um painel local permite silenciar o mascote e enviar mensagens de teste sem pass
 
 ## Como começar
 
+Funciona no **Windows**. Antes, você precisa de:
+
+- **Node.js LTS** (22.18 ou mais novo): baixe o instalador em [nodejs.org](https://nodejs.org/en/download).
+- **Streamer.bot** ([downloads](https://streamer.bot/downloads)) e **OBS Studio** ([obsproject.com](https://obsproject.com/download)).
+- Uma IA: [Ollama](https://ollama.com/download/windows) ou LM Studio no seu computador, ou uma chave de API na nuvem (o guia ajuda a escolher).
+- **Este projeto**: nesta página do GitHub, clique em **Code > Download ZIP** e extraia a pasta (botão direito > **Extrair tudo**); quem usa Git pode fazer `git clone`.
+
+Depois:
+
 1. **Duplo clique em `iniciar.bat`** — na primeira vez instala as dependências, compila o overlay, sobe o mascote e abre o painel em `http://127.0.0.1:3737/panel`.
 2. **Configure pelo painel** (Streamer.bot, IA, mascote, moderação e porta); o guia de primeira execução mostra o passo a passo.
 3. **Exiba no OBS** — adicione uma Browser Source com `http://127.0.0.1:3737/overlay`; veja [OBS: overlay](docs/overlay.md).
@@ -57,7 +66,7 @@ Gostou e quer colaborar? Doação pelo [LivePix](https://livepix.gg/jogaizi):
 - [Painel](docs/painel.md) — cada seção do painel e a personalidade.
 - [Comportamento e segurança](docs/seguranca.md) — gatilhos, moderação, anti-spam, memória e limites.
 - [Licenças](docs/seguranca.md#licenças) — código MIT, fontes OFL, sprites e Edge TTS.
-- [Decisões](docs/decisions/) — `docs/decisions/0001` a `0013` (registro de cada decisão).
+- [Decisões](docs/decisions/) — `docs/decisions/0001` a `0016` (registro de cada decisão).
 - [Pacote de ações do Streamer.bot](docs/streamerbot/acoes-streamerbot.txt)
 
 **Segurança**: o servidor escuta somente em `127.0.0.1`, recusa `Host` diferente de `127.0.0.1:<porta>`/`localhost:<porta>`, não tem CORS e nunca devolve chaves ao navegador — veja [Comportamento e segurança](docs/seguranca.md).

@@ -431,7 +431,7 @@
                 <h4>Como usar no dia a dia</h4>
                 <ul class="links">
                   <li><strong>Silenciar:</strong> em Ao vivo, desliga a resposta na hora.</li>
-                  <li><strong>Modo AFK:</strong> em Ao vivo, segura as respostas enquanto você sai.</li>
+                  <li><strong>Modo AFK:</strong> em Ao vivo, quando você sai, ele lê todo o chat e responde sem ser chamado.</li>
                   <li><strong>Comando de voz:</strong> botão "Ouvir agora" em Ao vivo (use o Chrome).</li>
                 </ul>
                 <p class="hint">Você pode rever este guia em Ajuda, em "Rever o primeiro uso".</p>
@@ -1096,8 +1096,8 @@
             <h2 id="titulo-ajuda-chat">Como conversar com o assistente</h2>
             <p>
               No chat, chame o assistente pelas palavras configuradas em <a class="link" href="#personalidade">Personalidade</a>
-              (por exemplo, <code>!mascote</code>). Ele só responde quando é chamado, a não ser que o modo "Puxar papo"
-              esteja ligado.
+              (por exemplo, <code>!mascote</code>). Ele só responde quando é chamado, a não ser que o "Puxar papo" ou o
+              modo AFK estejam ligados.
             </p>
             <p class="hint">
               Para testar sem passar pelo chat real, use "Mensagem de teste" em <a class="link" href="#ao-vivo">Ao vivo</a>,
@@ -1109,7 +1109,7 @@
             <h2 id="titulo-ajuda-botoes">O que cada controle faz</h2>
             <ul class="links">
               <li><strong>Silenciar:</strong> o assistente para de responder na hora.</li>
-              <li><strong>Modo AFK:</strong> o assistente segura as respostas enquanto você está fora.</li>
+              <li><strong>Modo AFK:</strong> enquanto você está fora, o assistente lê todo o chat e responde sem ser chamado (no máximo uma vez a cada 15 s); com o chat quieto, puxa assunto.</li>
               <li><strong>Comportamento:</strong> muda o jeito das respostas: normal, ácido ou carinhoso.</li>
               <li><strong>Responder também no chat:</strong> desligado, a resposta sai só no overlay e na voz.</li>
               <li><strong>Atender quando chamado pelo nome:</strong> o assistente responde quando o nome dele aparece em qualquer parte da mensagem.</li>
@@ -1130,7 +1130,7 @@
             <ul class="links">
               <li><strong>recebido:</strong> uma mensagem chegou do chat ou do teste.</li>
               <li><strong>resposta:</strong> o assistente respondeu.</li>
-              <li><strong>descartado:</strong> a mensagem foi bloqueada (moderação, cooldown, mudo ou AFK).</li>
+              <li><strong>descartado:</strong> uma mensagem, um alerta ou uma resposta ficou de fora (moderação, cooldown, silenciado, fila cheia, eco ou alerta desligado).</li>
               <li><strong>erro:</strong> algo falhou ao responder; veja o texto e o registro.</li>
               <li><strong>voz:</strong> um comando de voz foi ouvido e o que ele fez.</li>
             </ul>
