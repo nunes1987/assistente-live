@@ -233,6 +233,9 @@ const muteStatus = byId<HTMLParagraphElement>("mute-state");
 const afkInput = byId<HTMLInputElement>("afk");
 const afkStatus = byId<HTMLParagraphElement>("afk-state");
 const liveCard = byId<HTMLElement>("live-card");
+const liveAiBox = byId<HTMLDivElement>("live-ai");
+const liveAiSelect = byId<HTMLSelectElement>("live-ai-select");
+const liveAiStatus = byId<HTMLParagraphElement>("live-ai-status");
 const liveBehavior = byId<HTMLSelectElement>("live-behavior");
 const liveReplyChat = byId<HTMLInputElement>("live-reply-chat");
 const liveCallByName = byId<HTMLInputElement>("live-call-by-name");
@@ -996,6 +999,7 @@ async function refresh(): Promise<void> {
       configuredFlag = state.configured;
       painelAtualizarBoasVindas();
       renderAiStatus();
+      mostrarIaAtiva();
     }
     if (!onbAutoDecidido) {
       onbAutoDecidido = true;
@@ -1133,6 +1137,25 @@ function aplicarPerfis(estado: PerfisIa): void {
     atualizarBarraSalvar();
   }
   renderPerfis();
+  renderIaAtiva();
+}
+
+// Escondida antes da primeira configuração e com servidor sem perfis.
+function mostrarIaAtiva(): void {
+  liveAiBox.hidden = !perfisIa || !configuredFlag;
+}
+
+function renderIaAtiva(): void {
+  if (!perfisIa) return;
+  liveAiSelect.textContent = "";
+  for (const perfil of perfisIa.profiles) {
+    const option = document.createElement("option");
+    option.value = perfil.id;
+    option.textContent = perfil.name;
+    liveAiSelect.appendChild(option);
+  }
+  liveAiSelect.value = perfisIa.active;
+  mostrarIaAtiva();
 }
 
 function botaoDoPerfil(perfil: PerfilIa, acao: string, rotulo: string, aoClicar: () => void): HTMLButtonElement {
@@ -1303,6 +1326,15 @@ function esquecerModelosDoGuia(): void {
   setStatus(onbLlmModelsResult, "");
   onbLlmModels.disabled = false;
 }
+
+liveAiSelect.addEventListener("change", async () => {
+  const tinhaFoco = document.activeElement === liveAiSelect;
+  liveAiSelect.disabled = true;
+  await ativarPerfil(liveAiSelect.value, liveAiStatus);
+  renderIaAtiva();
+  liveAiSelect.disabled = false;
+  if (tinhaFoco && document.activeElement === document.body) liveAiSelect.focus();
+});
 
 llmProfileNew.addEventListener("click", () => abrirEditorPerfil(undefined));
 

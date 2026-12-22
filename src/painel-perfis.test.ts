@@ -111,3 +111,14 @@ test("perfis: o guia tem LM Studio e Buscar modelos", () => {
   assert.match(passo, /<button type="button" id="onb-llm-models"[^>]*>Buscar modelos<\/button>/);
   assert.match(passo, /<datalist id="onb-llm-model-list">/);
 });
+
+test("perfis: o cartão Jeito dele agora troca a IA ativa", () => {
+  const cartao = /<section[^>]*aria-labelledby="titulo-jeito"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
+  assert.match(cartao, /<div id="live-ai" hidden>/);
+  assert.match(cartao, /<span>IA ativa<\/span>\s*<select id="live-ai-select">/);
+  assert.match(cartao, /<p id="live-ai-status" class="status" role="status">/);
+  assert.match(ts, /liveAiBox\.hidden = !perfisIa \|\| !configuredFlag;/);
+  assert.match(ts, /option\.textContent = perfil\.name;/);
+  // Depois de ativar (ou falhar), a lista volta a mostrar o perfil que está valendo.
+  assert.match(ts, /await ativarPerfil\(liveAiSelect\.value, liveAiStatus\);\s*renderIaAtiva\(\);/);
+});
