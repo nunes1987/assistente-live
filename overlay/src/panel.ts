@@ -474,7 +474,6 @@ let onbAcoesResultado: { connected: boolean; missing: string[] } | null = null;
 let onbFinalOk = false;
 let onbUltimoEstado: StateResponse | null = null;
 let onbReplyEmCurso = false;
-let onbOutAntes = 0;
 let searchKeyFromEnv = false;
 let searchKeyStored = false;
 let assinaturaCarregada: string | null = null;
@@ -491,6 +490,8 @@ let llmCarregado = { baseUrl: "", model: "" };
 let perfisIa: PerfisIa | null = null;
 let editorPerfil: PerfilIa | undefined;
 const editorGeracao = onbGeracao();
+const editorModelosGeracao = onbGeracao();
+const editorTesteGeracao = onbGeracao();
 const guiaModelosGeracao = onbGeracao();
 const guiaTesteGeracao = onbGeracao();
 const SECOES_COM_CONFIG: PainelSecaoId[] = ["ao-vivo", "personalidade", "memoria", "configuracoes"];
@@ -1285,9 +1286,22 @@ async function apagarPerfil(perfil: PerfilIa): Promise<void> {
 // Endereço novo ou outro perfil: o que ainda está a caminho não vale mais.
 function descartarPedidosDoEditor(): void {
   editorGeracao.avancar();
-  llmModelList.textContent = "";
+  esquecerModelosDoEditor();
+  esquecerTesteDoEditor();
   setStatus(llmProfileResult, "");
+}
+
+// A mesma linha mostra a busca de modelos e o teste: cada um só apaga o que é seu.
+function esquecerModelosDoEditor(): void {
+  editorModelosGeracao.avancar();
+  llmModelList.textContent = "";
+  if (llmProfileResult.dataset.origem === "modelos") setStatus(llmProfileResult, "");
   llmProfileModels.disabled = false;
+}
+
+function esquecerTesteDoEditor(): void {
+  editorTesteGeracao.avancar();
+  if (llmProfileResult.dataset.origem === "teste") setStatus(llmProfileResult, "");
   llmProfileTest.disabled = false;
 }
 
@@ -1401,13 +1415,29 @@ llmBaseUrl.addEventListener("input", () => {
   renderAvisosChave();
 });
 
+llmModel.addEventListener("input", esquecerTesteDoEditor);
+// "change" cobre a caixa marcada sem digitação.
+for (const campo of [apiKeyInput, clearKeyInput]) {
+  campo.addEventListener(campo === clearKeyInput ? "change" : "input", () => {
+    esquecerTesteDoEditor();
+    esquecerModelosDoEditor();
+  });
+}
+
 llmProfileModels.addEventListener("click", () => {
   const { id, baseUrl, apiKey } = formularioDoPerfil();
-  void buscarModelos({ id, baseUrl, apiKey }, llmModelList, llmProfileResult, llmProfileModels, editorGeracao.marcar());
+  llmProfileResult.dataset.origem = "modelos";
+  void buscarModelos({ id, baseUrl, apiKey }, llmModelList, llmProfileResult, llmProfileModels, editorModelosGeracao.marcar());
 });
 
 llmProfileTest.addEventListener("click", async () => {
-  const atual = editorGeracao.marcar();
+  const falta = onbFaltaNaIa(llmBaseUrl.value, llmModel.value);
+  if (falta !== "") {
+    setStatus(llmProfileResult, falta, "error");
+    return;
+  }
+  const atual = editorTesteGeracao.marcar();
+  llmProfileResult.dataset.origem = "teste";
   setStatus(llmProfileResult, "Testando…");
   const tinhaFoco = document.activeElement === llmProfileTest;
   llmProfileTest.disabled = true;
@@ -1429,6 +1459,11 @@ llmProfileTest.addEventListener("click", async () => {
 llmProfileForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (llmProfileEditor.hidden) return;
+  const falta = onbFaltaNaIa(llmBaseUrl.value, llmModel.value);
+  if (falta !== "") {
+    setStatus(llmProfileResult, falta, "error");
+    return;
+  }
   const atual = editorGeracao.marcar();
   const id = editorPerfil?.id;
   llmProfileSave.disabled = true;
@@ -1480,6 +1515,8 @@ onbLlmBaseUrl.addEventListener("input", () => {
   onbLlmPreset.value = onbProvedorDoEndereco(onbLlmBaseUrl.value);
   esquecerModelosDoGuia();
 });
+
+onbLlmApiKey.addEventListener("input", esquecerModelosDoGuia);
 
 onbLlmModels.addEventListener("click", () => {
   void buscarModelos(
@@ -1680,6 +1717,13 @@ testAlertButton.addEventListener("click", async () => {
 });
 
 async function painelSalvarConfig(statusEl: HTMLElement, button: HTMLButtonElement): Promise<boolean> {
+  const ia = iaDoGuia();
+  const faltaNaIa =
+    Object.keys(onbLlmParaSalvar(llmCarregado, ia)).length > 0 ? onbFaltaNaIa(ia.baseUrl, ia.model) : "";
+  if (faltaNaIa !== "") {
+    setStatus(statusEl, faltaNaIa, "error");
+    return false;
+  }
   setStatus(statusEl, "Salvando…");
   button.disabled = true;
   // Só perdem a validade os testes do que este salvar muda.
@@ -2437,6 +2481,11 @@ onbCheck1.addEventListener("click", () => {
 });
 
 onbLlmTestar.addEventListener("click", async () => {
+  const falta = onbFaltaNaIa(onbLlmBaseUrl.value, onbLlmModel.value);
+  if (falta !== "") {
+    setStatus(onbLlmResult, falta, "error");
+    return;
+  }
   const atual = guiaTesteGeracao.marcar();
   const testado = assinaturaIa();
   setStatus(onbLlmResult, "Testando…");
@@ -2575,16 +2624,14 @@ onbAddTrigger.addEventListener("click", () => {
   onbTestText.focus();
 });
 
-async function onbAguardarRespostaTeste(): Promise<void> {
+async function onbAguardarRespostaTeste(desde: string): Promise<void> {
   for (let tentativa = 0; tentativa < 16; tentativa++) {
     await new Promise((resolve) => setTimeout(resolve, 500));
     try {
       const response = await fetch("/api/state");
       if (!response.ok) continue;
       const state = (await response.json()) as StateResponse;
-      const entries = state.log ?? [];
-      const respostas = entries.filter((entry) => entry.kind === "out" && entry.platform === "teste");
-      const resposta = respostas.length > onbOutAntes ? respostas[respostas.length - 1] : undefined;
+      const resposta = onbRespostaNova(state.log ?? [], desde);
       if (resposta) {
         onbFinalOk = true;
         onbMarcar(6, "ok");
@@ -2610,18 +2657,12 @@ onbTestSend.addEventListener("click", async () => {
   onbTestSend.disabled = true;
   setStatus(onbTestResult, "Enviando…");
   try {
-    try {
-      const antes = await fetch("/api/state");
-      if (antes.ok) {
-        const stateAntes = (await antes.json()) as StateResponse;
-        onbOutAntes = (stateAntes.log ?? []).filter((entry) => entry.kind === "out" && entry.platform === "teste").length;
-      }
-    } catch {
-      // segue com a contagem anterior
-    }
+    const antes = await fetch("/api/state");
+    if (!antes.ok) throw new Error(`HTTP ${antes.status}`);
+    const desde = ((await antes.json()) as StateResponse).log?.at(-1)?.time ?? "";
     await painelEnviarTeste("Painel", texto);
     setStatus(onbTestResult, "Enviado; esperando a resposta aparecer no registro…");
-    await onbAguardarRespostaTeste();
+    await onbAguardarRespostaTeste(desde);
   } catch {
     setStatus(onbTestResult, "Não foi possível enviar o teste.", "error");
   } finally {

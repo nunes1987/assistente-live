@@ -494,3 +494,15 @@ function onbAoMudarRevisao(
   if (sujo) return "avisar";
   return guiaAberto ? "" : "recarregar";
 }
+
+// Endereço ou modelo vazio: o aviso sai antes de chamar o servidor.
+function onbFaltaNaIa(baseUrl: string, model: string): string {
+  if (baseUrl.trim() === "") return "Digite o endereço do provedor de IA.";
+  return model.trim() === "" ? "Escolha um modelo: clique em Buscar modelos ou digite o nome." : "";
+}
+
+// Resposta de teste posterior ao envio. `desde` é o horário (do servidor) da última entrada antes dele:
+// o registro tem tamanho limitado, então contar entradas não serve.
+function onbRespostaNova<T extends { time: string; kind: string; platform: string }>(entries: T[], desde: string): T | undefined {
+  return entries.filter((e) => e.kind === "out" && e.platform === "teste" && e.time > desde).pop();
+}

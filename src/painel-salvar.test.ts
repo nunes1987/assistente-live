@@ -207,3 +207,56 @@ test("o painel manda a revisão carregada e acompanha revisão e IA ativa na mes
   assert.match(refresh, /state\.activeProfile !== perfisIa\.active\) void carregarPerfis\(true\)/);
   assert.match(refresh, /onbAoMudarRevisao\(revisaoCarregada, state\.revision, onbAberto, formularioSujo\(\)\)/);
 });
+
+async function loadFns(...names: string[]): Promise<any> {
+  const context = vm.createContext({});
+  vm.runInContext(
+    `${stripTypeScriptTypes(await readFile(logicUrl, "utf8"), { mode: "strip" })}\n;globalThis.__f = { ${names.join(", ")} };`,
+    context,
+  );
+  return (context as any).__f;
+}
+
+const painelTs = await readFile(new URL("../overlay/src/panel.ts", import.meta.url), "utf8");
+const trecho = (inicio: string): string => new RegExp(`${inicio}[\\s\\S]*?\\n\\}\\)?;?\\n`).exec(painelTs)?.[0] ?? "";
+
+test("IA sem modelo ou endereço tem texto em português, conferido antes de chamar o servidor", async () => {
+  const { onbFaltaNaIa } = await loadFns("onbFaltaNaIa");
+  const semModelo = "Escolha um modelo: clique em Buscar modelos ou digite o nome.";
+  assert.equal(onbFaltaNaIa("http://a.test/v1", " "), semModelo);
+  assert.match(onbFaltaNaIa(" ", "m"), /endereço/);
+  assert.equal(onbFaltaNaIa("http://a.test/v1", "m"), "");
+  // Salvar geral (guia), teste do guia, salvar e testar do editor.
+  for (const inicio of [
+    "async function painelSalvarConfig",
+    'onbLlmTestar\\.addEventListener\\("click"',
+    'llmProfileTest\\.addEventListener\\("click"',
+    'llmProfileForm\\.addEventListener\\("submit"',
+  ]) {
+    const corpo = trecho(inicio);
+    const antes = corpo.indexOf("onbFaltaNaIa(");
+    assert.ok(antes >= 0 && antes < corpo.search(/fetch\(|pedirPerfis/), inicio);
+  }
+});
+
+test("mudar um campo testado descarta o resultado e a resposta a caminho", () => {
+  assert.match(painelTs, /llmModel\.addEventListener\("input", esquecerTesteDoEditor\)/);
+  assert.match(painelTs, /for \(const campo of \[apiKeyInput, clearKeyInput\]\)[\s\S]*?esquecerTesteDoEditor\(\);\s*esquecerModelosDoEditor\(\);/);
+  assert.match(painelTs, /onbLlmApiKey\.addEventListener\("input", esquecerModelosDoGuia\)/);
+  assert.match(trecho('llmProfileTest\\.addEventListener\\("click"'), /editorTesteGeracao\.marcar\(\)/);
+  assert.match(trecho('llmProfileModels\\.addEventListener\\("click"'), /editorModelosGeracao\.marcar\(\)/);
+});
+
+test("teste final do guia reconhece a resposta pelo horário do servidor, mesmo com o registro cheio", async () => {
+  const { onbRespostaNova } = await loadFns("onbRespostaNova");
+  const at = (n: number) => new Date(Date.UTC(2030, 0, 1, 0, 0, n)).toISOString();
+  const cheio = Array.from({ length: 50 }, (_, i) => ({ time: at(i), kind: "out", platform: "teste", text: `${i}` }));
+  const desde = at(49);
+  assert.equal(onbRespostaNova(cheio, desde), undefined);
+  const depois = [...cheio.slice(2), { time: at(50), kind: "in", platform: "teste", text: "oi" }];
+  assert.equal(onbRespostaNova(depois, desde), undefined);
+  depois.push({ time: at(51), kind: "out", platform: "teste", text: "nova" });
+  assert.equal(onbRespostaNova(depois, desde)?.text, "nova");
+  assert.equal(onbRespostaNova(depois.slice(-1), "")?.text, "nova", "registro vazio antes do envio");
+  assert.doesNotMatch(painelTs, /onbOutAntes/);
+});
