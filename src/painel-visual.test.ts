@@ -446,7 +446,7 @@ test("painel: passo 5 do guia mostra a mesma chave da Tavily quando a pesquisa �
 test("painel: salvar sem reinício não navega, limpa os segredos, recarrega o formulário e segue o guia", async () => {
   const { html, ts } = await readPanel();
   const fn = /async function painelSalvarConfig[\s\S]*?\n\}\n/.exec(ts)?.[0] ?? "";
-  const applied = /if \(!data\.restarting\) \{[\s\S]*?\n      return;\n    \}/.exec(fn)?.[0] ?? "";
+  const applied = /if \(!data\.restarting\) \{[\s\S]*?\n      return true;\n    \}/.exec(fn)?.[0] ?? "";
   for (const field of ["onbLlmApiKey", "obsPassword", "searchKeyInput", "onbSearchApiKey"]) {
     assert.ok(applied.includes(`${field}.value = "";`), `${field} limpo`);
   }
@@ -456,7 +456,7 @@ test("painel: salvar sem reinício não navega, limpa os segredos, recarrega o f
   assert.match(applied, /await loadConfig\(\)/);
   assert.match(applied, /Configuração salva; já está valendo\./);
   assert.match(applied, /button\.disabled = false;/);
-  assert.match(applied, /onbIrPara\(1, true\)/);
+  assert.doesNotMatch(applied, /onbIrPara/, "salvar não move o guia");
   assert.doesNotMatch(applied, /location\.href/);
   assert.match(fn, /await waitForServer\(panelUrl\);\s*location\.href = panelUrl;/);
   assert.doesNotMatch(html + ts, /Salvar e reiniciar/);

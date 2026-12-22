@@ -383,7 +383,6 @@ const onboardingBack = byId<HTMLButtonElement>("onboarding-back");
 const onboardingNext = byId<HTMLButtonElement>("onboarding-next");
 const onboardingFinish = byId<HTMLButtonElement>("onboarding-finish");
 const onboardingSkip = byId<HTMLButtonElement>("onboarding-skip");
-const onboardingSave = byId<HTMLButtonElement>("onboarding-save");
 const onboardingSaveStatus = byId<HTMLParagraphElement>("onboarding-save-status");
 const onbSteps = Array.from(document.querySelectorAll<HTMLElement>("[data-onb-step]"));
 const onbSegs = Array.from(document.querySelectorAll<HTMLElement>("[data-onb-seg]"));
@@ -395,8 +394,7 @@ const onbLlmPreset = byId<HTMLSelectElement>("onb-llm-preset");
 const onbLlmBaseUrl = byId<HTMLInputElement>("onb-llm-base-url");
 const onbLlmModel = byId<HTMLInputElement>("onb-llm-model");
 const onbLlmApiKey = byId<HTMLInputElement>("onb-llm-api-key");
-const onbCheckLocal = byId<HTMLButtonElement>("onb-check-local");
-const onbCheckCloud = byId<HTMLButtonElement>("onb-check-cloud");
+const onbLlmTestar = byId<HTMLButtonElement>("onb-llm-test");
 const onbLlmResult = byId<HTMLParagraphElement>("onb-llm-result");
 const onbCheckSb = byId<HTMLButtonElement>("onb-check-sb");
 const onbSbResult = byId<HTMLParagraphElement>("onb-sb-result");
@@ -449,7 +447,7 @@ const showWelcomeButton = byId<HTMLButtonElement>("show-welcome");
 const painelNavLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>("#panel-nav a"));
 const painelChips = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-log-filter]"));
 
-const PAINEL_SECOES: PainelSecaoId[] = ["ao-vivo", "personalidade", "memoria", "configuracoes", "ajuda"];
+const PAINEL_SECOES: PainelSecaoId[] = ["personalidade", "memoria", "configuracoes", "ajuda"];
 const PAINEL_TEMA_KEY = "painel-tema";
 const PAINEL_NOME_PADRAO = "Seu assistente";
 const PAINEL_MS_RECENTE = 20000;
@@ -484,12 +482,16 @@ let searchKeyStored = false;
 let assinaturaCarregada: string | null = null;
 let painelSecaoAtual: PainelSecaoId = "ao-vivo";
 let liveAtual: LiveSettings | undefined;
+let nomeDosGatilhos = "";
+// Campos da IA do guia no último teste.
+let onbLlmTestado = "";
 // Endereço e modelo do perfil ativo, como os campos do guia foram carregados.
 let llmCarregado = { baseUrl: "", model: "" };
 let perfisIa: PerfisIa | null = null;
 let editorPerfil: PerfilIa | undefined;
 const editorGeracao = onbGeracao();
 const guiaModelosGeracao = onbGeracao();
+const guiaTesteGeracao = onbGeracao();
 const SECOES_COM_CONFIG: PainelSecaoId[] = ["personalidade", "memoria", "configuracoes"];
 
 function setStatus(el: HTMLElement, text: string, kind: "ok" | "error" | "" = ""): void {
@@ -689,6 +691,7 @@ function fillForm(data: ConfigResponse): void {
   llmTemperature.value = String(c.llm.temperature);
 
   botName.value = c.bot.name;
+  nomeDosGatilhos = c.bot.name;
   painelDefinirNome(c.bot.name);
   botTriggers.value = c.bot.triggers.join(", ");
   botIgnore.value = c.bot.ignoreUsers.join(", ");
@@ -1089,15 +1092,32 @@ function preencherIaDoGuia(baseUrl: string, model: string): void {
   onbLlmModel.value = model;
   onbLlmApiKey.value = "";
   esquecerModelosDoGuia();
+  guiaTesteGeracao.avancar();
+  onbLlmTestar.disabled = false;
   modelName = model;
   renderAiStatus();
 }
 
 function aplicarProvedor(valor: string, endereco: HTMLInputElement, modelo: HTMLInputElement): void {
-  const preset = ONB_PRESETS[valor];
-  if (!preset) return;
-  endereco.value = preset.baseUrl;
-  if (preset.model) modelo.value = preset.model;
+  const campos = onbCamposDoProvedor(valor, endereco.value);
+  endereco.value = campos.baseUrl;
+  modelo.value = campos.model;
+}
+
+function iaDoGuia(): { baseUrl: string; model: string; apiKey: string } {
+  return { baseUrl: onbLlmBaseUrl.value.trim(), model: onbLlmModel.value.trim(), apiKey: onbLlmApiKey.value.trim() };
+}
+
+function assinaturaIa(): string {
+  return JSON.stringify(iaDoGuia());
+}
+
+// Campo mudado pela pessoa: o teste anterior (ou a caminho) não vale mais.
+function esquecerTesteDoGuia(): void {
+  guiaTesteGeracao.avancar();
+  onbLlmResultado = null;
+  setStatus(onbLlmResult, "");
+  onbLlmTestar.disabled = false;
 }
 
 async function pedirPerfis<T>(rota: string, corpo?: unknown): Promise<T> {
@@ -1410,10 +1430,26 @@ llmProfileForm.addEventListener("submit", async (event) => {
   }
 });
 
-onbLlmPreset.addEventListener("change", () => {
+function escolherProvedorDoGuia(): void {
   aplicarProvedor(onbLlmPreset.value, onbLlmBaseUrl, onbLlmModel);
   esquecerModelosDoGuia();
-});
+  esquecerTesteDoGuia();
+}
+
+onbLlmPreset.addEventListener("change", escolherProvedorDoGuia);
+
+for (const botao of Array.from(document.querySelectorAll<HTMLButtonElement>("[data-onb-usar]"))) {
+  botao.addEventListener("click", () => {
+    onbLlmPreset.value = botao.dataset.onbUsar ?? "";
+    escolherProvedorDoGuia();
+    atualizarBarraSalvar();
+    onbLlmModel.focus();
+  });
+}
+
+for (const campo of [onbLlmBaseUrl, onbLlmModel, onbLlmApiKey]) {
+  campo.addEventListener("input", esquecerTesteDoGuia);
+}
 
 onbLlmBaseUrl.addEventListener("input", () => {
   onbLlmPreset.value = onbProvedorDoEndereco(onbLlmBaseUrl.value);
@@ -1618,9 +1654,14 @@ testAlertButton.addEventListener("click", async () => {
   }
 });
 
-async function painelSalvarConfig(statusEl: HTMLElement, button: HTMLButtonElement): Promise<void> {
+async function painelSalvarConfig(statusEl: HTMLElement, button: HTMLButtonElement): Promise<boolean> {
   setStatus(statusEl, "Salvando…");
   button.disabled = true;
+  // Só perdem a validade os testes do que este salvar muda.
+  const iaMudou =
+    Object.keys(onbLlmParaSalvar(llmCarregado, iaDoGuia())).length > 0 && onbLlmTestado !== assinaturaIa();
+  const sbMudou =
+    onbAssinaturaConfig(buildConfig().streamerbot) !== onbAssinaturaConfig(onbConfigSalva?.streamerbot);
   let panelUrl: string;
   try {
     const response = await fetch("/api/config", {
@@ -1632,14 +1673,13 @@ async function painelSalvarConfig(statusEl: HTMLElement, button: HTMLButtonEleme
         clearSearchKey: searchKeyClear.checked,
       }),
     });
-    if (response.status === 400) {
-      const data = (await response.json()) as { error?: string };
-      setStatus(statusEl, data.error ?? "Configuração inválida.", "error");
+    if (!response.ok) {
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      setStatus(statusEl, data.error ?? `Não foi possível salvar a configuração (HTTP ${response.status}).`, "error");
       button.disabled = false;
       atualizarBarraSalvar();
-      return;
+      return false;
     }
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = (await response.json()) as { restarting: boolean; panelUrl: string };
     if (!data.restarting) {
       // Nada secreto fica no DOM; o formulário volta a ser o que foi gravado.
@@ -1651,8 +1691,8 @@ async function painelSalvarConfig(statusEl: HTMLElement, button: HTMLButtonEleme
       searchKeyClear.checked = false;
       assinaturaCarregada = assinaturaFormulario();
       // Testes feitos com a configuração anterior não valem mais.
-      onbLlmResultado = null;
-      onbAcoesResultado = null;
+      if (iaMudou) onbLlmResultado = null;
+      if (sbMudou) onbAcoesResultado = null;
       onbFinalOk = false;
       const recarregou = await loadConfig();
       setStatus(
@@ -1664,12 +1704,7 @@ async function painelSalvarConfig(statusEl: HTMLElement, button: HTMLButtonEleme
       );
       button.disabled = false;
       atualizarBarraSalvar();
-      // O guia segue para o mesmo ponto a que o recarregamento da página levava.
-      if (button === onboardingSave) {
-        if (onbProgresso.done) onbFechar();
-        else onbIrPara(1, true);
-      }
-      return;
+      return true;
     }
     panelUrl = data.panelUrl;
     // A chave da Tavily não fica no DOM depois de um salvamento bem-sucedido.
@@ -1683,10 +1718,11 @@ async function painelSalvarConfig(statusEl: HTMLElement, button: HTMLButtonEleme
     setStatus(statusEl, "Não foi possível salvar a configuração.", "error");
     button.disabled = false;
     atualizarBarraSalvar();
-    return;
+    return false;
   }
   await waitForServer(panelUrl);
   location.href = panelUrl;
+  return false;
 }
 
 configForm.addEventListener("submit", (event) => {
@@ -2174,6 +2210,12 @@ function onbLigarCaixa(canonico: HTMLInputElement, espelho: HTMLInputElement): v
 
 onbLigarTexto(botName, onbBotName);
 onbLigarTexto(botTriggers, onbBotTriggers);
+onbBotName.addEventListener("input", () => {
+  const antes = csv(onbBotTriggers);
+  const { nome, gatilhos } = onbSeguirNome(nomeDosGatilhos, onbBotName.value, antes);
+  nomeDosGatilhos = nome;
+  if (gatilhos !== antes) botTriggers.value = onbBotTriggers.value = gatilhos.join(", ");
+});
 onbLigarTexto(searchKeyInput, onbSearchApiKey);
 onbLigarCaixa(ttsEnabled, onbTtsEnabled);
 onbLigarCaixa(voiceEnabled, onbVoiceEnabled);
@@ -2359,21 +2401,35 @@ onbCheck1.addEventListener("click", () => {
   const triggers = csv(onbBotTriggers);
   if (nome !== "" && triggers.length > 0) {
     onbMarcar(1, "ok");
-    setStatus(onbStep1Result, "ok — nome e chamada preenchidos. Clique em Salvar para aplicar.", "ok");
+    setStatus(onbStep1Result, "ok — nome e chamada preenchidos. Avançar salva.", "ok");
   } else {
     setStatus(onbStep1Result, "pendente — preencha o nome e pelo menos uma palavra que chama o assistente.", "error");
   }
 });
 
-async function onbConferirLlm(button: HTMLButtonElement): Promise<void> {
-  const data = await painelTestarLlm(onbLlmResult, button);
-  if (!data) return;
-  onbLlmResultado = { ok: data.ok, at: Date.now() };
-  onbAtualizarDinamicos();
-}
-
-onbCheckLocal.addEventListener("click", () => void onbConferirLlm(onbCheckLocal));
-onbCheckCloud.addEventListener("click", () => void onbConferirLlm(onbCheckCloud));
+onbLlmTestar.addEventListener("click", async () => {
+  const atual = guiaTesteGeracao.marcar();
+  const testado = assinaturaIa();
+  setStatus(onbLlmResult, "Testando…");
+  const tinhaFoco = document.activeElement === onbLlmTestar;
+  onbLlmTestar.disabled = true;
+  try {
+    const data = await pedirPerfis<LlmTestResponse>("/test", { id: perfisIa?.active, ...iaDoGuia() });
+    if (!atual()) return;
+    onbLlmTestado = testado;
+    onbLlmResultado = { ok: data.ok, at: Date.now() };
+    if (data.ok) setStatus(onbLlmResult, `Resposta: ${data.text ?? ""}`, "ok");
+    else setStatus(onbLlmResult, `Erro: ${data.friendly ?? data.error ?? "desconhecido"}`, "error");
+    onbAtualizarDinamicos();
+  } catch (error) {
+    if (atual()) setStatus(onbLlmResult, `Não foi possível testar: ${motivo(error)}`, "error");
+  } finally {
+    if (atual()) {
+      onbLlmTestar.disabled = false;
+      if (tinhaFoco && document.activeElement === document.body) onbLlmTestar.focus();
+    }
+  }
+});
 
 onbCheckSb.addEventListener("click", async () => {
   setStatus(onbSbResult, "Conferindo…");
@@ -2545,18 +2601,42 @@ onbTestSend.addEventListener("click", async () => {
   }
 });
 
+const guiaPortao = onbPortao();
+const onboardingBotoes = [onboardingBack, onboardingNext, onboardingFinish, onboardingSkip];
+
+// Salva o que mudou antes de sair do passo; enquanto salva, a navegação fica parada.
+async function onbSalvarPasso(botao: HTMLButtonElement): Promise<boolean> {
+  const antes = onboardingBotoes.map((b) => b.disabled);
+  for (const b of onboardingBotoes) b.disabled = true;
+  let ok = false;
+  try {
+    ok = await painelSalvarConfig(onboardingSaveStatus, botao);
+  } finally {
+    onboardingBotoes.forEach((b, i) => (b.disabled = antes[i]));
+    if (!ok && document.activeElement === document.body) botao.focus();
+  }
+  return ok;
+}
+
 onboardingBack.addEventListener("click", () => {
+  setStatus(onboardingSaveStatus, "");
   if (onbPasso > 1) onbIrPara(onbPasso - 1, true);
 });
-onboardingNext.addEventListener("click", () => {
-  if (onbPasso < 6) onbIrPara(onbPasso + 1, true);
+onboardingNext.addEventListener("click", (event) => {
+  setStatus(onboardingSaveStatus, "");
+  void guiaPortao(event.detail, formularioSujo(), () => onbSalvarPasso(onboardingNext), () => {
+    if (onbPasso < 6) onbIrPara(onbPasso + 1, true);
+  });
 });
 onboardingSkip.addEventListener("click", () => {
+  setStatus(onboardingSaveStatus, "");
   onbMarcar(onbPasso, "skipped");
   if (onbPasso < 6) onbIrPara(onbPasso + 1, true);
 });
-onboardingFinish.addEventListener("click", () => onbConcluir());
-onboardingSave.addEventListener("click", () => void painelSalvarConfig(onboardingSaveStatus, onboardingSave));
+onboardingFinish.addEventListener("click", (event) => {
+  setStatus(onboardingSaveStatus, "");
+  void guiaPortao(event.detail, formularioSujo(), () => onbSalvarPasso(onboardingFinish), onbConcluir);
+});
 
 function painelDefinirMascote(expr: PainelMascoteExpr): void {
   painelMascote = expr;

@@ -244,7 +244,7 @@ function onbAvisoLlm(ctx: OnbContexto): string {
   const at = ctx.llmTest.at;
   if (typeof at !== "number") return "";
   const minutos = Math.max(1, Math.floor((onbAgora(ctx) - at) / 60000));
-  return `testado há ${minutos} min: clique em Conferir de novo`;
+  return `testado há ${minutos} min: clique em Testar de novo`;
 }
 
 function onbStatusPasso(passo: number, ctx: OnbContexto): OnbStatusPasso {
@@ -332,6 +332,38 @@ function onbChipSb(info: OnbStreamerbotInfo | null): { texto: string; titulo: st
   if (info.status === "connecting") return { texto: "Streamer.bot: conectando…", titulo: `Conectando em ${endereco}` };
   const motivo = info.lastError ? ` — ${onbTraduzirErroSb(info.lastError)}` : "";
   return { texto: "Streamer.bot: desconectado", titulo: `Sem conexão com ${endereco}${motivo}` };
+}
+
+// Um salvar por vez; o segundo clique de um duplo clique (cliques > 1) não anda o guia.
+function onbPortao(): (cliques: number, alterado: boolean, salvar: () => Promise<boolean>, seguir: () => void) => Promise<void> {
+  let ocupado = false;
+  return async (cliques, alterado, salvar, seguir) => {
+    if (ocupado || cliques > 1) return;
+    ocupado = true;
+    try {
+      if (!alterado || (await salvar())) seguir();
+    } finally {
+      ocupado = false;
+    }
+  };
+}
+
+// Escolher um provedor põe o modelo sugerido dele, ou esvazia o campo.
+function onbCamposDoProvedor(valor: string, enderecoAtual: string): { baseUrl: string; model: string } {
+  const preset = ONB_PRESETS[valor];
+  return { baseUrl: preset?.baseUrl ?? enderecoAtual, model: preset?.model ?? "" };
+}
+
+function onbGatilhosDoNome(nome: string): string[] {
+  const limpo = nome.normalize("NFD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "").normalize("NFC");
+  return limpo === "" ? [] : [`!${limpo}`, `@${limpo}`];
+}
+
+/** `nome` é o último nome que gera gatilhos: eles só o acompanham se ninguém os editou. */
+function onbSeguirNome(nomeAnterior: string, nome: string, gatilhos: string[]): { nome: string; gatilhos: string[] } {
+  const novos = onbGatilhosDoNome(nome);
+  if (novos.length === 0) return { nome: nomeAnterior, gatilhos };
+  return { nome, gatilhos: onbGatilhosDoNome(nomeAnterior).join() === gatilhos.join() ? novos : gatilhos };
 }
 
 // Mesma regra do servidor para "mesmo endereço".

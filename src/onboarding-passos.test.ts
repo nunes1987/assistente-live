@@ -248,7 +248,7 @@ test("onboarding-logic: ok da IA expira em 10 minutos ou quando aparece erro de 
     log: [logEntry(30_000, { text: "fetch failed" })],
   };
   assert.equal(onb.onbStatusPasso(2, comErroCru), "pendente", "erro de IA depois do teste volta a pendente");
-  assert.equal(onb.onbAvisoLlm(comErroCru), "testado há 1 min: clique em Conferir de novo");
+  assert.equal(onb.onbAvisoLlm(comErroCru), "testado há 1 min: clique em Testar de novo");
 
   const comErroLlmHttp = { ...fresco, log: [logEntry(30_000, { text: "LLM HTTP 500: corpo" })] };
   assert.equal(onb.onbStatusPasso(2, comErroLlmHttp), "pendente");
@@ -282,7 +282,7 @@ test("onboarding-logic: ok da IA expira em 10 minutos ou quando aparece erro de 
 
   const onzeMinutos = ctxBase({ llmTest: { ok: true, at: now - 11 * 60_000 }, now, log: [] });
   assert.equal(onb.onbStatusPasso(2, onzeMinutos), "pendente", "ok com 11 minutos volta a pendente");
-  assert.equal(onb.onbAvisoLlm(onzeMinutos), "testado há 11 min: clique em Conferir de novo");
+  assert.equal(onb.onbAvisoLlm(onzeMinutos), "testado há 11 min: clique em Testar de novo");
 
   const pulado = ctxBase({
     llmTest: { ok: true, at: now - 20 * 60_000 },
@@ -431,6 +431,7 @@ test("onboarding: links externos do guia usam allowlist e rel seguro", async () 
     "streamer.bot",
     "docs.streamer.bot",
     "ollama.com",
+    "lmstudio.ai",
     "docs.ollama.com",
     "obsproject.com",
     "nodejs.org",
