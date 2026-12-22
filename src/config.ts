@@ -531,7 +531,8 @@ function mergeRaw(raw: Record<string, unknown>): Config {
   return merged;
 }
 
-function applyEnvKey(config: Config): void {
+/** Env keys win in memory; they are never written to config.json. */
+export function applyEnvKey(config: Config): void {
   const envKey = process.env.LLM_API_KEY;
   if (envKey !== undefined && envKey !== "") {
     config.llm.apiKey = envKey;

@@ -5,11 +5,11 @@ import type { ChildProcess } from "node:child_process";
 import { createServer as createHttpServer, request as httpRequest } from "node:http";
 import type { IncomingHttpHeaders } from "node:http";
 import { createServer as createNetServer } from "node:net";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { WebSocket } from "ws";
+import { WebSocket, WebSocketServer } from "ws";
 import { DEFAULT_CONFIG, loadConfigOrDefault, parseConfig, saveConfig as saveConfigFile } from "./config.ts";
 import type { Config } from "./config.ts";
 import { shouldRestart } from "./index.ts";
@@ -1273,4 +1273,254 @@ test("app real: live-settings aplica sem reiniciar, grava no config.json sem a c
   } finally {
     await fake.close();
   }
+});
+
+// ---- Salvar aplica sem reiniciar (decisão 0015) ----
+
+interface FakeSocketServer {
+  port: number;
+  /** Conexões abertas agora e o total já aceito. */
+  open(): number;
+  total(): number;
+  emit(source: string, type: string, data: unknown): void;
+  doActions: string[];
+  close(): Promise<void>;
+}
+
+// Serve de Streamer.bot (responde os pedidos) e de OBS (só conta conexões).
+async function startFakeSocketServer(): Promise<FakeSocketServer> {
+  const wss = new WebSocketServer({ port: 0, host: "127.0.0.1", handleProtocols: (protocols) => [...protocols][0] ?? false });
+  await new Promise<void>((resolve) => wss.once("listening", () => resolve()));
+  let total = 0;
+  const doActions: string[] = [];
+  wss.on("connection", (ws) => {
+    total++;
+    ws.on("message", (raw) => {
+      const request = JSON.parse(String(raw)) as { id: string; request?: string; action?: { name?: string } };
+      if (request.request === "DoAction") doActions.push(request.action?.name ?? "");
+      const info = { instanceId: "fake", name: "Streamer.bot", version: "0.2.5" };
+      ws.send(JSON.stringify({ id: request.id, status: "ok", events: {}, info, actions: [] }));
+    });
+  });
+  return {
+    port: (wss.address() as { port: number }).port,
+    open: () => wss.clients.size,
+    total: () => total,
+    doActions,
+    emit(source, type, data) {
+      for (const client of wss.clients) client.send(JSON.stringify({ event: { source, type }, data }));
+    },
+    async close() {
+      for (const client of wss.clients) client.terminate();
+      await new Promise<void>((resolve) => wss.close(() => resolve()));
+    },
+  };
+}
+
+async function until(condition: () => boolean | Promise<boolean>, what: string): Promise<void> {
+  const deadline = Date.now() + 5000;
+  while (!(await condition())) {
+    if (Date.now() > deadline) assert.fail(`não aconteceu: ${what}`);
+    await delay(20);
+  }
+}
+
+interface StateBody {
+  muted: boolean;
+  afk: boolean;
+  configured: boolean;
+  streamerbot: string;
+  log: LogEntry[];
+}
+
+async function appState(port: number): Promise<StateBody> {
+  return (await httpCall(port, "GET", "/api/state")).json() as StateBody;
+}
+
+async function save(app: RunningApp, config: Config, extra: Record<string, unknown> = {}): Promise<string> {
+  const res = await postJson(app.port, "/api/config", { config, ...extra });
+  assert.equal(res.status, 200, res.body);
+  assert.deepEqual(res.json(), { restarting: false, panelUrl: `http://127.0.0.1:${app.port}/panel` });
+  return res.body;
+}
+
+function chat(sb: FakeSocketServer, user: string, text: string): void {
+  sb.emit("Twitch", "ChatMessage", { text, user: { id: user, name: user } });
+}
+
+function llmRequest(call: FakeLlmCall): { model: string; user: string; auth: string | undefined } {
+  const body = JSON.parse(call.body) as { model: string; messages: Array<{ content: string }> };
+  return { model: body.model, user: body.messages[1].content, auth: call.headers.authorization };
+}
+
+test("app real: salvar aplica sem reiniciar e mantém mudo, AFK, registro, histórico e cooldowns", async () => {
+  const fake = await startFakeLlm();
+  const sb = await startFakeSocketServer();
+  const config = appConfig({ port: await getFreePort(), llmBaseUrl: fake.url, apiKey: FILE_KEY });
+  Object.assign(config.streamerbot, { enabled: true, port: sb.port });
+  Object.assign(config.moderation, { userCooldownSec: 30, globalCooldownSec: 0 });
+  config.bot.callByName = false;
+  config.tts.enabled = false;
+  config.memory.enabled = false;
+  config.search.enabled = false;
+  try {
+    await withApp(config, undefined, async (app) => {
+      await until(async () => (await appState(app.port)).streamerbot === "connected", "conectar");
+      chat(sb, "Ana", "!mascote primeira pergunta");
+      await until(() => sb.doActions.length === 1, "primeira resposta no chat");
+      const logBefore = (await appState(app.port)).log;
+
+      const next = structuredClone(config);
+      next.bot.triggers = ["!novo"];
+      next.moderation.blocklist = ["banana"];
+      next.llm.model = "modelo-novo";
+      next.streamerbot.replyActions.twitch = "Outra Ação";
+      next.voice.listenAction = "Outro Ouvir";
+      await save(app, next);
+      assert.equal(app.child.exitCode, null, "o app não pode reiniciar");
+
+      chat(sb, "Ana", "!novo de novo");
+      chat(sb, "Bia", "!novo uma banana");
+      chat(sb, "Caio", "!mascote gatilho antigo");
+      chat(sb, "Duda", "!novo segunda pergunta");
+      await until(() => sb.doActions.length === 2, "segunda resposta no chat");
+      assert.equal(fake.calls.length, 2);
+      const sent = llmRequest(fake.calls[1]);
+      assert.equal(sent.model, "modelo-novo");
+      assert.match(sent.user, /primeira pergunta/, "histórico mantido");
+      assert.equal(sb.doActions[1], "Outra Ação");
+      const log = (await appState(app.port)).log;
+      assert.deepEqual(log.slice(0, logBefore.length), logBefore, "registro mantido");
+      const drops = log.filter((e) => e.kind === "drop").map((e) => `${e.user}:${e.text}`);
+      assert.deepEqual(drops, ["Ana:user_cooldown", "Bia:blocked"]);
+      assert.equal(sb.total(), 1, "mudar ações não reconecta");
+
+      await postJson(app.port, "/api/mute", { muted: true });
+      await postJson(app.port, "/api/afk", { afk: true });
+      next.moderation.userCooldownSec = 0;
+      await save(app, next);
+      const state = await appState(app.port);
+      assert.equal(state.muted, true);
+      assert.equal(state.afk, true);
+      assert.equal(sb.total(), 1);
+    });
+  } finally {
+    await sb.close();
+    await fake.close();
+  }
+});
+
+test("app real: chave do ambiente segue valendo sem ir ao arquivo nem às respostas; chave removida vale na hora", async () => {
+  const fake = await startFakeLlm();
+  const config = appConfig({ port: await getFreePort(), llmBaseUrl: fake.url, apiKey: FILE_KEY });
+  try {
+    await withApp(config, ENV_KEY, async (app) => {
+      const next = structuredClone(config);
+      next.llm.model = "modelo-novo";
+      const body = await save(app, next);
+      assert.ok(!body.includes(ENV_KEY) && !body.includes(FILE_KEY));
+      await postJson(app.port, "/api/llm-test", {});
+      assert.equal(llmRequest(fake.calls[0]).auth, `Bearer ${ENV_KEY}`);
+      assert.ok(!readFileSync(app.configPath, "utf8").includes(ENV_KEY));
+      assert.ok(!(await httpCall(app.port, "GET", "/api/config")).body.includes(ENV_KEY));
+    });
+    await withApp({ ...config, server: { port: await getFreePort() } }, undefined, async (app) => {
+      const next = structuredClone(config);
+      next.server.port = app.port;
+      next.llm.apiKey = "";
+      await save(app, next, { clearApiKey: true });
+      await postJson(app.port, "/api/llm-test", {});
+      assert.equal(llmRequest(fake.calls[1]).auth, undefined);
+    });
+  } finally {
+    await fake.close();
+  }
+});
+
+test("app real: configuração inválida ou falha de gravação não muda a memória nem o arquivo", async () => {
+  const fake = await startFakeLlm();
+  const config = appConfig({ port: await getFreePort(), llmBaseUrl: fake.url });
+  try {
+    await withApp(config, undefined, async (app) => {
+      const before = readFileSync(app.configPath);
+      const next = structuredClone(config);
+      next.llm.model = "modelo-novo";
+      next.moderation.maxQueue = 0;
+      assert.equal((await postJson(app.port, "/api/config", { config: next })).status, 400);
+      next.moderation.maxQueue = 3;
+      mkdirSync(`${app.configPath}.tmp`); // a gravação falha
+      assert.equal((await postJson(app.port, "/api/config", { config: next })).status, 400);
+      assert.ok(readFileSync(app.configPath).equals(before));
+      await postJson(app.port, "/api/llm-test", {});
+      assert.equal(llmRequest(fake.calls[0]).model, "modelo-fake");
+    });
+  } finally {
+    await fake.close();
+  }
+});
+
+test("app real: só mudança de conexão reconecta Streamer.bot e OBS, e dois salvamentos seguidos deixam uma conexão", async () => {
+  const [first, second, last, obs, obsNext] = await Promise.all(
+    Array.from({ length: 5 }, () => startFakeSocketServer()),
+  );
+  const config = appConfig({ port: await getFreePort(), llmBaseUrl: "http://127.0.0.1:9/v1" });
+  Object.assign(config.streamerbot, { enabled: true, port: first.port });
+  Object.assign(config.obs, { enabled: true, port: obs.port });
+  try {
+    await withApp(config, undefined, async (app) => {
+      await until(() => first.open() === 1 && obs.open() === 1, "conectar");
+      const next = structuredClone(config);
+      next.moderation.maxQueue = 5;
+      await save(app, next);
+      await delay(200);
+      assert.equal(first.total(), 1);
+      assert.equal(obs.total(), 1);
+
+      next.streamerbot.port = second.port;
+      next.obs.port = obsNext.port;
+      const again = structuredClone(next);
+      again.streamerbot.port = last.port;
+      await Promise.all([postJson(app.port, "/api/config", { config: next }), save(app, again)]);
+      // Os dois pedidos podem chegar em qualquer ordem: o último gravado é o que vale.
+      const wanted = (JSON.parse(readFileSync(app.configPath, "utf8")) as Config).streamerbot.port;
+      const winner = wanted === last.port ? last : second;
+      await until(() => winner.open() === 1 && obsNext.open() === 1, "reconectar");
+      await delay(1500); // mais que a primeira tentativa de reconexão
+      assert.equal(first.open() + second.open() + last.open(), 1);
+      assert.equal(winner.open(), 1);
+      assert.equal(obs.open(), 0);
+
+      again.streamerbot.enabled = false;
+      again.obs.enabled = false;
+      await save(app, again);
+      await until(() => winner.open() === 0 && obsNext.open() === 0, "desconectar");
+      assert.equal((await appState(app.port)).streamerbot, "disabled");
+    });
+  } finally {
+    await Promise.all([first, second, last, obs, obsNext].map((server) => server.close()));
+  }
+});
+
+test("app real: salvar a aparência avisa o overlay conectado", async () => {
+  const config = appConfig({ port: await getFreePort(), llmBaseUrl: "http://127.0.0.1:9/v1" });
+  await withApp(config, undefined, async (app) => {
+    const sizes: number[] = [];
+    const overlay = new WebSocket(`ws://127.0.0.1:${app.port}/ws`);
+    overlay.on("message", (raw) => {
+      const msg = JSON.parse(String(raw)) as { type: string; appearance?: { fontSize: number } };
+      if (msg.type === "appearance") sizes.push(msg.appearance?.fontSize ?? 0);
+    });
+    try {
+      await until(() => sizes.length === 1, "aparência ao conectar");
+      const next = structuredClone(config);
+      next.moderation.maxQueue = 5;
+      await save(app, next);
+      next.appearance.fontSize = 33;
+      await save(app, next);
+      await until(() => sizes.length === 2, "aparência nova");
+      assert.deepEqual(sizes, [config.appearance.fontSize, 33], "só avisa quando a aparência muda");
+    } finally {
+      overlay.terminate();
+    }
+  });
 });

@@ -1,7 +1,7 @@
 import { friendlyError, redact } from "./erros.ts";
 import { stripEmoji } from "./tts.ts";
 import { buildSystemPrompt, parseReply } from "./llm.ts";
-import type { Config } from "./config.ts";
+import type { Appearance, Config } from "./config.ts";
 import type { Expression, Llm, LlmMessage, LlmReply, ToolLlm } from "./llm.ts";
 import type { Moderation } from "./moderation.ts";
 import { normalizeForMatch } from "./moderation.ts";
@@ -69,7 +69,8 @@ export type OverlayMessage =
   | { type: "thinking" }
   | { type: "say"; text: string; expression: Expression; audio?: string }
   | { type: "idle" }
-  | { type: "listening"; on: boolean };
+  | { type: "listening"; on: boolean }
+  | { type: "appearance"; appearance: Appearance };
 
 export interface PipelineDeps {
   config: Config;

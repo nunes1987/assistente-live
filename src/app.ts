@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { applyConfig } from "./aplicar-config.ts";
 import { createChatters } from "./chatters.ts";
-import { loadConfigOrDefault, saveConfig as writeConfig } from "./config.ts";
+import { applyEnvKey, loadConfigOrDefault, saveConfig as writeConfig } from "./config.ts";
+import type { Config } from "./config.ts";
 import { composePersona, createLiveContext, createLiveSettings } from "./contexto.ts";
 import { friendlyError, redact } from "./erros.ts";
 import { createHistory } from "./historico.ts";
@@ -12,8 +14,7 @@ import { createObsHealth, HEALTH_LOG_TEXT } from "./obs.ts";
 import type { HealthKind, ObsHealth } from "./obs.ts";
 import { loadPersona, savePersona as writePersona } from "./persona.ts";
 import { createPipeline } from "./pipeline.ts";
-import { createSearch, createSearchGate } from "./search.ts";
-import type { SearchAccess } from "./search.ts";
+import { createSearchSource } from "./search.ts";
 import { connectStreamerbot, similarActionNames } from "./streamerbot.ts";
 import type { StreamerbotConnection } from "./streamerbot.ts";
 import { startServer } from "./server.ts";
@@ -66,7 +67,10 @@ function fileHasSearchKey(path: string): boolean {
 }
 
 async function main(): Promise<void> {
-  const { config, configured } = loadConfigOrDefault(CONFIG_PATH);
+  // The one config object: a save mutates it in place and every part reads it at use.
+  const loaded = loadConfigOrDefault(CONFIG_PATH);
+  const config = loaded.config;
+  let configured = loaded.configured;
   let persona = loadPersona(PERSONA_PATH, PERSONA_TEMPLATE_PATH, config.bot.name);
   const llm = createLlm(config.llm);
   const moderation = createModeration(config.moderation);
@@ -82,7 +86,14 @@ async function main(): Promise<void> {
   let server: StartedServer | null = null;
   let streamerbot: StreamerbotConnection | null = null;
   let obs: ObsHealth | null = null;
-  const chatters = createChatters({ botName: config.bot.name, ignoreUsers: config.bot.ignoreUsers });
+  const chatters = createChatters({
+    get botName() {
+      return config.bot.name;
+    },
+    get ignoreUsers() {
+      return config.bot.ignoreUsers;
+    },
+  });
   const liveStart = createLiveStart(join(ANOTACOES_DIR, ".inicio-live.json"));
 
   const history = createHistory();
@@ -104,20 +115,16 @@ async function main(): Promise<void> {
     },
   });
 
-  // TAVILY_API_KEY wins over the key saved in config.json (env applied by loadConfigOrDefault).
-  const tavilyKey = config.search.apiKey;
-  const search: SearchAccess | undefined =
-    config.search.enabled && tavilyKey !== ""
-      ? {
-          ...createSearch({ apiKey: tavilyKey }),
-          gate: createSearchGate(config.search.cooldownSeconds * 1000, Date.now),
-        }
-      : undefined;
-  if (config.search.enabled && tavilyKey === "") {
-    console.log(
-      "Pesquisa na internet ativada, mas nenhuma chave da Tavily foi encontrada (nem no config.json nem em TAVILY_API_KEY); a pesquisa fica desligada.",
-    );
+  // TAVILY_API_KEY wins over the key saved in config.json (applyEnvKey).
+  const currentSearch = createSearchSource(config.search);
+  function warnSearchWithoutKey(): void {
+    if (config.search.enabled && config.search.apiKey === "") {
+      console.log(
+        "Pesquisa na internet ativada, mas nenhuma chave da Tavily foi encontrada (nem no config.json nem em TAVILY_API_KEY); a pesquisa fica desligada.",
+      );
+    }
   }
+  warnSearchWithoutKey();
 
   const pipeline = createPipeline({
     config,
@@ -126,7 +133,9 @@ async function main(): Promise<void> {
     tts,
     audioStore,
     chatters,
-    search,
+    get search() {
+      return currentSearch();
+    },
     viewers,
     history,
     getPersona: livePersona,
@@ -152,7 +161,9 @@ async function main(): Promise<void> {
     chatters,
     liveStart,
     appendNote: createNoteAppender(ANOTACOES_DIR),
-    search,
+    get search() {
+      return currentSearch();
+    },
     setAfk: (on) => pipeline.setAfk(on),
     setBehavior: (behavior) => void liveSettings.apply({ behavior }),
   });
@@ -167,7 +178,10 @@ async function main(): Promise<void> {
     record: (text) => pipeline.record("voice", "voz", "Streamer", text),
   });
 
-  if (config.obs.enabled) {
+  function startObs(): void {
+    obs?.stop(); // stop() detaches the socket: nothing late reaches the pipeline
+    obs = null;
+    if (!config.obs.enabled) return;
     obs = createObsHealth({
       config: config.obs,
       onWarning: (kind) => {
@@ -182,6 +196,76 @@ async function main(): Promise<void> {
       },
     });
     obs.start();
+  }
+
+  let streamerbotGeneration = 0;
+  function startStreamerbot(): void {
+    const generation = ++streamerbotGeneration;
+    // disconnect() stops the reconnection at once; the socket closes later, so late events are dropped below.
+    void streamerbot?.disconnect();
+    streamerbot = null;
+    if (!config.streamerbot.enabled) {
+      console.log("Streamer.bot desabilitado (streamerbot.enabled = false); use o painel para testar.");
+      return;
+    }
+    const live = () => generation === streamerbotGeneration;
+    streamerbot = connectStreamerbot(
+      config.streamerbot,
+      (msg) => {
+        if (live()) pipeline.handle(msg);
+      },
+      (line) => console.error(line),
+      {
+        get listenAction() {
+          return config.voice.listenAction;
+        },
+        onListen: () => {
+          if (!live() || !config.voice.enabled) return;
+          if (!server?.listen()) console.error("Nenhum painel conectado para ouvir o comando de voz.");
+        },
+        onStreamStart: (startedAt) => {
+          if (live()) liveStart.set(startedAt);
+        },
+        onStreamOffline: () => {
+          if (live()) liveStart.clear();
+        },
+        onGameChange: (name) => {
+          if (live()) liveContext.setGame(name);
+        },
+        onAlert: (alert) => {
+          if (live()) pipeline.alert(alert);
+        },
+      },
+    );
+  }
+
+  const connectionKeys = () => ({
+    streamerbot: JSON.stringify([
+      config.streamerbot.enabled,
+      config.streamerbot.host,
+      config.streamerbot.port,
+      config.streamerbot.endpoint,
+    ]),
+    obs: JSON.stringify([config.obs.enabled, config.obs.host, config.obs.port, config.obs.password]),
+  });
+
+  // Runs after config.json was written, so nothing here may fail the save.
+  function applySaved(next: Config): void {
+    applyEnvKey(next);
+    const before = connectionKeys();
+    const changed = applyConfig(config, next);
+    configured = true;
+    try {
+      persona = loadPersona(PERSONA_PATH, PERSONA_TEMPLATE_PATH, config.bot.name);
+    } catch (err) {
+      console.error(err instanceof Error ? err.message : String(err));
+    }
+    const after = connectionKeys();
+    if (after.streamerbot !== before.streamerbot) startStreamerbot();
+    if (after.obs !== before.obs) startObs();
+    if (changed.has("search")) warnSearchWithoutKey();
+    pipeline.syncSpontaneous();
+    if (changed.has("appearance")) server?.broadcast({ type: "appearance", appearance: config.appearance });
   }
 
   let closing = false;
@@ -299,7 +383,11 @@ async function main(): Promise<void> {
     },
     saveConfig: (input, clearApiKey, clearObsPassword, clearSearchKey) => {
       const saved = writeConfig(CONFIG_PATH, input, clearApiKey, clearObsPassword, clearSearchKey);
-      return { panelUrl: `http://127.0.0.1:${saved.server.port}/panel` };
+      const panelUrl = `http://127.0.0.1:${saved.server.port}/panel`;
+      // A new port needs a new process: leave the memory alone and restart.
+      if (saved.server.port !== config.server.port) return { panelUrl, restarting: true };
+      applySaved(saved);
+      return { panelUrl, restarting: false };
     },
     testLlm: async () => {
       try {
@@ -356,21 +444,8 @@ async function main(): Promise<void> {
     throw err;
   }
 
-  if (config.streamerbot.enabled) {
-    streamerbot = connectStreamerbot(config.streamerbot, (msg) => pipeline.handle(msg), (line) => console.error(line), {
-      listenAction: config.voice.listenAction,
-      onListen: () => {
-        if (!config.voice.enabled) return;
-        if (!server?.listen()) console.error("Nenhum painel conectado para ouvir o comando de voz.");
-      },
-      onStreamStart: (startedAt) => liveStart.set(startedAt),
-      onStreamOffline: () => liveStart.clear(),
-      onGameChange: (name) => liveContext.setGame(name),
-      onAlert: (alert) => pipeline.alert(alert),
-    });
-  } else {
-    console.log("Streamer.bot desabilitado (streamerbot.enabled = false); use o painel para testar.");
-  }
+  startObs();
+  startStreamerbot();
 
   const base = `http://127.0.0.1:${server.port}`;
   console.log(`Overlay (OBS): ${base}/overlay`);

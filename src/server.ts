@@ -97,7 +97,7 @@ export interface ServerAdmin {
     clearApiKey: boolean,
     clearObsPassword: boolean,
     clearSearchKey?: boolean,
-  ): { panelUrl: string };
+  ): { panelUrl: string; restarting?: boolean };
   testLlm(): Promise<{ ok: true; text: string; expression: Expression } | { ok: false; error: string }>;
   testTts?(preset?: string): Promise<{ ok: true; audio: string } | { ok: false; error: string }>;
   getPersona(): string;
@@ -105,6 +105,7 @@ export interface ServerAdmin {
   viewers?: ServerViewers;
   liveSettings?(): LiveState;
   applyLiveSettings?(patch: LivePatch): LiveState;
+  /** Restarts the process; only called when saveConfig did not apply the change (`restarting` not false). */
   onSaved(): void;
 }
 
@@ -435,7 +436,7 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
         sendJson(res, 400, { error: "Campo clearSearchKey deve ser booleano" });
         return;
       }
-      let result: { panelUrl: string };
+      let result: { panelUrl: string; restarting?: boolean };
       try {
         result = admin.saveConfig(
           fields.config,
@@ -447,8 +448,9 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
         sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
         return;
       }
-      res.on("finish", () => admin.onSaved());
-      sendJson(res, 200, { restarting: true, panelUrl: result.panelUrl });
+      const restarting = result.restarting !== false;
+      if (restarting) res.on("finish", () => admin.onSaved());
+      sendJson(res, 200, { restarting, panelUrl: result.panelUrl });
       return;
     }
 

@@ -67,6 +67,18 @@ export interface SearchAccess extends Search {
   gate: SearchGate;
 }
 
+/** The search client for the current config: undefined while off or without a key. One gate for good. */
+export function createSearchSource(
+  config: { enabled: boolean; apiKey: string; cooldownSeconds: number },
+  deps: { fetchImpl?: typeof fetch; now?: () => number } = {},
+): () => SearchAccess | undefined {
+  const gate = createSearchGate(() => config.cooldownSeconds * 1000, deps.now);
+  return () =>
+    config.enabled && config.apiKey !== ""
+      ? { ...createSearch({ apiKey: config.apiKey, fetchImpl: deps.fetchImpl }), gate }
+      : undefined;
+}
+
 function sanitizeText(value: string, max?: number): string {
   let text = value
     .replace(/[\r\n\t]+/g, " ")
