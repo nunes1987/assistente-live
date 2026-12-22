@@ -1540,3 +1540,48 @@ test("app real: salvar a aparência avisa o overlay conectado", async () => {
     }
   });
 });
+
+// ---- Perfis de IA (decisão 0016) ----
+
+test("app real: ativar outro perfil vale no próximo pedido, o em andamento termina no antigo e nada se perde", async () => {
+  const a = await startFakeLlm();
+  const b = await startFakeLlm();
+  const config = appConfig({ port: await getFreePort(), llmBaseUrl: a.url });
+  const profiles = [
+    { id: "padrao", name: "A", baseUrl: a.url, model: "modelo-a", apiKey: FILE_KEY },
+    { id: "b", name: "B", baseUrl: b.url, model: "modelo-b", apiKey: "sk-test-FAKE-B-789" },
+  ];
+  config.llm.profiles = profiles;
+  try {
+    await withApp(config, undefined, async (app) => {
+      a.setMode("hold");
+      const inFlight = postJson(app.port, "/api/llm-test", {});
+      await until(() => a.calls.length === 1, "pedido no perfil A");
+      const activated = await postJson(app.port, "/api/llm-profiles/activate", { id: "b" });
+      assert.equal(activated.status, 200, activated.body);
+      a.release();
+      assert.equal(((await inFlight).json() as { ok: boolean }).ok, true);
+      assert.equal(b.calls.length, 0);
+
+      await postJson(app.port, "/api/llm-test", {});
+      assert.equal(llmRequest(b.calls[0]).model, "modelo-b");
+      assert.equal(llmRequest(b.calls[0]).auth, "Bearer sk-test-FAKE-B-789");
+      const stored = () => (JSON.parse(readFileSync(app.configPath, "utf8")) as Config).llm;
+      assert.equal(stored().activeProfile, "b");
+
+      const shown = await httpCall(app.port, "GET", "/api/config");
+      assert.ok(!shown.body.includes("sk-test-FAKE"), "GET /api/config vazou chave de perfil");
+      const data = shown.json() as { config: Config; hasApiKey: boolean };
+      assert.equal(data.hasApiKey, true);
+      // O painel atual e o guia mandam a configuração inteira de volta.
+      await save(app, data.config);
+      assert.equal((await postJson(app.port, "/api/live-settings", { behavior: "acido" })).status, 200);
+      assert.deepEqual(stored().profiles, profiles);
+      assert.equal(stored().activeProfile, "b");
+      assert.equal(app.child.exitCode, null, "o app não pode reiniciar");
+    });
+  } finally {
+    await a.close();
+    await b.close();
+  }
+});

@@ -12,6 +12,7 @@ import { buildSystemPrompt, createLlm } from "./llm.ts";
 import { createModeration } from "./moderation.ts";
 import { createObsHealth, HEALTH_LOG_TEXT } from "./obs.ts";
 import type { HealthKind, ObsHealth } from "./obs.ts";
+import { createAiProfiles } from "./perfis-ia.ts";
 import { loadPersona, savePersona as writePersona } from "./persona.ts";
 import { createPipeline } from "./pipeline.ts";
 import { createSearchSource } from "./search.ts";
@@ -262,6 +263,19 @@ async function main(): Promise<void> {
     if (changed.has("appearance")) server?.broadcast({ type: "appearance", appearance: config.appearance });
   }
 
+  const testPrompt = (): [string, string] => [
+    buildSystemPrompt(config.bot, livePersona()),
+    "Painel (teste) disse: diga oi em uma frase",
+  ];
+  const aiProfiles = createAiProfiles({
+    config,
+    path: CONFIG_PATH,
+    configured: () => configured,
+    // Only the llm section: hand edits of the rest of the file still wait for a save or restart.
+    apply: (next) => applySaved({ ...structuredClone(config), llm: next.llm }),
+    testPrompt,
+  });
+
   let closing = false;
   const shutdown = async (code: number) => {
     if (closing) return;
@@ -386,7 +400,7 @@ async function main(): Promise<void> {
     },
     testLlm: async () => {
       try {
-        const reply = await llm.ask(buildSystemPrompt(config.bot, livePersona()), "Painel (teste) disse: diga oi em uma frase");
+        const reply = await llm.ask(...testPrompt());
         if (reply === null) return { ok: false, error: "LLM não retornou resposta" };
         return { ok: true, text: reply.text, expression: reply.expression };
       } catch (err) {
@@ -410,6 +424,7 @@ async function main(): Promise<void> {
       forget: (key) => viewers.forget(key),
       clear: () => viewers.clear(),
     },
+    profiles: aiProfiles,
     liveSettings: () => liveSettings.state(),
     applyLiveSettings: (patch) => liveSettings.apply(patch),
     onSaved: () => {

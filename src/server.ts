@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
 import type { Alert } from "./alerts.ts";
-import { BEHAVIORS } from "./config.ts";
+import { BEHAVIORS, ConfigFileError } from "./config.ts";
 import type { Appearance, Config } from "./config.ts";
 import { sanitizeTopic } from "./contexto.ts";
 import type { LivePatch, LiveState } from "./contexto.ts";
@@ -15,6 +15,8 @@ import type { Expression } from "./llm.ts";
 import type { ObsStatus } from "./obs.ts";
 import type { ChatMessage, LogEntry, OverlayMessage } from "./pipeline.ts";
 import { friendlyError, redact } from "./erros.ts";
+import { ProfileError } from "./perfis-ia.ts";
+import type { AiProfiles } from "./perfis-ia.ts";
 import { TTS_PRESETS } from "./tts.ts";
 import type { ViewerEntry } from "./viewers.ts";
 
@@ -103,6 +105,7 @@ export interface ServerAdmin {
   getPersona(): string;
   savePersona(text: unknown): void;
   viewers?: ServerViewers;
+  profiles?: AiProfiles;
   liveSettings?(): LiveState;
   applyLiveSettings?(patch: LivePatch): LiveState;
   /** Restarts the process; only called when saveConfig did not apply the change (`restarting` not false). */
@@ -337,6 +340,37 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
       return { baseUrl: llm.baseUrl, model: llm.model };
     } catch {
       return undefined;
+    }
+  }
+
+  async function handleProfile(
+    res: ServerResponse,
+    profiles: AiProfiles,
+    action: string,
+    fields: Record<string, unknown>,
+  ): Promise<void> {
+    try {
+      if (action === "save") return sendJson(res, 200, profiles.save(fields));
+      if (action === "activate") return sendJson(res, 200, profiles.activate(fields));
+      if (action === "delete") return sendJson(res, 200, profiles.remove(fields));
+      if (action === "models") return sendJson(res, 200, await profiles.models(fields));
+      // One AI test at a time, shared with /api/llm-test.
+      if (llmTestRunning) return sendJson(res, 409, { error: "teste em andamento" });
+      llmTestRunning = true;
+      try {
+        sendJson(res, 200, await profiles.test(fields));
+      } finally {
+        llmTestRunning = false;
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (err instanceof ProfileError) return sendJson(res, err.status, { error: message });
+      // ConfigFileError messages have local paths: log only.
+      if (!(err instanceof ConfigFileError) && message.startsWith("Configuração inválida")) {
+        return sendJson(res, 400, { error: message });
+      }
+      console.error(redact(`Falha nos perfis de IA: ${message}`));
+      sendJson(res, 500, { error: "Não foi possível salvar a configuração" });
     }
   }
 
@@ -589,6 +623,22 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
       } finally {
         llmTestRunning = false;
       }
+      return;
+    }
+
+    if (admin?.profiles && method === "GET" && pathname === "/api/llm-profiles") {
+      sendJson(res, 200, admin.profiles.list());
+      return;
+    }
+
+    const profileAction = /^\/api\/llm-profiles\/(save|activate|delete|models|test)$/.exec(pathname)?.[1];
+    if (admin?.profiles && method === "POST" && profileAction !== undefined) {
+      const body = await readJsonBody(req);
+      if (!body.ok) {
+        sendText(res, body.status, body.message);
+        return;
+      }
+      await handleProfile(res, admin.profiles, profileAction, body.value as Record<string, unknown>);
       return;
     }
 
