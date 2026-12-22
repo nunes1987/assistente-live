@@ -254,6 +254,7 @@ export interface StreamerbotHooks {
   onListen?(): void;
   onStreamStart?(startedAt: unknown): void;
   onStreamOffline?(): void;
+  onGameChange?(name: string | null): void;
   onAlert?(alert: Alert): void;
 }
 
@@ -322,6 +323,12 @@ export function extractStreamStart(source: string, payload: unknown): string | n
     default:
       return null;
   }
+}
+
+export function extractGame(payload: unknown): string | null {
+  const name = asRecord(asRecord(asRecord(payload)?.data)?.game)?.name;
+  if (typeof name !== "string") return null;
+  return name.trim().slice(0, 100) || null;
 }
 
 export function connectStreamerbot(
@@ -393,6 +400,11 @@ export function connectStreamerbot(
     });
     void client.on("Twitch.StreamOffline", () => {
       hooks.onStreamOffline?.();
+      hooks.onGameChange?.(null);
+    });
+    void client.on("Twitch.StreamUpdate", (payload: unknown) => {
+      const game = extractGame(payload);
+      if (game !== null) hooks.onGameChange?.(game);
     });
     void client.on("YouTube.BroadcastStarted", (payload: unknown) => {
       const startedAt = extractStreamStart("YouTube", payload);
