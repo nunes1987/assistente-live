@@ -449,6 +449,37 @@
               <p id="afk-state" class="status" role="status">Estado AFK: desligado</p>
             </section>
 
+            <section id="live-card" class="card" aria-labelledby="titulo-jeito" hidden>
+              <h2 id="titulo-jeito">Jeito dele agora</h2>
+              <label class="field" for="live-behavior">
+                <span>Comportamento</span>
+                <select id="live-behavior">
+                  <option value="normal">Normal</option>
+                  <option value="acido">Ácido</option>
+                  <option value="carinhoso">Carinhoso</option>
+                </select>
+              </label>
+              <p class="hint">Ácido: zoeira e palavrão leve, sem ofender ninguém. Carinhoso: acolhe e elogia todo mundo.</p>
+              <label class="toggle" for="live-reply-chat">
+                <input id="live-reply-chat" type="checkbox" />
+                <span>Responder também no chat</span>
+              </label>
+              <label class="toggle" for="live-call-by-name">
+                <input id="live-call-by-name" type="checkbox" />
+                <span>Atender quando chamado pelo nome</span>
+              </label>
+              <label class="field" for="live-topic">
+                <span>Jogo ou assunto da live</span>
+                <input id="live-topic" type="text" maxlength="100" autocomplete="off" />
+              </label>
+              <p id="live-game" class="hint" hidden></p>
+              <div class="actions">
+                <button type="button" id="live-topic-save">Salvar assunto</button>
+                <button type="button" id="live-topic-clear" class="secondary">Limpar</button>
+              </div>
+              <p id="live-state" class="status" role="status"></p>
+            </section>
+
             <section class="card" aria-labelledby="titulo-puxar-papo">
               <h2 id="titulo-puxar-papo">Puxar papo</h2>
               <label class="toggle" for="spontaneous-enabled">
@@ -1028,6 +1059,10 @@
             <ul class="links">
               <li><strong>Silenciar:</strong> o assistente para de responder na hora.</li>
               <li><strong>Modo AFK:</strong> o assistente segura as respostas enquanto você está fora.</li>
+              <li><strong>Comportamento:</strong> muda o jeito das respostas: normal, ácido ou carinhoso.</li>
+              <li><strong>Responder também no chat:</strong> desligado, a resposta sai só no overlay e na voz.</li>
+              <li><strong>Atender quando chamado pelo nome:</strong> o assistente responde quando o nome dele aparece em qualquer parte da mensagem.</li>
+              <li><strong>Jogo ou assunto da live:</strong> conta ao assistente o que está rolando; Limpar volta a valer o jogo da Twitch.</li>
               <li><strong>Puxar papo:</strong> o assistente entra na conversa de tempos em tempos, sem ser chamado.</li>
               <li><strong>Ouvir agora:</strong> escuta um comando de voz pelo microfone do navegador.</li>
               <li><strong>Enviar teste:</strong> passa uma mensagem pelo mesmo caminho do chat e mostra a resposta no overlay.</li>

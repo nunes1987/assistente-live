@@ -31,6 +31,15 @@ interface StateResponse {
   streamerbotInfo?: StreamerbotInfo;
   overlayClients?: number;
   obs?: ObsStatus;
+  live?: LiveSettings;
+}
+
+interface LiveSettings {
+  behavior: "normal" | "acido" | "carinhoso";
+  replyInChat: boolean;
+  callByName: boolean;
+  topic: string;
+  game: string;
 }
 
 interface CheckActionsResponse {
@@ -223,6 +232,15 @@ const muteInput = byId<HTMLInputElement>("mute");
 const muteStatus = byId<HTMLParagraphElement>("mute-state");
 const afkInput = byId<HTMLInputElement>("afk");
 const afkStatus = byId<HTMLParagraphElement>("afk-state");
+const liveCard = byId<HTMLElement>("live-card");
+const liveBehavior = byId<HTMLSelectElement>("live-behavior");
+const liveReplyChat = byId<HTMLInputElement>("live-reply-chat");
+const liveCallByName = byId<HTMLInputElement>("live-call-by-name");
+const liveTopic = byId<HTMLInputElement>("live-topic");
+const liveTopicSave = byId<HTMLButtonElement>("live-topic-save");
+const liveTopicClear = byId<HTMLButtonElement>("live-topic-clear");
+const liveGame = byId<HTMLParagraphElement>("live-game");
+const liveStatus = byId<HTMLParagraphElement>("live-state");
 const testForm = byId<HTMLFormElement>("test-form");
 const userInput = byId<HTMLInputElement>("test-user");
 const textInput = byId<HTMLTextAreaElement>("test-text");
@@ -445,6 +463,7 @@ let searchKeyFromEnv = false;
 let searchKeyStored = false;
 let assinaturaCarregada: string | null = null;
 let painelSecaoAtual: PainelSecaoId = "ao-vivo";
+let liveAtual: LiveSettings | undefined;
 const SECOES_COM_CONFIG: PainelSecaoId[] = ["personalidade", "memoria", "configuracoes"];
 
 function setStatus(el: HTMLElement, text: string, kind: "ok" | "error" | "" = ""): void {
@@ -504,6 +523,46 @@ function renderMute(muted: boolean): void {
 function renderAfk(afk: boolean): void {
   afkInput.checked = afk;
   afkStatus.textContent = afk ? "Estado AFK: ligado" : "Estado AFK: desligado";
+}
+
+function renderLive(live: LiveSettings | undefined): void {
+  liveCard.hidden = !live;
+  if (!live) return;
+  // Não apaga o que está sendo digitado e ainda não foi salvo.
+  if (document.activeElement !== liveTopic && liveTopic.value === (liveAtual?.topic ?? "")) {
+    liveTopic.value = live.topic;
+  }
+  liveAtual = live;
+  liveBehavior.value = live.behavior;
+  liveReplyChat.checked = live.replyInChat;
+  liveCallByName.checked = live.callByName;
+  liveGame.hidden = Boolean(live.topic) || !live.game;
+  liveGame.textContent = liveGame.hidden ? "" : `Jogo detectado na Twitch: ${live.game}`;
+}
+
+async function salvarLive(change: Partial<Omit<LiveSettings, "game">>): Promise<void> {
+  try {
+    const response = await fetch("/api/live-settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(change),
+    });
+    if (!response.ok) throw new Error((await response.text()) || `HTTP ${response.status}`);
+    const live = (await response.json()) as LiveSettings;
+    renderLive(live);
+    // O servidor limpa o texto; mostra o que ficou valendo.
+    if (change.topic !== undefined) liveTopic.value = live.topic;
+    const jeito = liveBehavior.selectedOptions[0]?.textContent ?? live.behavior;
+    const ligado = (on: boolean): string => (on ? "ligado" : "desligado");
+    setStatus(
+      liveStatus,
+      `Jeito: ${jeito} · chat: ${ligado(live.replyInChat)} · nome: ${ligado(live.callByName)} · assunto: ${live.topic || "nenhum"}`,
+      "ok",
+    );
+  } catch (error) {
+    renderLive(liveAtual);
+    setStatus(liveStatus, `Não foi possível alterar: ${error instanceof Error ? error.message : String(error)}`, "error");
+  }
 }
 
 function formatTime(iso: string): string {
@@ -918,6 +977,7 @@ async function refresh(): Promise<void> {
     const state = (await response.json()) as StateResponse;
     renderMute(Boolean(state.muted));
     renderAfk(Boolean(state.afk));
+    renderLive(state.live);
     const entries = state.log ?? [];
     renderLog(entries);
     const lastVoice = [...entries].reverse().find((entry) => entry.kind === "voice");
@@ -1060,6 +1120,14 @@ afkInput.addEventListener("change", async () => {
     void refresh();
   }
 });
+
+liveBehavior.addEventListener("change", () => {
+  void salvarLive({ behavior: liveBehavior.value as LiveSettings["behavior"] });
+});
+liveReplyChat.addEventListener("change", () => void salvarLive({ replyInChat: liveReplyChat.checked }));
+liveCallByName.addEventListener("change", () => void salvarLive({ callByName: liveCallByName.checked }));
+liveTopicSave.addEventListener("click", () => void salvarLive({ topic: liveTopic.value }));
+liveTopicClear.addEventListener("click", () => void salvarLive({ topic: "" }));
 
 function onbGatilhosAtuais(): string[] {
   return csv(botTriggers);
