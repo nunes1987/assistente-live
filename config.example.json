@@ -12,12 +12,19 @@
     }
   },
   "llm": {
-    "baseUrl": "http://127.0.0.1:11434/v1",
-    "model": "qwen3:4b",
-    "apiKey": "",
     "timeoutMs": 20000,
     "maxTokens": 200,
-    "temperature": 0.8
+    "temperature": 0.8,
+    "activeProfile": "padrao",
+    "profiles": [
+      {
+        "id": "padrao",
+        "name": "Minha IA",
+        "baseUrl": "http://127.0.0.1:11434/v1",
+        "model": "qwen3:4b",
+        "apiKey": ""
+      }
+    ]
   },
   "bot": {
     "name": "Mascote",

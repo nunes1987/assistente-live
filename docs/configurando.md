@@ -58,18 +58,23 @@ O servidor escuta **somente em `127.0.0.1`** e recusa requisições com `Host` d
 
 ### Configurando o LLM
 
-O LLM é chamado em `POST {baseUrl}/chat/completions`. A chave pode ficar em `llm.apiKey` **ou** na variável de ambiente `LLM_API_KEY` (a variável vence). Pelo painel a chave é digitada no campo "Chave de API" e nunca volta para o navegador (só é mostrado se existe uma chave salva); a chave da variável de ambiente nunca é gravada no arquivo. Nunca comite o `config.json` nem a chave.
+O LLM é chamado em `POST {baseUrl}/chat/completions`. Cada IA salva é um **perfil** em `llm.profiles` (de 1 a 20), e `llm.activeProfile` diz qual está em uso; trocar vale na hora. A chave pode ficar no `apiKey` do perfil **ou** na variável de ambiente `LLM_API_KEY`, que vence e vale **só para o perfil de id `padrao`**. Pelo painel a chave é digitada no campo "Chave de API" e nunca volta para o navegador (só é mostrado se existe uma chave salva); a chave da variável de ambiente nunca é gravada no arquivo. A chave salva vale para o endereço em que foi salva: ao mudar o `baseUrl` sem digitar uma chave nova, ela é apagada. Nunca comite o `config.json` nem a chave.
+
+Um arquivo antigo, com `baseUrl`, `model` e `apiKey` direto em `llm`, continua funcionando: vira o perfil `padrao` ("Minha IA") e é regravado no formato novo no próximo salvamento. `timeoutMs`, `maxTokens` e `temperature` valem para todos os perfis.
 
 ### Ollama local (padrão)
 
 ```json
 "llm": {
-  "baseUrl": "http://127.0.0.1:11434/v1",
-  "model": "qwen3:4b",
-  "apiKey": "",
-  "timeoutMs": 20000,
-  "maxTokens": 200,
-  "temperature": 0.8
+  "activeProfile": "padrao",
+  "profiles": [
+    {
+      "id": "padrao",
+      "name": "Ollama local",
+      "baseUrl": "http://127.0.0.1:11434/v1",
+      "model": "qwen3:4b"
+    }
+  ]
 }
 ```
 
@@ -79,8 +84,15 @@ Baixe o Ollama em https://ollama.com/download/windows e o modelo com `ollama pul
 
 ```json
 "llm": {
-  "baseUrl": "https://openrouter.ai/api/v1",
-  "model": "qwen/qwen3-4b"
+  "activeProfile": "padrao",
+  "profiles": [
+    {
+      "id": "padrao",
+      "name": "OpenRouter",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "model": "qwen/qwen3-4b"
+    }
+  ]
 }
 ```
 
@@ -94,8 +106,15 @@ $env:LLM_API_KEY = "sua-chave-aqui"; npm start
 
 ```json
 "llm": {
-  "baseUrl": "https://api.groq.com/openai/v1",
-  "model": "llama-3.3-70b-versatile"
+  "activeProfile": "padrao",
+  "profiles": [
+    {
+      "id": "padrao",
+      "name": "Groq",
+      "baseUrl": "https://api.groq.com/openai/v1",
+      "model": "llama-3.3-70b-versatile"
+    }
+  ]
 }
 ```
 
