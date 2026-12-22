@@ -48,6 +48,7 @@ function makeCtx(options: CtxOptions = {}) {
   config.moderation.globalCooldownSec = 0;
   config.moderation.blocklist = options.blocklist ?? [];
   config.bot.ignoreUsers = options.ignoreUsers ?? [];
+  config.bot.callByName = false; // estes testes usam a menção ao nome como mensagem sem gatilho
 
   let checkInputCalls = 0;
   const realModeration = createModeration(config.moderation, () => clock);

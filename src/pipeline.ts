@@ -40,6 +40,7 @@ import {
 import type { Alert } from "./alerts.ts";
 import { viewerContextPrefix } from "./viewers.ts";
 import type { ViewerMemory } from "./viewers.ts";
+import type { History } from "./historico.ts";
 
 export type Platform = "twitch" | "youtube" | "kick" | "teste";
 
@@ -84,6 +85,7 @@ export interface PipelineDeps {
   search?: SearchAccess;
   setTimer?: (fn: () => void, ms: number) => unknown;
   viewers?: PipelineViewers;
+  history?: History;
 }
 
 export type PipelineViewers = Pick<ViewerMemory, "record" | "addNote" | "describe" | "forget">;
@@ -100,6 +102,9 @@ export interface Pipeline {
 
 const LOG_LIMIT = 50;
 const MAX_WAITING = 3;
+const ECHO_WINDOW_MS = 60000;
+const ECHO_MAX = 10;
+const ECHO_MIN_CHARS = 8;
 export const NOTE_COOLDOWN_MS = 600000;
 
 export function markNoteCooldown(lastNoteAt: Map<string, number>, key: string, time: number): void {
@@ -133,12 +138,14 @@ interface QueueJob {
   spontaneousTarget?: AfkEntry;
   alert?: Alert;
   forget?: boolean;
+  historyId?: number;
 }
 
 interface WaitingItem {
   msg: ChatMessage;
   prompt: string;
   consulta: string;
+  historyId?: number;
 }
 
 function errorText(err: unknown): string {
@@ -146,7 +153,7 @@ function errorText(err: unknown): string {
 }
 
 export function createPipeline(deps: PipelineDeps): Pipeline {
-  const { config, llm, moderation, overlay, reply, getPersona, tts, audioStore, search, viewers } = deps;
+  const { config, llm, moderation, overlay, reply, getPersona, tts, audioStore, search, viewers, history } = deps;
   const now = deps.now ?? Date.now;
   const setTimer = deps.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
   const ignoreUsers = new Set(config.bot.ignoreUsers.map((name) => name.trim().toLowerCase()));
@@ -164,7 +171,8 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
   let lastChatAt = 0;
   let proactiveStreak = 0;
   let afkGeneration = 0;
-  const spontaneousCandidates: Array<{ entry: AfkEntry; at: number }> = [];
+  const spontaneousCandidates: Array<{ entry: AfkEntry; at: number; historyId?: number }> = [];
+  const echoes: Array<{ text: string; at: number }> = [];
   let lastSpontaneousAt = config.spontaneous.enabled ? now() : 0;
   let runningSpontaneous = false;
   let pendingAlerts = 0;
@@ -180,8 +188,28 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     return viewerContextPrefix(viewers, msg);
   }
 
-  function chatUserContent(msg: ChatMessage, prompt: string): string {
-    return `${viewerContext(msg)}${msg.user} (${msg.platform}) disse: ${prompt}`;
+  function historyPrefix(excludeId?: number): string {
+    const block = history?.block(excludeId) ?? "";
+    return block === "" ? "" : `${block}\n\n`;
+  }
+
+  // With a separate bot account our own reply comes back as chat; answering it would loop.
+  function isEcho(text: string): boolean {
+    if (echoes.length === 0) return false;
+    const time = now();
+    const normalized = normalizeForMatch(text);
+    return echoes.some((echo) => time - echo.at <= ECHO_WINDOW_MS && normalized.includes(echo.text));
+  }
+
+  function rememberEcho(text: string): void {
+    const normalized = normalizeForMatch(text).trim();
+    if (normalized.length < ECHO_MIN_CHARS) return;
+    echoes.push({ text: normalized, at: now() });
+    if (echoes.length > ECHO_MAX) echoes.shift();
+  }
+
+  function chatUserContent(msg: ChatMessage, prompt: string, historyId?: number): string {
+    return `${historyPrefix(historyId)}${viewerContext(msg)}${msg.user} (${msg.platform}) disse: ${prompt}`;
   }
 
   function maybeExtractNote(msg: ChatMessage, prompt: string): void {
@@ -248,6 +276,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       }
     }
     overlay.broadcast(say);
+    history?.add(`${config.bot.name} (você)`, text);
     return true;
   }
 
@@ -377,7 +406,8 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     }
     const text = moderation.truncate(result.text, msg.platform);
 
-    if (msg.platform !== "teste") {
+    if (msg.platform !== "teste" && config.bot.replyInChat) {
+      rememberEcho(text);
       try {
         await reply(msg.platform, text, msg.user);
       } catch (err) {
@@ -428,7 +458,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     proactiveStreak = 0;
   }
 
-  function storeSpontaneousCandidate(msg: ChatMessage): void {
+  function storeSpontaneousCandidate(msg: ChatMessage, historyId?: number): void {
     const text = msg.text.trim().slice(0, config.moderation.maxInputChars);
     if (text === "") return;
     if (!moderation.checkOutput(text).ok) return;
@@ -443,6 +473,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
         answered: false,
       },
       at: now(),
+      historyId,
     });
     if (spontaneousCandidates.length > SPONTANEOUS_MAX_CANDIDATES) spontaneousCandidates.shift();
   }
@@ -466,6 +497,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       config.bot.name,
     );
     if (target === null) return;
+    const historyId = spontaneousCandidates.find((item) => item.entry === target)?.historyId;
     spontaneousCandidates.length = 0;
     lastSpontaneousAt = time;
     addLog("in", target.msg, target.text);
@@ -474,18 +506,19 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       prompt: target.text,
       spontaneous: true,
       spontaneousTarget: target,
+      historyId,
     });
     void drain();
   }
 
-  async function runSpontaneous(target: AfkEntry): Promise<void> {
+  async function runSpontaneous(target: AfkEntry, historyId?: number): Promise<void> {
     const msg = target.msg;
     const context = viewerContext(msg);
     let result;
     try {
       result = await llm.ask(
         buildSpontaneousSystemPrompt(config.bot, getPersona()),
-        buildSpontaneousMessage(target, context),
+        `${historyPrefix(historyId)}${buildSpontaneousMessage(target, context)}`,
       );
     } catch (err) {
       addLog("error", msg, errorText(err));
@@ -601,7 +634,12 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       const item = waiting.shift();
       if (!item) return;
       deferredPending++;
-      queue.push({ msg: item.msg, prompt: item.prompt, deferred: { consulta: item.consulta } });
+      queue.push({
+        msg: item.msg,
+        prompt: item.prompt,
+        historyId: item.historyId,
+        deferred: { consulta: item.consulta },
+      });
       void drain();
     }, delay);
   }
@@ -621,14 +659,15 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     toolArgs: Record<string, unknown>;
     result: SearchResult;
     deferred: boolean;
+    historyId?: number;
   }): Promise<LlmReply> {
-    const { msg, prompt, toolCallId, toolArgs, result, deferred } = params;
+    const { msg, prompt, toolCallId, toolArgs, result, deferred, historyId } = params;
     const instruction = deferred
       ? `${SEARCH_ANSWER_INSTRUCTION} Chame ${msg.user} pelo nome na resposta.`
       : SEARCH_ANSWER_INSTRUCTION;
     const messages: LlmMessage[] = [
       { role: "system", content: buildSystemPrompt(config.bot, getPersona(), true) },
-      { role: "user", content: chatUserContent(msg, prompt) },
+      { role: "user", content: chatUserContent(msg, prompt, historyId) },
       {
         role: "assistant",
         content: null,
@@ -664,6 +703,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     msg: ChatMessage,
     prompt: string,
     consulta: string,
+    historyId?: number,
   ): Promise<void> {
     if (waiting.length >= MAX_WAITING) {
       addLog("drop", msg, "search_full");
@@ -672,7 +712,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       await deliver(msg, parsed);
       return;
     }
-    waiting.push({ msg, prompt, consulta });
+    waiting.push({ msg, prompt, consulta, historyId });
     scheduleWaiting(searchAccess);
     const template = WAITING_LINES[waitingRotation % WAITING_LINES.length];
     waitingRotation = (waitingRotation + 1) % WAITING_LINES.length;
@@ -681,7 +721,12 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     await deliver(msg, parsed);
   }
 
-  async function runSearchChat(searchAccess: SearchAccess, msg: ChatMessage, prompt: string): Promise<void> {
+  async function runSearchChat(
+    searchAccess: SearchAccess,
+    msg: ChatMessage,
+    prompt: string,
+    historyId?: number,
+  ): Promise<void> {
     const chatFn = llm.chat;
     if (!chatFn) {
       addLog("error", msg, "LLM sem suporte a ferramentas");
@@ -694,7 +739,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
         llm,
         [
           { role: "system", content: buildSystemPrompt(config.bot, getPersona(), true) },
-          { role: "user", content: chatUserContent(msg, prompt) },
+          { role: "user", content: chatUserContent(msg, prompt, historyId) },
         ],
         [SEARCH_TOOL],
       );
@@ -722,7 +767,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     const rawConsulta = typeof toolCall.arguments.consulta === "string" ? toolCall.arguments.consulta : "";
     const consulta = rawConsulta.trim() === "" ? prompt : rawConsulta;
     if (!searchAccess.gate.isFree()) {
-      await handleBusy(searchAccess, msg, prompt, consulta);
+      await handleBusy(searchAccess, msg, prompt, consulta, historyId);
       return;
     }
 
@@ -735,13 +780,14 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       toolArgs: { ...toolCall.arguments, consulta },
       result,
       deferred: false,
+      historyId,
     });
     if (await deliver(msg, answer)) maybeExtractNote(msg, prompt);
   }
 
   async function runDeferred(searchAccess: SearchAccess, job: QueueJob, consulta: string): Promise<void> {
     if (!searchAccess.gate.isFree()) {
-      waiting.unshift({ msg: job.msg, prompt: job.prompt, consulta });
+      waiting.unshift({ msg: job.msg, prompt: job.prompt, consulta, historyId: job.historyId });
       return;
     }
     searchAccess.gate.mark();
@@ -753,6 +799,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       toolArgs: { consulta },
       result,
       deferred: true,
+      historyId: job.historyId,
     });
     if (await deliver(job.msg, answer)) maybeExtractNote(job.msg, job.prompt);
   }
@@ -792,7 +839,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
         candidate: true,
         answered: true,
       };
-      await runSpontaneous(target);
+      await runSpontaneous(target, job.historyId);
       return;
     }
     if (job.alert) {
@@ -812,7 +859,10 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     if (!search) {
       let result;
       try {
-        result = await llm.ask(buildSystemPrompt(config.bot, getPersona()), chatUserContent(msg, prompt));
+        result = await llm.ask(
+          buildSystemPrompt(config.bot, getPersona()),
+          chatUserContent(msg, prompt, job.historyId),
+        );
       } catch (err) {
         addLog("error", msg, errorText(err));
         broadcastIdle();
@@ -832,7 +882,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       return;
     }
 
-    await runSearchChat(search, msg, prompt);
+    await runSearchChat(search, msg, prompt, job.historyId);
   }
 
   async function drain(): Promise<void> {
@@ -870,8 +920,19 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
   function handle(msg: ChatMessage): void {
     deps.chatters?.record(msg);
     if (ignoreUsers.has(msg.user.trim().toLowerCase())) return;
-    const prompt = extractPrompt(msg.text, config.bot.triggers);
+    if (isEcho(msg.text)) {
+      addLog("drop", msg, "eco");
+      return;
+    }
+    let prompt = extractPrompt(msg.text, config.bot.triggers);
+    if (prompt === null && config.bot.callByName && !msg.isBroadcaster && mentionsBot(msg.text, config.bot.name)) {
+      prompt = msg.text.trim();
+    }
     const spam = moderation.checkSpam(msg, msg.text);
+    const historyId =
+      history && spam.ok && moderation.checkOutput(msg.text).ok
+        ? history.add(`${msg.user} (${msg.platform})`, msg.text)
+        : undefined;
     if (spam.ok && config.memory.enabled) viewers?.record(msg);
     if (afk) {
       if (spam.ok) storeAfkChat(msg, prompt !== null);
@@ -879,7 +940,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     }
     if (prompt === null) {
       if (!afk && spam.ok && !muted && !msg.isBroadcaster && config.spontaneous.enabled) {
-        storeSpontaneousCandidate(msg);
+        storeSpontaneousCandidate(msg, historyId);
       }
       return;
     }
@@ -909,7 +970,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     if (FORGET_PATTERN.test(normalizeForMatch(prompt))) {
       queue.push({ msg, prompt, forget: true });
     } else {
-      queue.push({ msg, prompt });
+      queue.push({ msg, prompt, historyId });
     }
     void drain();
   }

@@ -52,6 +52,7 @@ function makeCtx(options: CtxOptions = {}) {
   const replies: Array<{ platform: string; text: string; user: string }> = [];
   const broadcasts: OverlayMessage[] = [];
   const config: Config = structuredClone(DEFAULT_CONFIG);
+  config.bot.callByName = false; // estes testes usam a menção ao nome como mensagem sem gatilho
   config.moderation.userCooldownSec = 0;
   config.moderation.globalCooldownSec = 0;
   config.moderation.blocklist = options.blocklist ?? [];

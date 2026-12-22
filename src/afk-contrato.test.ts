@@ -74,6 +74,7 @@ function baseConfig(change?: (config: Config) => void): Config {
   config.moderation.globalCooldownSec = 0;
   config.tts.enabled = false;
   config.bot.triggers = ["!mascote"];
+  config.bot.callByName = false; // estes testes usam a menção ao nome como mensagem sem gatilho
   change?.(config);
   return config;
 }

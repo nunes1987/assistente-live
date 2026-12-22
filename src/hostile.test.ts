@@ -506,7 +506,7 @@ test("mensagem descartada por fila cheia não registra cooldown do usuário", as
 test("gatilhos parecidos seguem as regras do decision", async () => {
   const { llm, calls } = fixedLlm({ text: "ok", expression: "neutro" });
   const h = makePipelineHarness(
-    configWith({ userCooldownSec: 0, globalCooldownSec: 0, maxQueue: 50 }),
+    configWith({ userCooldownSec: 0, globalCooldownSec: 0, maxQueue: 50 }, { callByName: false }),
     llm,
   );
   const cases: Array<{ text: string; expectedPrompt: string | null }> = [
