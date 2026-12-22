@@ -182,3 +182,28 @@ test("painel-salvar: ordem das chaves, extras e formulário ainda não carregado
 
   assert.equal(onb.onbFormularioAlterado(null, onb.onbAssinaturaConfig(base)), false);
 });
+
+test("revisão nova: aba limpa recarrega, aba editada só avisa, guia aberto e limpo espera", async () => {
+  const context = vm.createContext({});
+  vm.runInContext(
+    `${stripTypeScriptTypes(await readFile(logicUrl, "utf8"), { mode: "strip" })}\n;globalThis.__f = onbAoMudarRevisao;`,
+    context,
+  );
+  const f = (context as any).__f;
+  assert.equal(f("a", "a", false, false), "");
+  assert.equal(f(undefined, "a", false, false), "", "antes de carregar não há o que comparar");
+  assert.equal(f("a", undefined, false, false), "", "servidor sem revisão");
+  assert.equal(f("a", "b", false, false), "recarregar");
+  assert.equal(f("a", "b", false, true), "avisar");
+  assert.equal(f("a", "b", true, true), "avisar");
+  assert.equal(f("a", "b", true, false), "");
+});
+
+test("o painel manda a revisão carregada e acompanha revisão e IA ativa na mesma consulta", async () => {
+  const ts = await readFile(new URL("../overlay/src/panel.ts", import.meta.url), "utf8");
+  assert.match(ts, /revision: revisaoCarregada,/);
+  assert.match(ts, /revisaoCarregada = data\.revision;/);
+  const refresh = /async function refresh\(\)[\s\S]*?\n\}\n/.exec(ts)?.[0] ?? "";
+  assert.match(refresh, /state\.activeProfile !== perfisIa\.active\) void carregarPerfis\(true\)/);
+  assert.match(refresh, /onbAoMudarRevisao\(revisaoCarregada, state\.revision, onbAberto, formularioSujo\(\)\)/);
+});

@@ -482,3 +482,15 @@ function onbAssinaturaConfig(config: unknown, extras: unknown = null): string {
 function onbFormularioAlterado(carregado: string | null, atual: string): boolean {
   return carregado !== null && carregado !== atual;
 }
+
+// Outra aba (ou a voz) mudou a configuração: só um formulário sem nada a perder é recarregado sozinho.
+function onbAoMudarRevisao(
+  carregada: string | undefined,
+  atual: string | undefined,
+  guiaAberto: boolean,
+  sujo: boolean,
+): "recarregar" | "avisar" | "" {
+  if (!carregada || !atual || carregada === atual) return "";
+  if (sujo) return "avisar";
+  return guiaAberto ? "" : "recarregar";
+}

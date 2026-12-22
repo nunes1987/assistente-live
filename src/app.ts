@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { applyConfig } from "./aplicar-config.ts";
 import { createChatters } from "./chatters.ts";
-import { applyEnvKey, loadConfigOrDefault, saveConfig as writeConfig } from "./config.ts";
+import { applyEnvKey, loadConfigOrDefault, saveConfig as writeConfig, configRevision } from "./config.ts";
 import type { Config } from "./config.ts";
 import { composePersona, createLiveContext, createLiveSettings } from "./contexto.ts";
 import { friendlyError, redact } from "./erros.ts";
@@ -394,11 +394,13 @@ async function main(): Promise<void> {
       const saved = writeConfig(CONFIG_PATH, input, clearApiKey, clearObsPassword, clearSearchKey);
       const panelUrl = `http://127.0.0.1:${saved.server.port}/panel`;
       // A new port needs a new process: leave the memory alone and restart.
-      if (saved.server.port !== config.server.port) return { panelUrl, restarting: true };
+      const revision = configRevision(saved);
+      if (saved.server.port !== config.server.port) return { panelUrl, restarting: true, revision };
       // A refused password stops the OBS client for good: saving again is the user's retry.
       applySaved(saved, obs?.status() === "auth_failed");
-      return { panelUrl, restarting: false };
+      return { panelUrl, restarting: false, revision };
     },
+    revision: () => configRevision(config),
     testLlm: async () => {
       try {
         const reply = await llm.ask(...testPrompt());

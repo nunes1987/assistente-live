@@ -99,7 +99,9 @@ export interface ServerAdmin {
     clearApiKey: boolean,
     clearObsPassword: boolean,
     clearSearchKey?: boolean,
-  ): { panelUrl: string; restarting?: boolean };
+  ): { panelUrl: string; restarting?: boolean; revision?: string };
+  /** Changes when another tab saved something the general form would overwrite. */
+  revision?(): string;
   testLlm(): Promise<{ ok: true; text: string; expression: Expression } | { ok: false; error: string }>;
   testTts?(preset?: string): Promise<{ ok: true; audio: string } | { ok: false; error: string }>;
   getPersona(): string;
@@ -426,6 +428,8 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
         overlayClients: overlayClientCount(),
         obs: admin?.obsStatus ? admin.obsStatus() : "disabled",
         live: admin?.liveSettings ? admin.liveSettings() : DEFAULT_LIVE,
+        revision: admin?.revision?.(),
+        activeProfile: admin?.profiles?.list().active,
       });
       return;
     }
@@ -445,6 +449,7 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
         searchKeyFromEnv: stored.searchKeyFromEnv,
         searchKeyStored: stored.searchKeyStored === true,
         configured: stored.configured,
+        revision: admin.revision?.(),
       });
       return;
     }
@@ -471,7 +476,13 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
         sendJson(res, 400, { error: "Campo clearSearchKey deve ser booleano" });
         return;
       }
-      let result: { panelUrl: string; restarting?: boolean };
+      if (fields.revision !== undefined && admin.revision && fields.revision !== admin.revision()) {
+        sendJson(res, 409, {
+          error: "As configurações mudaram em outra aba. Recarregue a página e refaça a alteração.",
+        });
+        return;
+      }
+      let result: ReturnType<ServerAdmin["saveConfig"]>;
       try {
         result = admin.saveConfig(
           fields.config,
@@ -491,7 +502,7 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
       }
       const restarting = result.restarting !== false;
       if (restarting) res.on("finish", () => admin.onSaved());
-      sendJson(res, 200, { restarting, panelUrl: result.panelUrl });
+      sendJson(res, 200, { restarting, panelUrl: result.panelUrl, revision: result.revision });
       return;
     }
 

@@ -1233,7 +1233,9 @@ test("app real: POST /api/config válido grava a porta nova, responde panelUrl e
     const res = await postJson(app.port, "/api/config", { config: next });
     assert.equal(res.status, 200);
     assertNoCors(res);
-    assert.deepEqual(res.json(), {
+    const { revision, ...answer } = res.json() as { revision: string };
+    assert.match(revision, /^[0-9a-f]{16}$/);
+    assert.deepEqual(answer, {
       restarting: true,
       panelUrl: `http://127.0.0.1:${newPort}/panel`,
     });
@@ -1343,7 +1345,9 @@ async function appState(port: number): Promise<StateBody> {
 async function save(app: RunningApp, config: Config, extra: Record<string, unknown> = {}): Promise<string> {
   const res = await postJson(app.port, "/api/config", { config, ...extra });
   assert.equal(res.status, 200, res.body);
-  assert.deepEqual(res.json(), { restarting: false, panelUrl: `http://127.0.0.1:${app.port}/panel` });
+  const { revision, ...answer } = res.json() as { revision: string };
+  assert.match(revision, /^[0-9a-f]{16}$/);
+  assert.deepEqual(answer, { restarting: false, panelUrl: `http://127.0.0.1:${app.port}/panel` });
   return res.body;
 }
 

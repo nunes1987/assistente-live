@@ -32,6 +32,8 @@ interface StateResponse {
   overlayClients?: number;
   obs?: ObsStatus;
   live?: LiveSettings;
+  revision?: string;
+  activeProfile?: string;
 }
 
 interface LiveSettings {
@@ -162,6 +164,7 @@ interface ConfigResponse {
   searchKeyFromEnv: boolean;
   searchKeyStored?: boolean;
   configured: boolean;
+  revision?: string;
 }
 
 interface PerfilIa {
@@ -475,6 +478,9 @@ let onbOutAntes = 0;
 let searchKeyFromEnv = false;
 let searchKeyStored = false;
 let assinaturaCarregada: string | null = null;
+// Revisão da configuração que está no formulário, e a última já avisada na barra.
+let revisaoCarregada: string | undefined;
+let revisaoAvisada: string | undefined;
 let painelSecaoAtual: PainelSecaoId = "ao-vivo";
 let liveAtual: LiveSettings | undefined;
 let nomeDosGatilhos = "";
@@ -760,6 +766,9 @@ function fillForm(data: ConfigResponse): void {
   renderAiStatus();
   onbAtualizarDinamicos();
   assinaturaCarregada = assinaturaFormulario();
+  revisaoCarregada = data.revision;
+  revisaoAvisada = undefined;
+  unsavedMessage.textContent = "Você tem alterações não salvas";
   atualizarBarraSalvar();
 }
 
@@ -1008,6 +1017,13 @@ async function refresh(): Promise<void> {
     }
     onbAtualizarDinamicos();
     painelAtualizarMascote(entries, state);
+    if (state.activeProfile && perfisIa && state.activeProfile !== perfisIa.active) void carregarPerfis(true);
+    const acao = onbAoMudarRevisao(revisaoCarregada, state.revision, onbAberto, formularioSujo());
+    if (acao === "recarregar") void loadConfig(true);
+    else if (acao === "avisar" && state.revision !== revisaoAvisada) {
+      revisaoAvisada = state.revision;
+      unsavedMessage.textContent = "As configurações mudaram em outra aba. Recarregue a página.";
+    }
   } catch {
     // server offline or restarting; next tick tries again
   }
@@ -1017,16 +1033,18 @@ function showConfigError(message: string): void {
   setStatus(configStatus, message, "error");
 }
 
-async function loadConfig(): Promise<boolean> {
+async function loadConfig(soSeLimpo = false): Promise<boolean> {
   try {
     const response = await fetch("/api/config");
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = (await response.json()) as ConfigResponse;
+    // A pessoa pode ter começado a editar enquanto a recarga automática vinha.
+    if (soSeLimpo && (onbAberto || formularioSujo())) return false;
     fillForm(data);
     void carregarPerfis();
     return true;
   } catch {
-    showConfigError("Não foi possível carregar a configuração.");
+    if (!soSeLimpo) showConfigError("Não foi possível carregar a configuração.");
     return false;
   }
 }
@@ -1131,21 +1149,27 @@ function motivo(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-async function carregarPerfis(): Promise<void> {
+async function carregarPerfis(manterEdicoes = false): Promise<void> {
   try {
-    aplicarPerfis(await pedirPerfis<PerfisIa>(""));
+    aplicarPerfis(await pedirPerfis<PerfisIa>(""), manterEdicoes);
   } catch {
     // servidor antigo (404) ou fora do ar: o bloco de perfis continua como está
   }
 }
 
 // Só os campos da IA são recarregados: o resto do formulário, salvo ou não, fica como está.
-function aplicarPerfis(estado: PerfisIa): void {
+function aplicarPerfis(estado: PerfisIa, manterEdicoes = false): void {
   const trocou = perfisIa !== null && perfisIa.active !== estado.active;
   perfisIa = estado;
   llmProfilesBox.hidden = false;
   const ativo = estado.profiles.find((perfil) => perfil.id === estado.active);
-  if (ativo && (trocou || ativo.baseUrl !== llmCarregado.baseUrl || ativo.model !== llmCarregado.model)) {
+  // Recarga pedida pela consulta periódica: o que foi digitado no guia e não foi salvo fica.
+  const editandoIa = manterEdicoes && Object.keys(onbLlmParaSalvar(llmCarregado, iaDoGuia())).length > 0;
+  if (editandoIa && ativo) {
+    modelName = ativo.model;
+    renderAiStatus();
+  }
+  if (ativo && !editandoIa && (trocou || ativo.baseUrl !== llmCarregado.baseUrl || ativo.model !== llmCarregado.model)) {
     preencherIaDoGuia(ativo.baseUrl, ativo.model);
     onbLlmResultado = null;
     onbAtualizarDinamicos();
@@ -1187,6 +1211,8 @@ function botaoDoPerfil(perfil: PerfilIa, acao: string, rotulo: string, aoClicar:
 
 function renderPerfis(): void {
   if (!perfisIa) return;
+  const focado = document.activeElement;
+  const foco = focado instanceof HTMLElement && llmProfileList.contains(focado) ? { ...focado.dataset } : null;
   llmProfileList.textContent = "";
   for (const perfil of perfisIa.profiles) {
     const ativo = perfil.id === perfisIa.active;
@@ -1214,6 +1240,10 @@ function renderPerfis(): void {
     item.append(info, acoes);
     llmProfileList.appendChild(item);
   }
+  if (!foco) return;
+  Array.from(llmProfileList.querySelectorAll("button"))
+    .find((botao) => botao.dataset.perfil === foco.perfil && botao.dataset.acao === foco.acao)
+    ?.focus();
 }
 
 // A lista é redesenhada: o foco volta pelo id do perfil, não pelo elemento antigo.
@@ -1663,6 +1693,7 @@ async function painelSalvarConfig(statusEl: HTMLElement, button: HTMLButtonEleme
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        revision: revisaoCarregada,
         config: buildConfig(),
         clearObsPassword: obsClearPassword.checked,
         clearSearchKey: searchKeyClear.checked,
@@ -1675,7 +1706,8 @@ async function painelSalvarConfig(statusEl: HTMLElement, button: HTMLButtonEleme
       atualizarBarraSalvar();
       return false;
     }
-    const data = (await response.json()) as { restarting: boolean; panelUrl: string };
+    const data = (await response.json()) as { restarting: boolean; panelUrl: string; revision?: string };
+    revisaoCarregada = data.revision;
     if (!data.restarting) {
       // Nada secreto fica no DOM; o formulário volta a ser o que foi gravado.
       onbLlmApiKey.value = "";

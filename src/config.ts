@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { TTS_PRESETS } from "./tts.ts";
 import type { TtsPreset } from "./tts.ts";
@@ -709,6 +710,23 @@ function currentFileLlm(path: string): Record<string, unknown> {
     // missing or malformed current file: nothing to preserve
   }
   return {};
+}
+
+/**
+ * Short hash of what the general save writes, to refuse a stale panel tab. Keys, passwords, the AI
+ * profiles and the live bot fields stay out: changing them must not block the next normal save.
+ */
+export function configRevision(config: Config): string {
+  const { llm, bot, obs, search, ...rest } = config;
+  const view = {
+    ...rest,
+    llm: { timeoutMs: llm.timeoutMs, maxTokens: llm.maxTokens, temperature: llm.temperature },
+    bot: Object.fromEntries(Object.entries(bot).filter(([key]) => !(LIVE_BOT_FIELDS as readonly string[]).includes(key))),
+    obs: { ...obs, password: "" },
+    search: { ...search, apiKey: "" },
+  };
+  const sorted = JSON.stringify(view, (_, value) => (isObject(value) ? Object.fromEntries(Object.entries(value).sort()) : value));
+  return createHash("sha256").update(sorted).digest("hex").slice(0, 16);
 }
 
 export function sameAddress(a: string, b: string): boolean {

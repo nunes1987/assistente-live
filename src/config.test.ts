@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadConfig, loadConfigOrDefault, parseConfig, saveConfig, DEFAULT_CONFIG } from "./config.ts";
+import { configRevision, loadConfig, loadConfigOrDefault, parseConfig, saveConfig, DEFAULT_CONFIG } from "./config.ts";
 
 function withTempConfig(content: string, fn: (path: string) => void) {
   const dir = mkdtempSync(join(tmpdir(), "assistente-live-"));
@@ -907,4 +907,36 @@ test("saveConfig mantém behavior/replyInChat/callByName do arquivo quando o bot
     assert.deepEqual([written.bot.behavior, written.bot.replyInChat, written.bot.callByName], ["carinhoso", true, true]);
     assert.equal(loadConfig(path).bot.behavior, "carinhoso");
   });
+});
+
+test("revisão: muda com o que o salvar geral grava; ignora chaves, senhas, a IA e o jeito ao vivo", () => {
+  const base = parseConfig({});
+  const rev = configRevision(base);
+  assert.match(rev, /^[0-9a-f]{16}$/);
+  const same = structuredClone(base);
+  same.llm.apiKey = "k";
+  same.llm.baseUrl = "http://outro.test/v1";
+  same.llm.model = "outro";
+  same.llm.reasoningEffort = "low";
+  same.llm.activeProfile = "b";
+  same.llm.profiles = [];
+  same.search.apiKey = "k";
+  same.obs.password = "s";
+  same.bot.behavior = "acido";
+  same.bot.replyInChat = false;
+  same.bot.callByName = false;
+  assert.equal(configRevision(same), rev);
+  // A ordem das chaves em memória não importa.
+  same.tts = { preset: base.tts.preset, enabled: base.tts.enabled };
+  assert.equal(configRevision(same), rev);
+  for (const change of [
+    (c: typeof base) => (c.tts.enabled = !c.tts.enabled),
+    (c: typeof base) => (c.bot.name = "Pipoca"),
+    (c: typeof base) => (c.llm.temperature = 0.1),
+    (c: typeof base) => (c.streamerbot.replyActions.twitch = "x"),
+  ]) {
+    const other = structuredClone(base);
+    change(other);
+    assert.notEqual(configRevision(other), rev);
+  }
 });

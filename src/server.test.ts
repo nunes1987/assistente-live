@@ -1755,3 +1755,29 @@ test("POST /api/alert-test returns 202 and sends the fixed test alert to the pip
     rmSync(dirname(overlayRoot), { recursive: true, force: true });
   }
 });
+
+test("POST /api/config com revisão antiga responde 409 e não grava; sem revisão vale como antes", async () => {
+  const fake = makeAdmin({ revision: () => "r2" });
+  const { port, cleanup } = await setup(fake.admin);
+  const post = (body: unknown) =>
+    httpRequest(port, "/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  try {
+    const stale = await post({ config: {}, revision: "r1" });
+    assert.equal(stale.status, 409);
+    assert.deepEqual(JSON.parse(stale.body), {
+      error: "As configurações mudaram em outra aba. Recarregue a página e refaça a alteração.",
+    });
+    assert.equal(fake.state.savedCalls, 0);
+    assert.equal((await post({ config: {}, revision: "r2" })).status, 200);
+    assert.equal((await post({ config: {} })).status, 200);
+    assert.equal(fake.state.savedCalls, 2);
+    assert.equal(JSON.parse((await httpRequest(port, "/api/config")).body).revision, "r2");
+    assert.equal(JSON.parse((await httpRequest(port, "/api/state")).body).revision, "r2");
+  } finally {
+    await cleanup();
+  }
+});

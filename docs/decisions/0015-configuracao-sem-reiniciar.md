@@ -16,6 +16,8 @@ Todo salvamento no painel encerrava o processo com o código 75 para o superviso
 8. **Overlay:** quando a aparência muda, os overlays conectados recebem a mensagem `appearance`.
 9. **Chaves de ambiente** (`LLM_API_KEY`, `TAVILY_API_KEY`) continuam valendo em memória e nunca são gravadas.
 10. **Resposta:** `POST /api/config` devolve `{ restarting: false, panelUrl }`; o painel limpa os campos de chave e senha e recarrega o formulário.
+11. **Aba antiga não sobrescreve.** `GET /api/config`, `GET /api/state` e a resposta do salvamento trazem `revision`, um hash curto da configuração em memória sem chaves, senhas, os campos da IA e dos perfis e os três campos trocados ao vivo (para que trocar de IA ou de jeito, até por voz, não bloqueie o próximo salvamento). `POST /api/config` com uma `revision` diferente da atual responde 409 e não muda nada; sem `revision`, vale como antes.
+12. **Painel.** Na mesma consulta de estado: revisão nova recarrega o formulário se não houver edição pendente e o guia estiver fechado, ou só avisa na barra se houver; outra IA ativa (`activeProfile`) recarrega a lista de perfis e a "IA ativa" sem descartar edições nem fechar o editor.
 
 ## O que ainda reinicia
 
