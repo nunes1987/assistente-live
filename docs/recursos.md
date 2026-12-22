@@ -157,3 +157,12 @@ A **saúde da live** (desligada por padrão) faz o mascote avisar quando a trans
 - **Comandos de voz:** os nomes exatos das sub-ações Create Clip / Custom Event Trigger / Timeout User / Set Current Scene / Set Source Mute State / Save Replay Buffer na sua versão do Streamer.bot, o campo `Use Args` e os nomes das variáveis `%title%`, `%user%`, `%duration%`, `%reason%`, `%sbClientResponse%`, `%scene%`, `%source%` e `%mute%` — não testados contra um Streamer.bot real neste repositório.
 - **Alertas da live:** os formatos dos payloads de alerta do YouTube (`YouTube.SuperChat`, `YouTube.NewSponsor`, `YouTube.MembershipGift`) e do Kick (`Kick.Follow`, `Kick.Subscription`, `Kick.Resubscription`, `Kick.GiftSubscription`, `Kick.MassGiftSubscription`) não foram testados contra um Streamer.bot real; os eventos da Twitch (`Twitch.Follow`, `Sub`, `ReSub`, `GiftSub`, `GiftBomb`, `Cheer`, `Raid`) têm tipos no cliente oficial.
 - **Saúde da live:** o cliente obs-websocket v5 (Hello/Identify, `GetStreamStatus`) não foi testado contra um OBS real neste repositório.
+
+### Perfis de IA
+
+Dá para guardar até 20 perfis (nome, endereço, modelo e chave) e trocar entre eles sem reiniciar.
+
+- **Trocar ao vivo:** em **Ao vivo**, cartão **Jeito dele agora**, escolha em **IA ativa**.
+- **Gerenciar:** em **Configurações > IA**, com **Novo perfil**, **Usar**, **Editar** e **Apagar** (o perfil em uso não pode ser apagado).
+- **No editor:** o **Provedor** só preenche o endereço (e o modelo sugerido do Ollama). **Buscar modelos** lista o que o endereço oferece; a lista pode incluir modelos que não conversam e não prova que a chave funciona, então use **Testar**, que testa o que está na tela, salvo ou não. **Salvar perfil** grava; editar o perfil em uso vale na hora.
+- **Chave:** ela só vai para o endereço com que foi salva. Ao mudar o endereço, digite a chave de novo. A variável `LLM_API_KEY` vale só para o primeiro perfil (o criado pelo primeiro uso ou a partir de uma configuração antiga).

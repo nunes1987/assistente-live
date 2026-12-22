@@ -25,4 +25,4 @@ Todo salvamento no painel encerrava o processo com o código 75 para o superviso
 ## Consequências
 
 - Uma mudança nova na configuração precisa ser lida na hora do uso; guardar o valor na criação faz o salvamento não valer.
-- O OBS que recusou a senha só tenta de novo quando um dos dados de conexão do OBS muda (ou num reinício).
+- O OBS que recusou a senha só tenta de novo quando um dos dados de conexão do OBS muda, ao salvar a configuração (ver [0016](0016-perfis-de-ia.md)) ou num reinício.
