@@ -1403,6 +1403,12 @@ test("app real: salvar aplica sem reiniciar e mantém mudo, AFK, registro, hist�
       assert.equal(state.muted, true);
       assert.equal(state.afk, true);
       assert.equal(sb.total(), 1);
+
+      // O cooldown novo vale: o mesmo viewer que foi barrado agora é atendido.
+      await postJson(app.port, "/api/mute", { muted: false });
+      await postJson(app.port, "/api/afk", { afk: false });
+      chat(sb, "Ana", "!novo agora vai");
+      await until(() => sb.doActions.length === 3, "resposta com o cooldown novo");
     });
   } finally {
     await sb.close();
@@ -1431,6 +1437,13 @@ test("app real: chave do ambiente segue valendo sem ir ao arquivo nem às respos
       await save(app, next, { clearApiKey: true });
       await postJson(app.port, "/api/llm-test", {});
       assert.equal(llmRequest(fake.calls[1]).auth, undefined);
+
+      // Pesquisa ligada agora: a próxima pergunta já leva a ferramenta.
+      next.search = { enabled: true, cooldownSeconds: 30, apiKey: "tvly-FAKE" };
+      await save(app, next);
+      await postJson(app.port, "/api/test", { user: "Painel", text: "!mascote oi" });
+      await until(() => fake.calls.length === 3, "pergunta com pesquisa");
+      assert.match(fake.calls[2].body, /pesquisar_web/);
     });
   } finally {
     await fake.close();
