@@ -1166,7 +1166,10 @@ test("app real: llm-test usa prompt do sistema, texto do contrato, chave do ambi
       assert.ok(!auth.includes(FILE_KEY), "não deveria usar a chave do arquivo quando há env");
       const sent = JSON.parse(call.body) as { model: string; messages: Array<{ role: string; content: string }> };
       assert.equal(sent.model, "modelo-fake");
-      assert.equal(sent.messages[0].content, buildSystemPrompt(config.bot, fallbackPersona(config.bot.name)));
+      const contextBlock = /\n\nContexto da live agora [^\n]*\n- Data e hora: [^\n]*/;
+      const system = sent.messages[0].content;
+      assert.match(system, contextBlock);
+      assert.equal(system.replace(contextBlock, ""), buildSystemPrompt(config.bot, fallbackPersona(config.bot.name)));
       assert.equal(sent.messages[1].content, "Painel (teste) disse: diga oi em uma frase");
 
       fake.setMode("hold");
@@ -1247,4 +1250,27 @@ test("app real: POST /api/config válido grava a porta nova, responde panelUrl e
     assert.ok(!text.includes(ENV_KEY));
     assert.ok(!existsSync(join(app.dir, "config.json.tmp")));
   });
+});
+
+test("app real: live-settings aplica sem reiniciar, grava no config.json sem a chave do ambiente e entra no prompt", async () => {
+  const fake = await startFakeLlm();
+  const config = appConfig({ port: await getFreePort(), llmBaseUrl: fake.url, apiKey: FILE_KEY });
+  try {
+    await withApp(config, ENV_KEY, async (app) => {
+      const res = await postJson(app.port, "/api/live-settings", { behavior: "acido", topic: "xadrez" });
+      assert.equal(res.status, 200);
+      const text = readFileSync(app.configPath, "utf8");
+      assert.ok(text.includes('"behavior": "acido"'));
+      assert.ok(text.includes(FILE_KEY), "perdeu a chave do arquivo");
+      assert.ok(!text.includes(ENV_KEY), "gravou a chave do ambiente");
+
+      assert.equal((await postJson(app.port, "/api/llm-test", {})).status, 200);
+      const sent = JSON.parse(fake.calls[0].body) as { messages: Array<{ content: string }> };
+      assert.ok(sent.messages[0].content.includes("Comportamento atual: ÁCIDO"));
+      assert.ok(sent.messages[0].content.includes("- Jogo ou assunto: xadrez."));
+      assert.equal(app.child.exitCode, null, "o app não pode reiniciar");
+    });
+  } finally {
+    await fake.close();
+  }
 });

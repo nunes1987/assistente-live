@@ -2,8 +2,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createChatters } from "./chatters.ts";
 import { loadConfigOrDefault, saveConfig as writeConfig } from "./config.ts";
+import { composePersona, createLiveContext, createLiveSettings } from "./contexto.ts";
 import { friendlyError, redact } from "./erros.ts";
-import { createLiveStart } from "./live-start.ts";
+import { createHistory } from "./historico.ts";
+import { createLiveStart, formatUptime } from "./live-start.ts";
 import { buildSystemPrompt, createLlm } from "./llm.ts";
 import { createModeration } from "./moderation.ts";
 import { createObsHealth, HEALTH_LOG_TEXT } from "./obs.ts";
@@ -83,6 +85,24 @@ async function main(): Promise<void> {
   const chatters = createChatters({ botName: config.bot.name, ignoreUsers: config.bot.ignoreUsers });
   const liveStart = createLiveStart(join(ANOTACOES_DIR, ".inicio-live.json"));
 
+  const history = createHistory();
+  const liveContext = createLiveContext({
+    uptime: () => {
+      const start = liveStart.get();
+      return start === null ? null : formatUptime(start, Date.now());
+    },
+  });
+  const livePersona = () => composePersona(persona, config.bot.behavior, liveContext.describe());
+  const liveSettings = createLiveSettings({
+    config,
+    context: liveContext,
+    persist: (fields) => {
+      // Never write the in-memory config: it may hold keys that came from env vars.
+      const copy = admin.getConfig().config;
+      writeConfig(CONFIG_PATH, { ...copy, bot: { ...copy.bot, ...fields } }, false, false, false);
+    },
+  });
+
   // TAVILY_API_KEY wins over the key saved in config.json (env applied by loadConfigOrDefault).
   const tavilyKey = config.search.apiKey;
   const search: SearchAccess | undefined =
@@ -107,7 +127,8 @@ async function main(): Promise<void> {
     chatters,
     search,
     viewers,
-    getPersona: () => persona,
+    history,
+    getPersona: livePersona,
     overlay: { broadcast: (msg) => server?.broadcast(msg) },
     reply: async (platform, text, user) => {
       if (!streamerbot) throw new Error("Streamer.bot desabilitado na configuração");
@@ -132,13 +153,15 @@ async function main(): Promise<void> {
     appendNote: createNoteAppender(ANOTACOES_DIR),
     search,
     setAfk: (on) => pipeline.setAfk(on),
+    setBehavior: (behavior) => void liveSettings.apply({ behavior }),
   });
 
   const voice = createVoice({
     llm,
     tools,
-    getPersona: () => persona,
+    getPersona: livePersona,
     chatters,
+    history,
     speak: (text, expression) => pipeline.speak(text, expression),
     record: (text) => pipeline.record("voice", "voz", "Streamer", text),
   });
@@ -279,7 +302,7 @@ async function main(): Promise<void> {
     },
     testLlm: async () => {
       try {
-        const reply = await llm.ask(buildSystemPrompt(config.bot, persona), "Painel (teste) disse: diga oi em uma frase");
+        const reply = await llm.ask(buildSystemPrompt(config.bot, livePersona()), "Painel (teste) disse: diga oi em uma frase");
         if (reply === null) return { ok: false, error: "LLM não retornou resposta" };
         return { ok: true, text: reply.text, expression: reply.expression };
       } catch (err) {
@@ -303,6 +326,8 @@ async function main(): Promise<void> {
       forget: (key) => viewers.forget(key),
       clear: () => viewers.clear(),
     },
+    liveSettings: () => liveSettings.state(),
+    applyLiveSettings: (patch) => liveSettings.apply(patch),
     onSaved: () => {
       setTimeout(() => void shutdown(75), 300);
     },
@@ -339,6 +364,7 @@ async function main(): Promise<void> {
       },
       onStreamStart: (startedAt) => liveStart.set(startedAt),
       onStreamOffline: () => liveStart.clear(),
+      onGameChange: (name) => liveContext.setGame(name),
       onAlert: (alert) => pipeline.alert(alert),
     });
   } else {

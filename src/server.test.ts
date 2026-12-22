@@ -389,6 +389,7 @@ test("/api/mute then /api/state reflects it", async () => {
       streamerbotInfo: { status: "disabled", host: "", port: 0 },
       overlayClients: 0,
       obs: "disabled",
+      live: { behavior: "normal", replyInChat: true, callByName: true, topic: "", game: "" },
     });
 
     const mute = await httpRequest(port, "/api/mute", {

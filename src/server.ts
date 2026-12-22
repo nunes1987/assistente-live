@@ -7,7 +7,10 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
 import type { Alert } from "./alerts.ts";
+import { BEHAVIORS } from "./config.ts";
 import type { Appearance, Config } from "./config.ts";
+import { sanitizeTopic } from "./contexto.ts";
+import type { LivePatch, LiveState } from "./contexto.ts";
 import type { Expression } from "./llm.ts";
 import type { ObsStatus } from "./obs.ts";
 import type { ChatMessage, LogEntry, OverlayMessage } from "./pipeline.ts";
@@ -21,6 +24,7 @@ const MAX_BODY_BYTES = 16 * 1024;
 const AUDIO_PATH = /^\/audio\/([0-9a-f-]{36})\.mp3$/;
 const OVERLAY_TEST_TEXT = "Teste do overlay: se você está vendo isso no OBS, deu certo!";
 const SKIN_SPRITE_PNG = /^sprites\/([A-Za-z0-9_-]+\.png)$/;
+const DEFAULT_LIVE: LiveState = { behavior: "normal", replyInChat: true, callByName: true, topic: "", game: "" };
 
 const CONTENT_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -99,6 +103,8 @@ export interface ServerAdmin {
   getPersona(): string;
   savePersona(text: unknown): void;
   viewers?: ServerViewers;
+  liveSettings?(): LiveState;
+  applyLiveSettings?(patch: LivePatch): LiveState;
   onSaved(): void;
 }
 
@@ -201,6 +207,32 @@ function readJsonBody(req: IncomingMessage): Promise<BodyResult> {
     });
     req.on("error", () => finish({ ok: false, status: 400, message: "Falha ao ler o corpo" }));
   });
+}
+
+function parseLivePatch(fields: Record<string, unknown>): { patch: LivePatch } | { error: string } {
+  const patch: LivePatch = {};
+  if (fields.behavior !== undefined) {
+    const behavior = BEHAVIORS.find((item) => item === fields.behavior);
+    if (behavior === undefined) return { error: "Campo behavior deve ser normal, acido ou carinhoso" };
+    patch.behavior = behavior;
+  }
+  for (const key of ["replyInChat", "callByName"] as const) {
+    const value = fields[key];
+    if (value === undefined) continue;
+    if (typeof value !== "boolean") return { error: `Campo ${key} deve ser true ou false` };
+    patch[key] = value;
+  }
+  if (fields.topic !== undefined) {
+    const invalid = { error: "Campo topic deve ser um texto de até 100 caracteres" };
+    if (typeof fields.topic !== "string") return invalid;
+    try {
+      patch.topic = sanitizeTopic(fields.topic);
+    } catch {
+      return invalid;
+    }
+  }
+  if (Object.keys(patch).length === 0) return { error: "Informe behavior, replyInChat, callByName ou topic" };
+  return { patch };
 }
 
 export async function startServer(options: ServerOptions): Promise<StartedServer> {
@@ -358,6 +390,7 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
         streamerbotInfo,
         overlayClients: overlayClientCount(),
         obs: admin?.obsStatus ? admin.obsStatus() : "disabled",
+        live: admin?.liveSettings ? admin.liveSettings() : DEFAULT_LIVE,
       });
       return;
     }
@@ -438,6 +471,29 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
         return;
       }
       sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    if (admin?.applyLiveSettings && method === "POST" && pathname === "/api/live-settings") {
+      const body = await readJsonBody(req);
+      if (!body.ok) {
+        sendText(res, body.status, body.message);
+        return;
+      }
+      const parsed = parseLivePatch(body.value as Record<string, unknown>);
+      if ("error" in parsed) {
+        sendText(res, 400, parsed.error);
+        return;
+      }
+      let live: LiveState;
+      try {
+        live = admin.applyLiveSettings(parsed.patch);
+      } catch (err) {
+        console.error(redact(`Falha ao salvar a configuração: ${err instanceof Error ? err.message : String(err)}`));
+        sendText(res, 500, "Não foi possível salvar a configuração");
+        return;
+      }
+      sendJson(res, 200, live);
       return;
     }
 

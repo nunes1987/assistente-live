@@ -1,4 +1,8 @@
-import type { Behavior } from "./config.ts";
+import type { Behavior, Config } from "./config.ts";
+
+export type LiveSettings = Pick<Config["bot"], "behavior" | "replyInChat" | "callByName">;
+export type LivePatch = Partial<LiveSettings> & { topic?: string };
+export type LiveState = LiveSettings & { topic: string; game: string };
 
 export const MAX_TOPIC_CHARS = 100;
 
@@ -67,3 +71,36 @@ export function createLiveContext(deps: { now?: () => number; uptime?: () => str
 }
 
 export type LiveContext = ReturnType<typeof createLiveContext>;
+
+/** The panel/voice switches: saved first, so a failed write changes nothing. */
+export function createLiveSettings(deps: {
+  config: Config;
+  context: LiveContext;
+  persist: (fields: LiveSettings) => void;
+}) {
+  const { config, context } = deps;
+  const current = (): LiveSettings => ({
+    behavior: config.bot.behavior,
+    replyInChat: config.bot.replyInChat,
+    callByName: config.bot.callByName,
+  });
+  const state = (): LiveState => ({ ...current(), topic: context.topic(), game: context.game() });
+
+  function apply(patch: LivePatch): LiveState {
+    const before = current();
+    const next: LiveSettings = {
+      behavior: patch.behavior ?? before.behavior,
+      replyInChat: patch.replyInChat ?? before.replyInChat,
+      callByName: patch.callByName ?? before.callByName,
+    };
+    const topic = patch.topic === undefined ? undefined : sanitizeTopic(patch.topic);
+    if (JSON.stringify(next) !== JSON.stringify(before)) {
+      deps.persist(next);
+      Object.assign(config.bot, next);
+    }
+    if (topic !== undefined) context.setTopic(topic);
+    return state();
+  }
+
+  return { state, apply };
+}

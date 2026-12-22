@@ -207,6 +207,7 @@ test("GET /api/state devolve a forma exata { muted, afk, log }", async () => {
     assert.deepEqual(Object.keys(body).sort(), [
       "afk",
       "configured",
+      "live",
       "log",
       "muted",
       "obs",
@@ -315,6 +316,7 @@ test("POST /api/mute valida booleano e reflete em GET /api/state", async () => {
       streamerbotInfo: { status: "disabled", host: "", port: 0 },
       overlayClients: 0,
       obs: "disabled",
+      live: { behavior: "normal", replyInChat: true, callByName: true, topic: "", game: "" },
     });
 
     const unmute = await fetch(`${base}/api/mute`, {
