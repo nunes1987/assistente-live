@@ -403,6 +403,7 @@ function playAudioSay(msg: SayMessage): void {
     if (done) return;
     done = true;
     detach();
+    audio.pause();
     if (currentAudio === audio) currentAudio = null;
     cancelTimers();
     stopTalking();

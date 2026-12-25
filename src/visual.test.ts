@@ -6,6 +6,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stripTypeScriptTypes } from "node:module";
+import vm from "node:vm";
 import WebSocket from "ws";
 import { DEFAULT_CONFIG, loadConfigOrDefault, parseConfig, saveConfig } from "./config.ts";
 import type { Appearance, Config } from "./config.ts";
@@ -561,4 +563,93 @@ test("WS: sem a opção appearance nenhuma mensagem de aparência é enviada", a
   } finally {
     await h.cleanup();
   }
+});
+
+test("overlay: timeout de segurança pausa o áudio atual antes de limpar currentAudio", () => {
+  const audios: Array<{ pauseCalls: number; playCalls: number }> = [];
+  const timeouts = new Map<number, { fn: () => void; ms: number }>();
+  let nextId = 1;
+  let onWsMessage: ((event: { data: string }) => void) | null = null;
+  const makeEl = () => ({
+    src: "",
+    textContent: "",
+    hidden: false,
+    offsetWidth: 0,
+    style: { setProperty: () => {} },
+    classList: { add: () => {}, remove: () => {}, toggle: () => {} },
+    dataset: {} as Record<string, string>,
+  });
+  const elements = new Map([
+    ["mascot", makeEl()],
+    ["balloon", makeEl()],
+    ["stage", makeEl()],
+    ["mic-badge", makeEl()],
+  ]);
+  class FakeAudio {
+    pauseCalls = 0;
+    playCalls = 0;
+    onplaying: (() => void) | null = null;
+    onended: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onpause: (() => void) | null = null;
+    constructor(_src?: string) {
+      audios.push(this);
+    }
+    play() {
+      this.playCalls++;
+      return Promise.resolve();
+    }
+    pause() {
+      this.pauseCalls++;
+    }
+  }
+  class FakeWebSocket {
+    constructor(_url: string) {}
+    addEventListener(type: string, fn: (event: { data: string }) => void) {
+      if (type === "message") onWsMessage = fn;
+    }
+    close() {}
+  }
+  const context = vm.createContext({
+    document: { getElementById: (id: string) => elements.get(id) ?? null, documentElement: makeEl() },
+    location: { host: "127.0.0.1:3737" },
+    Image: class { src = ""; },
+    Audio: FakeAudio,
+    WebSocket: FakeWebSocket,
+    console: { warn: () => {}, error: () => {}, log: () => {} },
+    setTimeout: (fn: () => void, ms: number) => {
+      const id = nextId++;
+      timeouts.set(id, { fn, ms });
+      return id;
+    },
+    clearTimeout: (id: number) => {
+      timeouts.delete(id);
+    },
+  });
+  const source = stripTypeScriptTypes(readFileSync(join(OVERLAY_ROOT, "src", "overlay.ts"), "utf8"), {
+    mode: "strip",
+  });
+  vm.runInContext(source, context);
+  assert.ok(onWsMessage, "overlay deve registrar listener de mensagem no WebSocket");
+
+  const text = "Oi";
+  (onWsMessage as (event: { data: string }) => void)({
+    data: JSON.stringify({
+      type: "say",
+      text,
+      expression: "neutro",
+      audio: "/audio/11111111-2222-4333-8444-555555555555.mp3",
+    }),
+  });
+  assert.equal(audios.length, 1);
+  assert.equal(audios[0].playCalls, 1);
+  assert.equal(audios[0].pauseCalls, 0);
+
+  const safetyMs = Array.from(text).length * 120 + 5000;
+  const safetyEntry = [...timeouts.entries()].find(([, entry]) => entry.ms === safetyMs);
+  assert.ok(safetyEntry, `timeout de segurança (${safetyMs}ms) deve estar agendado`);
+  timeouts.delete(safetyEntry[0]);
+  safetyEntry[1].fn();
+
+  assert.equal(audios[0].pauseCalls, 1, "finishWithHold deve pausar o áudio quando o timeout de segurança dispara");
 });
