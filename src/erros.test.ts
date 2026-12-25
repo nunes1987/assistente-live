@@ -166,3 +166,29 @@ test("friendlyError mantém inalteradas as mensagens mapeadas de 401, 404 e fetc
   );
   assert.equal(redact("texto normal sem segredo"), "texto normal sem segredo");
 });
+
+test("friendlyError preserva nomes longos de modelos e continua redigindo segredos explícitos no contexto", () => {
+  const modeloLongo = "deepseek-r1-distill-qwen-32b-instruct";
+  assert.equal(
+    friendlyError("LLM HTTP 404", { model: modeloLongo }),
+    `O modelo ${modeloLongo} não está disponível. No Ollama, rode \`ollama pull ${modeloLongo}\`.`,
+  );
+
+  const casosSegredo = [
+    ["LLM HTTP 404", { model: "gpt-x sk-AAAAAAAAAAAAAAAAAAAA" }, "sk-"],
+    ["LLM HTTP 404", { model: "gpt-x tvly-FAKE-NOT-REAL" }, "tvly-"],
+    ["LLM HTTP 404", { model: "gpt-x Bearer abc123def456" }, "abc123def456"],
+    ["LLM HTTP 404", { model: "gpt-x token=segredo" }, "segredo"],
+    ["LLM HTTP 404", { model: "gpt-x 0123456789abcdef0123456789abcdef" }, "0123456789abcdef"],
+    ["fetch failed", { baseUrl: "https://admin:senhaforte@example.com/v1" }, "senhaforte"],
+    ["fetch failed", { baseUrl: "https://example.com/v1?token=segredo" }, "segredo"],
+  ] as const;
+  for (const [raw, ctx, segredo] of casosSegredo) {
+    const out = friendlyError(raw, ctx);
+    assert.ok(out.includes("[oculto]"), out);
+    assert.ok(!out.includes(segredo), out);
+  }
+
+  const base64Token = "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345+/==";
+  assert.equal(redact(base64Token), "[oculto]");
+});

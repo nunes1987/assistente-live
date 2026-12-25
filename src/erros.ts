@@ -3,27 +3,35 @@ export interface FriendlyErrorContext {
   model?: string;
 }
 
-const REDACT_PATTERNS: Array<[RegExp, string]> = [
+const EXPLICIT_REDACT_PATTERNS: Array<[RegExp, string]> = [
   [/Bearer\s+\S+/gi, "[oculto]"],
   [/sk-[A-Za-z0-9_-]{8,}/g, "[oculto]"],
   [/tvly-[A-Za-z0-9_-]{8,}/g, "[oculto]"],
   [/(api[_-]?key|token|authorization|password|senha)\s*[:=]\s*\S+/gi, "[oculto]"],
   [/\/\/[^/\s:@]+:[^/\s@]+@/g, "//[oculto]@"],
   [/[A-Fa-f0-9]{32,}/g, "[oculto]"],
+];
+
+const REDACT_PATTERNS: Array<[RegExp, string]> = [
+  ...EXPLICIT_REDACT_PATTERNS,
   [/[A-Za-z0-9+/=_-]{32,}/g, "[oculto]"],
 ];
 
 const FALLBACK_MAX_CHARS = 300;
 const CTX_MAX_CHARS = 120;
 
-export function redact(text: string): string {
+function applyPatterns(text: string, patterns: Array<[RegExp, string]>): string {
   let out = text;
-  for (const [pattern, replacement] of REDACT_PATTERNS) out = out.replace(pattern, replacement);
+  for (const [pattern, replacement] of patterns) out = out.replace(pattern, replacement);
   return out;
 }
 
+export function redact(text: string): string {
+  return applyPatterns(text, REDACT_PATTERNS);
+}
+
 function cleanCtx(text: string): string {
-  const limpo = redact(text);
+  const limpo = applyPatterns(text, EXPLICIT_REDACT_PATTERNS);
   return limpo.length > CTX_MAX_CHARS ? limpo.slice(0, CTX_MAX_CHARS) : limpo;
 }
 
