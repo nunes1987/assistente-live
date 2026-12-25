@@ -13,7 +13,7 @@ interface AcaoPacote {
 }
 
 interface Pacote {
-  meta?: { author?: unknown; name?: unknown; [key: string]: unknown };
+  meta?: { author?: unknown; name?: unknown; description?: unknown; [key: string]: unknown };
   data?: { actions?: AcaoPacote[]; [key: string]: unknown };
   [key: string]: unknown;
 }
@@ -117,6 +117,9 @@ function validarPacote(text: string): void {
       assert.doesNotMatch(texto, regex, `pacote contém ${nome}: ${truncar(texto)}`);
     }
   }
+  assert.equal(typeof pack.meta?.description, "string", "meta.description deve ser texto");
+  assert.match(pack.meta.description, /\b8\b/, "meta.description deve mencionar 8 ações");
+  assert.doesNotMatch(pack.meta.description, /\b11\b|\bOBS\b/i, "meta.description não deve citar 11 ou OBS");
 }
 
 test("ações prontas: pacote do repositório decodifica e tem as 8 ações padrão", () => {
@@ -151,6 +154,14 @@ test("ações prontas: teste hostil rejeita autor, trigger indevido, comando, no
   assert.throws(
     () => validarPacote(hostil((p) => (p.meta.author = "Fulano <fulano@example.com>"))),
     /author|e-mail/,
+  );
+  assert.throws(
+    () => validarPacote(hostil((p) => (p.meta.description = "11 acoes do grupo Mascote"))),
+    /8 ações/,
+  );
+  assert.throws(
+    () => validarPacote(hostil((p) => (p.meta.description = "8 acoes com OBS"))),
+    /OBS/i,
   );
   assert.throws(
     () => validarPacote(hostil((p) => (p.meta.description = "C:\\Users\\fulano\\export.txt"))),
