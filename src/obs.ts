@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Config } from "./config.ts";
 
 export const OBS_POLL_MS = 10000;
+export const OBS_REQUEST_TIMEOUT_MS = 5000;
 export const HEALTH_WARN_COOLDOWN_MS = 120000;
 export const OBS_RECONNECT_DELAYS_MS = [5000, 10000, 20000, 40000, 60000] as const;
 export const OBS_PROTOCOL = "obswebsocket.json";
@@ -40,6 +41,35 @@ export interface ObsHealth {
   start(): void;
   stop(): void;
   status(): ObsStatus;
+  setScene(sceneName: string): Promise<void>;
+  setInputMute(inputName: string, muted: boolean): Promise<void>;
+  saveReplay(): Promise<void>;
+  listScenes(): Promise<string[]>;
+  listInputs(): Promise<string[]>;
+}
+
+interface PendingRequest {
+  resolve(data: unknown): void;
+  reject(err: Error): void;
+  timer: unknown;
+}
+
+function extractUniqueNames(raw: unknown, arrayKey: string, nameKey: string): string[] {
+  if (typeof raw !== "object" || raw === null) return [];
+  const list = (raw as Record<string, unknown>)[arrayKey];
+  if (!Array.isArray(list)) return [];
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const item of list) {
+    if (typeof item !== "object" || item === null) continue;
+    const value = (item as Record<string, unknown>)[nameKey];
+    if (typeof value !== "string") continue;
+    const trimmed = value.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    names.push(trimmed);
+  }
+  return names;
 }
 
 interface WebSocketCtor {
@@ -77,6 +107,7 @@ export function createObsHealth(opts: ObsHealthOptions): ObsHealth {
   let reconnectTimer: unknown = null;
   let reconnectAttempt = 0;
   let requestCounter = 0;
+  const pending = new Map<string, PendingRequest>();
   let lastWarningAt: number | null = null;
   let lastReconnecting = false;
   let baseline: { total: number; skipped: number } | null = null;
@@ -94,6 +125,40 @@ export function createObsHealth(opts: ObsHealthOptions): ObsHealth {
       cancelTimer(reconnectTimer);
       reconnectTimer = null;
     }
+  }
+
+  function rejectAllPending(reason: string): void {
+    for (const entry of pending.values()) {
+      cancelTimer(entry.timer);
+      entry.reject(new Error(reason));
+    }
+    pending.clear();
+  }
+
+  function sendRequest(requestType: string, requestData?: Record<string, unknown>): Promise<unknown> {
+    if (currentStatus === "disabled") return Promise.reject(new Error("OBS desabilitado"));
+    if (currentStatus === "auth_failed") return Promise.reject(new Error("OBS: senha recusada"));
+    if (currentStatus !== "ok" || socket === null) {
+      return Promise.reject(new Error("OBS não está conectado"));
+    }
+    requestCounter++;
+    const requestId = String(requestCounter);
+    const d = requestData !== undefined ? { requestType, requestId, requestData } : { requestType, requestId };
+    const activeSocket = socket;
+    return new Promise((resolve, reject) => {
+      const timer = scheduleTimer(() => {
+        if (!pending.delete(requestId)) return;
+        reject(new Error("Tempo esgotado aguardando resposta do OBS"));
+      }, OBS_REQUEST_TIMEOUT_MS);
+      pending.set(requestId, { resolve, reject, timer });
+      try {
+        activeSocket.send(JSON.stringify({ op: 6, d }));
+      } catch {
+        pending.delete(requestId);
+        cancelTimer(timer);
+        reject(new Error("OBS não está conectado"));
+      }
+    });
   }
 
   function detach(target: SocketLike): void {
@@ -200,9 +265,31 @@ export function createObsHealth(opts: ObsHealthOptions): ObsHealth {
     }
 
     if (frame.op === 7) {
-      const requestStatus = d.requestStatus;
-      if (typeof requestStatus !== "object" || requestStatus === null) return;
-      if ((requestStatus as Record<string, unknown>).result !== true) return;
+      const requestStatus =
+        typeof d.requestStatus === "object" && d.requestStatus !== null
+          ? (d.requestStatus as Record<string, unknown>)
+          : null;
+      const reqId = typeof d.requestId === "string" ? d.requestId : null;
+      if (reqId !== null) {
+        const entry = pending.get(reqId);
+        if (entry) {
+          pending.delete(reqId);
+          cancelTimer(entry.timer);
+          if (requestStatus?.result === true) {
+            entry.resolve(d.responseData);
+          } else {
+            const comment = requestStatus?.comment;
+            const code = requestStatus?.code;
+            const message =
+              typeof comment === "string" && comment.trim() !== ""
+                ? comment
+                : `OBS recusou o comando (código ${String(code ?? "desconhecido")})`;
+            entry.reject(new Error(message));
+          }
+          return;
+        }
+      }
+      if (requestStatus?.result !== true) return;
       handleResponseData(d.responseData);
     }
   }
@@ -223,6 +310,7 @@ export function createObsHealth(opts: ObsHealthOptions): ObsHealth {
     socket = null;
     detach(source);
     clearPollTimer();
+    rejectAllPending("Conexão com o OBS encerrada");
 
     const wasActive = lastOutputActive;
     lastOutputActive = false;
@@ -283,6 +371,7 @@ export function createObsHealth(opts: ObsHealthOptions): ObsHealth {
       started = false;
       clearPollTimer();
       clearReconnectTimer();
+      rejectAllPending("Conexão com o OBS encerrada");
       const active = socket;
       socket = null;
       if (active) {
@@ -297,6 +386,21 @@ export function createObsHealth(opts: ObsHealthOptions): ObsHealth {
     },
     status() {
       return currentStatus;
+    },
+    async setScene(sceneName: string) {
+      await sendRequest("SetCurrentProgramScene", { sceneName });
+    },
+    async setInputMute(inputName: string, muted: boolean) {
+      await sendRequest("SetInputMute", { inputName, inputMuted: muted });
+    },
+    async saveReplay() {
+      await sendRequest("SaveReplayBuffer");
+    },
+    async listScenes() {
+      return extractUniqueNames(await sendRequest("GetSceneList"), "scenes", "sceneName");
+    },
+    async listInputs() {
+      return extractUniqueNames(await sendRequest("GetInputList"), "inputs", "inputName");
     },
   };
 }

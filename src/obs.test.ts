@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { createObsHealth } from "./obs.ts";
+import { createObsHealth, OBS_REQUEST_TIMEOUT_MS } from "./obs.ts";
 import type { HealthKind, ObsHealth, SocketLike } from "./obs.ts";
 
 interface FakeTimer {
@@ -425,4 +425,284 @@ test("disabled config stays disabled and opens no socket", () => {
   assert.equal(h.timers.active().length, 0);
   h.health.stop();
   assert.equal(h.health.status(), "disabled");
+});
+
+test("setScene, setInputMute and saveReplay send exact obs-websocket v5 frames and resolve", async () => {
+  assert.equal(OBS_REQUEST_TIMEOUT_MS, 5000);
+  const h = makeHarness();
+  const socket = startIdentified(h);
+
+  const pScene = h.health.setScene("Jogando");
+  const sceneFrame = socket.sent[socket.sent.length - 1];
+  assert.deepEqual(sceneFrame, {
+    op: 6,
+    d: {
+      requestType: "SetCurrentProgramScene",
+      requestId: sceneFrame.d.requestId,
+      requestData: { sceneName: "Jogando" },
+    },
+  });
+  socket.message({
+    op: 7,
+    d: { requestType: "SetCurrentProgramScene", requestId: sceneFrame.d.requestId, requestStatus: { result: true, code: 100 } },
+  });
+  await pScene;
+
+  const pMute = h.health.setInputMute("Microfone", true);
+  const muteFrame = socket.sent[socket.sent.length - 1];
+  assert.deepEqual(muteFrame, {
+    op: 6,
+    d: {
+      requestType: "SetInputMute",
+      requestId: muteFrame.d.requestId,
+      requestData: { inputName: "Microfone", inputMuted: true },
+    },
+  });
+  socket.message({
+    op: 7,
+    d: { requestType: "SetInputMute", requestId: muteFrame.d.requestId, requestStatus: { result: true, code: 100 } },
+  });
+  await pMute;
+
+  const pUnmute = h.health.setInputMute("Microfone", false);
+  const unmuteFrame = socket.sent[socket.sent.length - 1];
+  assert.deepEqual(unmuteFrame.d.requestData, { inputName: "Microfone", inputMuted: false });
+  socket.message({
+    op: 7,
+    d: { requestType: "SetInputMute", requestId: unmuteFrame.d.requestId, requestStatus: { result: true, code: 100 } },
+  });
+  await pUnmute;
+
+  const pReplay = h.health.saveReplay();
+  const replayFrame = socket.sent[socket.sent.length - 1];
+  assert.deepEqual(replayFrame, {
+    op: 6,
+    d: {
+      requestType: "SaveReplayBuffer",
+      requestId: replayFrame.d.requestId,
+    },
+  });
+  socket.message({
+    op: 7,
+    d: { requestType: "SaveReplayBuffer", requestId: replayFrame.d.requestId, requestStatus: { result: true, code: 100 } },
+  });
+  await pReplay;
+
+  assert.equal(h.timers.active().length, 1); // only poll timer
+  h.health.stop();
+});
+
+test("listScenes and listInputs trim, deduplicate, drop malformed items and handle missing arrays", async () => {
+  const h = makeHarness();
+  const socket = startIdentified(h);
+
+  const pScenes = h.health.listScenes();
+  const sceneReq = socket.sent[socket.sent.length - 1];
+  assert.equal(sceneReq.d.requestType, "GetSceneList");
+  socket.message({
+    op: 7,
+    d: {
+      requestType: "GetSceneList",
+      requestId: sceneReq.d.requestId,
+      requestStatus: { result: true, code: 100 },
+      responseData: {
+        scenes: [
+          { sceneName: "  Conversa  " },
+          { sceneName: "Jogando" },
+          { sceneName: "Conversa" },
+          { sceneName: "   " },
+          { sceneName: 123 },
+          null,
+          {},
+        ],
+      },
+    },
+  });
+  assert.deepEqual(await pScenes, ["Conversa", "Jogando"]);
+
+  const pMissingScenes = h.health.listScenes();
+  const missingSceneReq = socket.sent[socket.sent.length - 1];
+  socket.message({
+    op: 7,
+    d: {
+      requestType: "GetSceneList",
+      requestId: missingSceneReq.d.requestId,
+      requestStatus: { result: true, code: 100 },
+      responseData: {},
+    },
+  });
+  assert.deepEqual(await pMissingScenes, []);
+
+  const pInputs = h.health.listInputs();
+  const inputReq = socket.sent[socket.sent.length - 1];
+  assert.equal(inputReq.d.requestType, "GetInputList");
+  socket.message({
+    op: 7,
+    d: {
+      requestType: "GetInputList",
+      requestId: inputReq.d.requestId,
+      requestStatus: { result: true, code: 100 },
+      responseData: {
+        inputs: [
+          { inputName: " Mic " },
+          { inputName: "Desktop" },
+          { inputName: "Mic" },
+          { inputName: "" },
+          { inputName: false },
+          null,
+        ],
+      },
+    },
+  });
+  assert.deepEqual(await pInputs, ["Mic", "Desktop"]);
+
+  const pInvalidInputs = h.health.listInputs();
+  const invalidInputReq = socket.sent[socket.sent.length - 1];
+  socket.message({
+    op: 7,
+    d: {
+      requestType: "GetInputList",
+      requestId: invalidInputReq.d.requestId,
+      requestStatus: { result: true, code: 100 },
+      responseData: { inputs: "nao-e-array" },
+    },
+  });
+  assert.deepEqual(await pInvalidInputs, []);
+
+  h.health.stop();
+});
+
+test("interleaved GetStreamStatus poll and command responses do not interfere", async () => {
+  const h = makeHarness();
+  const socket = startIdentified(h);
+
+  const pollTimer = h.timers.active()[0];
+  h.timers.fire(pollTimer);
+  const pScene = h.health.setScene("Intervalo");
+  const cmdId = socket.sent[socket.sent.length - 1].d.requestId;
+
+  // Resolve command first with a payload that looks like stream status reconnecting
+  socket.message({
+    op: 7,
+    d: {
+      requestType: "SetCurrentProgramScene",
+      requestId: cmdId,
+      requestStatus: { result: true, code: 100 },
+      responseData: {
+        outputActive: true,
+        outputReconnecting: true,
+        outputSkippedFrames: 100,
+        outputTotalFrames: 100,
+      },
+    },
+  });
+  await pScene;
+  assert.deepEqual(h.warnings, []); // command response did not enter handleResponseData
+
+  // Unmatched GetStreamStatus poll response still updates health
+  socket.message(streamStatus({ outputActive: true, outputReconnecting: true }));
+  assert.deepEqual(h.warnings, ["reconectando"]);
+  h.health.stop();
+});
+
+test("OBS command rejects on requestStatus.result false using comment or code", async () => {
+  const h = makeHarness({ password: "secret-password-value" });
+  const socket = startIdentified(h);
+
+  const p1 = h.health.setScene("Inexistente");
+  const id1 = socket.sent[socket.sent.length - 1].d.requestId;
+  socket.message({
+    op: 7,
+    d: {
+      requestType: "SetCurrentProgramScene",
+      requestId: id1,
+      requestStatus: { result: false, code: 600, comment: "Scene not found" },
+    },
+  });
+  await assert.rejects(p1, /Scene not found/);
+
+  const p2 = h.health.saveReplay();
+  const id2 = socket.sent[socket.sent.length - 1].d.requestId;
+  socket.message({
+    op: 7,
+    d: {
+      requestType: "SaveReplayBuffer",
+      requestId: id2,
+      requestStatus: { result: false, code: 501 },
+    },
+  });
+  await assert.rejects(p2, /OBS recusou o comando \(código 501\)/);
+
+  h.health.stop();
+});
+
+test("OBS request times out after OBS_REQUEST_TIMEOUT_MS and clears timer", async () => {
+  const h = makeHarness();
+  startIdentified(h);
+
+  const p = h.health.saveReplay();
+  const reqTimer = h.timers.active().find((t) => t.ms === OBS_REQUEST_TIMEOUT_MS);
+  assert.ok(reqTimer, "expected request timeout timer");
+  h.timers.fire(reqTimer);
+  await assert.rejects(p, /Tempo esgotado aguardando resposta do OBS/);
+  assert.equal(h.timers.active().length, 1); // only poll timer remains
+  h.health.stop();
+});
+
+test("disconnect and stop reject all pending requests and cancel timers", async () => {
+  const h = makeHarness();
+  const socket = startIdentified(h);
+
+  const p1 = h.health.setScene("A");
+  const p2 = h.health.listScenes();
+  assert.equal(h.timers.active().length, 3); // poll + 2 requests
+  socket.closeFromServer(1006);
+  await assert.rejects(p1, /Conexão com o OBS encerrada/);
+  await assert.rejects(p2, /Conexão com o OBS encerrada/);
+  assert.equal(h.timers.active().length, 1); // only reconnect timer
+
+  const reconnectTimer = h.timers.active()[0];
+  h.timers.fire(reconnectTimer);
+  const socket2 = h.sockets[1];
+  socket2.message(HELLO_PLAIN);
+  socket2.message(IDENTIFIED);
+  const p3 = h.health.saveReplay();
+  h.health.stop();
+  await assert.rejects(p3, /Conexão com o OBS encerrada/);
+  assert.equal(h.timers.active().length, 0);
+});
+
+test("OBS requests reject immediately when disabled, connecting, offline, or auth_failed without leaking password", async () => {
+  const secret = "minha-senha-ultra-secreta";
+
+  const disabled = makeHarness({ enabled: false, password: secret });
+  await assert.rejects(disabled.health.setScene("A"), (err: Error) => {
+    assert.equal(err.message, "OBS desabilitado");
+    assert.equal(err.message.includes(secret), false);
+    return true;
+  });
+
+  const h = makeHarness({ password: secret });
+  h.health.start();
+  const socket = h.sockets[0];
+  assert.equal(h.health.status(), "connecting");
+  await assert.rejects(h.health.listInputs(), /OBS não está conectado/);
+  assert.equal(socket.sent.length, 0);
+
+  socket.closeFromServer(1006);
+  assert.equal(h.health.status(), "offline");
+  await assert.rejects(h.health.saveReplay(), /OBS não está conectado/);
+
+  h.health.stop();
+  h.health.start();
+  const socket2 = h.sockets[1];
+  socket2.message(HELLO_AUTH);
+  socket2.closeFromServer(4009);
+  assert.equal(h.health.status(), "auth_failed");
+  await assert.rejects(h.health.setInputMute("Mic", true), (err: Error) => {
+    assert.equal(err.message, "OBS: senha recusada");
+    assert.equal(err.message.includes(secret), false);
+    return true;
+  });
+  h.health.stop();
 });
