@@ -192,3 +192,21 @@ test("friendlyError preserva nomes longos de modelos e continua redigindo segred
   const base64Token = "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345+/==";
   assert.equal(redact(base64Token), "[oculto]");
 });
+
+test("friendlyError redige ?key= e tokens opacos em baseUrl preservando demais params", () => {
+  const opaco = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIz";
+  const comOpaco = friendlyError("fetch failed", { baseUrl: `https://api.example.com/v1?key=${opaco}` });
+  assert.ok(comOpaco.includes("https://api.example.com/v1?"), comOpaco);
+  assert.ok(comOpaco.includes("[oculto]"), comOpaco);
+  assert.ok(!comOpaco.includes(opaco), comOpaco);
+
+  const comParam = friendlyError("fetch failed", { baseUrl: "https://api.example.com/v1?key=segredo123&mode=fast" });
+  assert.ok(comParam.includes("https://api.example.com/v1?[oculto]&mode=fast"), comParam);
+  assert.ok(!comParam.includes("segredo123"), comParam);
+
+  const modeloLongo = "deepseek-r1-distill-qwen-32b-instruct";
+  assert.equal(
+    friendlyError("LLM HTTP 404", { model: modeloLongo }),
+    `O modelo ${modeloLongo} não está disponível. No Ollama, rode \`ollama pull ${modeloLongo}\`.`,
+  );
+});

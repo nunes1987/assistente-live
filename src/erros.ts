@@ -7,7 +7,7 @@ const EXPLICIT_REDACT_PATTERNS: Array<[RegExp, string]> = [
   [/Bearer\s+\S+/gi, "[oculto]"],
   [/sk-[A-Za-z0-9_-]{8,}/g, "[oculto]"],
   [/tvly-[A-Za-z0-9_-]{8,}/g, "[oculto]"],
-  [/(api[_-]?key|token|authorization|password|senha)\s*[:=]\s*\S+/gi, "[oculto]"],
+  [/\b(?:api[_-]?key|key|token|authorization|password|senha)\s*[:=]\s*[^&\s]+/gi, "[oculto]"],
   [/\/\/[^/\s:@]+:[^/\s@]+@/g, "//[oculto]@"],
   [/[A-Fa-f0-9]{32,}/g, "[oculto]"],
 ];
@@ -30,14 +30,14 @@ export function redact(text: string): string {
   return applyPatterns(text, REDACT_PATTERNS);
 }
 
-function cleanCtx(text: string): string {
-  const limpo = applyPatterns(text, EXPLICIT_REDACT_PATTERNS);
+function cleanCtx(text: string, full = false): string {
+  const limpo = full ? redact(text) : applyPatterns(text, EXPLICIT_REDACT_PATTERNS);
   return limpo.length > CTX_MAX_CHARS ? limpo.slice(0, CTX_MAX_CHARS) : limpo;
 }
 
 export function friendlyError(raw: string, ctx: FriendlyErrorContext = {}): string {
   if (/fetch failed|ECONNREFUSED/i.test(raw)) {
-    const where = ctx.baseUrl ? ` em ${cleanCtx(ctx.baseUrl)}` : "";
+    const where = ctx.baseUrl ? ` em ${cleanCtx(ctx.baseUrl, true)}` : "";
     return `Não consegui falar com a IA${where}. Se for o Ollama, abra o programa e tente de novo.`;
   }
   if (/LLM HTTP 404/i.test(raw)) {
