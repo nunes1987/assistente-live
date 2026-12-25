@@ -214,8 +214,19 @@ test("conversa espontânea: ligar não fala na hora, desligar para e nunca há d
 test("ferramentas: a lista acompanha pesquisa, cenas e fontes", () => {
   const voice = structuredClone(DEFAULT_CONFIG.voice);
   let search: SearchAccess | undefined;
+  let obsControl:
+    | {
+        status: () => "ok";
+        setScene: (s: string) => Promise<void>;
+        setInputMute: (i: string, m: boolean) => Promise<void>;
+        saveReplay: () => Promise<void>;
+      }
+    | undefined;
   const tools = createTools({
     voice,
+    get obs() {
+      return obsControl;
+    },
     doAction: async () => {},
     postTwitchChat: async () => {},
     chatters: createChatters(),
@@ -226,11 +237,19 @@ test("ferramentas: a lista acompanha pesquisa, cenas e fontes", () => {
     },
   });
   const names = () => tools.definitions.map((t) => t.function.name);
-  assert.ok(!names().includes("pesquisar_web") && !names().includes("trocar_cena"));
+  assert.ok(!names().includes("pesquisar_web") && !names().includes("trocar_cena") && !names().includes("salvar_replay"));
   search = { gate: createSearchGate(1), search: async () => ({ ok: false, erro: "indisponivel" }) };
+  obsControl = {
+    status: () => "ok",
+    setScene: async () => {},
+    setInputMute: async () => {},
+    saveReplay: async () => {},
+  };
   voice.scenes = ["Jogo"];
   voice.sources = ["Mic"];
-  for (const name of ["pesquisar_web", "trocar_cena", "mutar_fonte"]) assert.ok(names().includes(name), name);
+  for (const name of ["pesquisar_web", "trocar_cena", "mutar_fonte", "salvar_replay"]) {
+    assert.ok(names().includes(name), name);
+  }
 });
 
 test("pesquisa: o intervalo muda sem esquecer a última pesquisa", () => {

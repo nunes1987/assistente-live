@@ -100,11 +100,8 @@ interface ConfigData {
     clipAction: string;
     timeoutActions: { twitch: string; youtube: string; kick: string };
     timeoutSeconds: number;
-    sceneAction: string;
     scenes: string[];
-    sourceAction: string;
     sources: string[];
-    replayAction: string;
   };
   search: {
     enabled: boolean;
@@ -322,11 +319,11 @@ const voiceTimeoutTwitch = byId<HTMLInputElement>("voice-timeout-twitch");
 const voiceTimeoutYoutube = byId<HTMLInputElement>("voice-timeout-youtube");
 const voiceTimeoutKick = byId<HTMLInputElement>("voice-timeout-kick");
 const voiceTimeoutSeconds = byId<HTMLInputElement>("voice-timeout-seconds");
-const voiceSceneAction = byId<HTMLInputElement>("voice-scene-action");
-const voiceSourceAction = byId<HTMLInputElement>("voice-source-action");
-const voiceReplayAction = byId<HTMLInputElement>("voice-replay-action");
 const voiceScenes = byId<HTMLTextAreaElement>("voice-scenes");
 const voiceSources = byId<HTMLTextAreaElement>("voice-sources");
+const obsFetchResources = byId<HTMLButtonElement>("obs-fetch-resources");
+const obsFetchStatus = byId<HTMLParagraphElement>("obs-fetch-status");
+const obsPicker = byId<HTMLDivElement>("obs-picker");
 const alertsEnabled = byId<HTMLInputElement>("alerts-enabled");
 const alertsFollows = byId<HTMLInputElement>("alerts-follows");
 const alertsMinBits = byId<HTMLInputElement>("alerts-min-bits");
@@ -711,11 +708,9 @@ function fillForm(data: ConfigResponse): void {
   voiceTimeoutYoutube.value = c.voice.timeoutActions.youtube;
   voiceTimeoutKick.value = c.voice.timeoutActions.kick;
   voiceTimeoutSeconds.value = String(c.voice.timeoutSeconds);
-  voiceSceneAction.value = c.voice.sceneAction;
-  voiceSourceAction.value = c.voice.sourceAction;
-  voiceReplayAction.value = c.voice.replayAction;
   voiceScenes.value = c.voice.scenes.join("\n");
   voiceSources.value = c.voice.sources.join("\n");
+  limparObsPicker();
 
   alertsEnabled.checked = c.alerts.enabled;
   alertsFollows.checked = c.alerts.follows;
@@ -839,11 +834,8 @@ function buildConfig(): ConfigData {
         kick: voiceTimeoutKick.value.trim(),
       },
       timeoutSeconds: num(voiceTimeoutSeconds),
-      sceneAction: voiceSceneAction.value.trim(),
       scenes: lines(voiceScenes),
-      sourceAction: voiceSourceAction.value.trim(),
       sources: lines(voiceSources),
-      replayAction: voiceReplayAction.value.trim(),
     },
     search: {
       enabled: searchEnabled.checked,
@@ -1828,6 +1820,202 @@ window.addEventListener("beforeunload", (event) => {
 
 document.addEventListener("input", atualizarBarraSalvar);
 document.addEventListener("change", atualizarBarraSalvar);
+
+const MAX_OBS_PICKER_ITEMS = 30;
+let obsPickerFetched: { scenes: string[]; sources: string[] } | null = null;
+
+function limparObsPicker(): void {
+  obsPickerFetched = null;
+  obsPicker.hidden = true;
+  obsPicker.textContent = "";
+  obsFetchStatus.textContent = "";
+}
+
+function syncObsPickerCheckboxes(): void {
+  if (!obsPickerFetched) return;
+  const sets = {
+    scenes: new Set(lines(voiceScenes)),
+    sources: new Set(lines(voiceSources)),
+  };
+  const boxes = obsPicker.querySelectorAll<HTMLInputElement>("input[type='checkbox'][data-obs-kind]");
+  for (const box of boxes) {
+    const kind = box.dataset.obsKind;
+    const name = box.dataset.obsName ?? "";
+    if (kind === "scenes" || kind === "sources") {
+      box.checked = sets[kind].has(name);
+    }
+  }
+}
+
+function aplicarListaObs(textarea: HTMLTextAreaElement, items: string[]): void {
+  textarea.value = items.join("\n");
+  syncObsPickerCheckboxes();
+  atualizarBarraSalvar();
+}
+
+function montarGrupoObsPicker(
+  titulo: string,
+  kind: "scenes" | "sources",
+  items: string[],
+  textarea: HTMLTextAreaElement,
+): HTMLElement {
+  const group = document.createElement("div");
+  group.className = "obs-picker-group";
+
+  const header = document.createElement("div");
+  header.className = "obs-picker-header";
+  const heading = document.createElement("strong");
+  heading.textContent = titulo;
+  header.appendChild(heading);
+
+  const actions = document.createElement("div");
+  actions.className = "obs-picker-actions";
+  const selectAll = document.createElement("button");
+  selectAll.type = "button";
+  selectAll.className = "secondary";
+  selectAll.textContent = "Marcar todas";
+  selectAll.addEventListener("click", () => {
+    const current = lines(textarea);
+    const seen = new Set(current);
+    let skipped = 0;
+    for (const item of items) {
+      if (seen.has(item)) continue;
+      if (current.length >= MAX_OBS_PICKER_ITEMS) {
+        skipped++;
+        continue;
+      }
+      current.push(item);
+      seen.add(item);
+    }
+    aplicarListaObs(textarea, current);
+    if (skipped > 0) {
+      obsFetchStatus.textContent = `O limite é de ${MAX_OBS_PICKER_ITEMS} itens por lista; ${skipped} ficaram de fora.`;
+    }
+  });
+  const clearAll = document.createElement("button");
+  clearAll.type = "button";
+  clearAll.className = "secondary";
+  clearAll.textContent = "Desmarcar todas";
+  clearAll.addEventListener("click", () => {
+    const fetched = new Set(items);
+    aplicarListaObs(
+      textarea,
+      lines(textarea).filter((item) => !fetched.has(item)),
+    );
+  });
+  actions.append(selectAll, clearAll);
+  header.appendChild(actions);
+  group.appendChild(header);
+
+  const list = document.createElement("div");
+  list.className = "obs-picker-list";
+  for (const name of items) {
+    const label = document.createElement("label");
+    label.className = "toggle obs-picker-item";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.dataset.obsKind = kind;
+    checkbox.dataset.obsName = name;
+    checkbox.addEventListener("change", () => {
+      const current = lines(textarea);
+      if (checkbox.checked) {
+        if (current.includes(name)) return;
+        if (current.length >= MAX_OBS_PICKER_ITEMS) {
+          checkbox.checked = false;
+          obsFetchStatus.textContent = `O limite é de ${MAX_OBS_PICKER_ITEMS} itens por lista; desmarque um antes de adicionar outro.`;
+          return;
+        }
+        current.push(name);
+        aplicarListaObs(textarea, current);
+      } else {
+        aplicarListaObs(
+          textarea,
+          current.filter((item) => item !== name),
+        );
+      }
+    });
+    const text = document.createElement("span");
+    text.textContent = name;
+    label.append(checkbox, text);
+    list.appendChild(label);
+  }
+  group.appendChild(list);
+  return group;
+}
+
+obsFetchResources.addEventListener("click", () => {
+  void (async () => {
+    obsFetchResources.disabled = true;
+    obsFetchStatus.textContent = "Buscando cenas e fontes do OBS…";
+    try {
+      const response = await fetch("/api/obs/resources");
+      if (!response.ok) {
+        limparObsPicker();
+        obsFetchStatus.textContent = "Não consegui buscar cenas e fontes do OBS agora. Tente de novo.";
+        return;
+      }
+      const data = (await response.json()) as {
+        connected: boolean;
+        status: string;
+        scenes: string[];
+        sources: string[];
+        message: string;
+      };
+      if (!data.connected) {
+        obsPickerFetched = null;
+        obsPicker.hidden = true;
+        obsPicker.textContent = "";
+        obsFetchStatus.textContent = data.message || "OBS não está conectado.";
+        return;
+      }
+      const scenes = Array.isArray(data.scenes) ? data.scenes : [];
+      const sources = Array.isArray(data.sources) ? data.sources : [];
+      obsPickerFetched = { scenes, sources };
+
+      let dirty = false;
+      if (lines(voiceScenes).length === 0 && scenes.length > 0) {
+        voiceScenes.value = scenes.slice(0, MAX_OBS_PICKER_ITEMS).join("\n");
+        dirty = true;
+      }
+      if (lines(voiceSources).length === 0 && sources.length > 0) {
+        voiceSources.value = sources.slice(0, MAX_OBS_PICKER_ITEMS).join("\n");
+        dirty = true;
+      }
+
+      obsPicker.textContent = "";
+      if (scenes.length > 0) {
+        obsPicker.appendChild(montarGrupoObsPicker("Cenas do OBS", "scenes", scenes, voiceScenes));
+      }
+      if (sources.length > 0) {
+        obsPicker.appendChild(montarGrupoObsPicker("Fontes do OBS", "sources", sources, voiceSources));
+      }
+      obsPicker.hidden = scenes.length === 0 && sources.length === 0;
+      syncObsPickerCheckboxes();
+
+      const parts = [data.message];
+      if (scenes.length > MAX_OBS_PICKER_ITEMS || sources.length > MAX_OBS_PICKER_ITEMS) {
+        parts.push(`Cada lista aceita até ${MAX_OBS_PICKER_ITEMS} itens.`);
+      }
+      if (dirty) parts.push("Lista preenchida — clique em Salvar para confirmar.");
+      obsFetchStatus.textContent = parts.join(" ");
+      if (dirty) atualizarBarraSalvar();
+    } catch {
+      obsPickerFetched = null;
+      obsPicker.hidden = true;
+      obsPicker.textContent = "";
+      obsFetchStatus.textContent = "Não consegui buscar cenas e fontes do OBS agora. Confira se o assistente está aberto.";
+    } finally {
+      obsFetchResources.disabled = false;
+    }
+  })();
+});
+
+voiceScenes.addEventListener("input", syncObsPickerCheckboxes);
+voiceSources.addEventListener("input", syncObsPickerCheckboxes);
+for (const field of [obsEnabled, obsHost, obsPort, obsPassword, obsClearPassword]) {
+  field.addEventListener("input", limparObsPicker);
+  field.addEventListener("change", limparObsPicker);
+}
 
 function formatDay(epochMs: number): string {
   const date = new Date(epochMs);

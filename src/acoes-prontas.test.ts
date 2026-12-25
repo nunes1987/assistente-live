@@ -64,15 +64,12 @@ function encodePack(pack: unknown): string {
 
 function expectedActionNames(): string[] {
   const { replyActions } = DEFAULT_CONFIG.streamerbot;
-  const { listenAction, clipAction, timeoutActions, sceneAction, sourceAction, replayAction } = DEFAULT_CONFIG.voice;
+  const { listenAction, clipAction, timeoutActions } = DEFAULT_CONFIG.voice;
   return [
     ...Object.values(replyActions),
     listenAction,
     clipAction,
     ...Object.values(timeoutActions),
-    sceneAction,
-    sourceAction,
-    replayAction,
   ];
 }
 
@@ -122,7 +119,7 @@ function validarPacote(text: string): void {
   }
 }
 
-test("ações prontas: pacote do repositório decodifica e tem as 11 ações padrão", () => {
+test("ações prontas: pacote do repositório decodifica e tem as 8 ações padrão", () => {
   const text = readFileSync(PACK_PATH, "utf8");
   validarPacote(text);
   const pack = decodePack(text);
@@ -178,5 +175,5 @@ test("ações prontas: teste hostil rejeita autor, trigger indevido, comando, no
   );
   assert.throws(() => validarPacote(hostil((p) => p.data.commands.push({ name: "!oi" }))), /data\.commands/);
   assert.throws(() => validarPacote(hostil((p) => p.data.timers.push({ name: "timer" }))), /data\.timers/);
-  assert.throws(() => validarPacote(hostil((p) => p.data.actions.push(p.data.actions[0]))), /11 ações/);
+  assert.throws(() => validarPacote(hostil((p) => p.data.actions.push(p.data.actions[0]))), /8 ações/);
 });

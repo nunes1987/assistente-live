@@ -269,9 +269,10 @@ test("painel: toda id do painel original continua presente", async () => {
     "spontaneous-enabled", "spontaneous-interval", "test-alert", "test-form", "test-llm", "test-status",
     "test-text", "test-tts", "test-user", "tts-enabled", "tts-preset", "tts-test-result", "viewers-body",
     "viewers-clear", "viewers-refresh", "viewers-status", "voice-clip-action", "voice-enabled", "voice-listen",
-    "voice-listen-action", "voice-outcome", "voice-replay-action", "voice-scene-action", "voice-scenes",
-    "voice-source-action", "voice-sources", "voice-status", "voice-timeout-kick", "voice-timeout-seconds",
+    "voice-listen-action", "voice-outcome", "voice-scenes",
+    "voice-sources", "voice-status", "voice-timeout-kick", "voice-timeout-seconds",
     "voice-timeout-twitch", "voice-timeout-youtube", "voice-transcript", "welcome-card",
+    "obs-fetch-resources", "obs-fetch-status", "obs-picker",
   ];
   const faltando = originais.filter((id) => !ids.has(id));
   assert.deepEqual(faltando, []);
@@ -633,5 +634,29 @@ test("painel: barra salvar do formulário é estática e só #unsaved-bar flutua
   assert.doesNotMatch(mobileSaveBar, /bottom:/);
   assert.doesNotMatch(css, /--unsaved-h/);
   assert.doesNotMatch(ts, /--unsaved-h/);
+});
+
+test("painel: OBS direto remove ações antigas e adiciona seletor seguro de cenas e fontes", async () => {
+  const { html, css, ts } = await readPanel();
+  for (const removed of ["voice-scene-action", "voice-source-action", "voice-replay-action"]) {
+    assert.equal(html.includes(removed), false, `${removed} deve sair do HTML`);
+    assert.equal(ts.includes(removed), false, `${removed} deve sair de panel.ts`);
+  }
+  assert.match(html, /<summary>OBS<\/summary>/);
+  assert.doesNotMatch(html, /<summary>OBS \(saúde da live\)<\/summary>/);
+  assert.match(html, /Conectar ao OBS \(saúde da live, cenas, fontes e replay\)/);
+  assert.match(html, /id="obs-fetch-resources"[^>]*type="button"[^>]*>Buscar cenas e fontes do OBS</);
+  assert.match(html, /id="obs-fetch-status"[^>]*role="status"[^>]*aria-live="polite"/);
+  assert.match(html, /id="obs-picker"[^>]*hidden/);
+  assert.match(css, /\.obs-picker\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
+
+  const pickerStart = ts.indexOf("function limparObsPicker()");
+  const pickerEnd = ts.indexOf("function formatDay(");
+  assert.ok(pickerStart >= 0 && pickerEnd > pickerStart);
+  const pickerCode = ts.slice(pickerStart, pickerEnd);
+  assert.doesNotMatch(pickerCode, /innerHTML|outerHTML|insertAdjacentHTML/);
+  assert.match(pickerCode, /textContent\s*=\s*name/);
+  assert.match(pickerCode, /atualizarBarraSalvar\(\)/);
+  assert.match(pickerCode, /\[obsEnabled, obsHost, obsPort, obsPassword, obsClearPassword\]/);
 });
 

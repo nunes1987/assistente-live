@@ -291,7 +291,7 @@ test("inativo: chat usa ask sem tools e voz oferece exatamente as 3 ferramentas 
   });
   assert.deepEqual(
     tools.definitions.map((tool) => tool.function.name),
-    ["criar_clipe", "dar_timeout", "anotar_momento", "salvar_replay"],
+    ["criar_clipe", "dar_timeout", "anotar_momento"],
   );
   assert.deepEqual(await tools.execute("pesquisar_web", { consulta: "hoje" }), {
     ok: false,
@@ -316,7 +316,7 @@ test("inativo: chat usa ask sem tools e voz oferece exatamente as 3 ferramentas 
   assert.equal(voiceLlm.chatCalls.length, 1);
   assert.deepEqual(
     voiceLlm.chatCalls[0].tools?.map((tool) => tool.function.name),
-    ["criar_clipe", "dar_timeout", "anotar_momento", "salvar_replay"],
+    ["criar_clipe", "dar_timeout", "anotar_momento"],
   );
   const voiceSystem = messageText(voiceLlm.chatCalls[0].messages[0]);
   assert.equal(voiceSystem.includes("pesquisar_web"), false);
@@ -757,7 +757,7 @@ test("voz: pesquisa durante o cooldown do chat roda na hora e marca o gate compa
   assert.equal(JSON.parse(String(searchRig.fetch.calls[1].init.body)).query, "noticia de hoje");
   assert.deepEqual(
     voiceLlm.chatCalls[0].tools?.map((tool) => tool.function.name),
-    ["criar_clipe", "dar_timeout", "anotar_momento", "pesquisar_web", "salvar_replay"],
+    ["criar_clipe", "dar_timeout", "anotar_momento", "pesquisar_web"],
   );
   const voiceSystem = messageText(voiceLlm.chatCalls[0].messages[0]);
   assert.match(voiceSystem, /informação/);

@@ -1061,6 +1061,59 @@ details.sub-group[open] > summary::before {
   border-top: 1px dashed var(--line);
 }
 
+.obs-picker {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.obs-picker[hidden] {
+  display: none;
+}
+
+.obs-picker-group {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel2);
+}
+
+.obs-picker-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.obs-picker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.obs-picker-actions button {
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.obs-picker-list {
+  display: grid;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.obs-picker-item {
+  min-height: 40px;
+  padding: 4px 2px;
+  overflow-wrap: anywhere;
+}
+
 #quick-tests .details-body > .card {
   box-shadow: none;
   background: var(--bg2);

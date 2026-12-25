@@ -555,7 +555,7 @@ test("ferramenta modo_afk: só existe com setAfk, valida booleano e devolve ok; 
   const without = createTools(baseDeps);
   assert.deepEqual(
     without.definitions.map((tool) => tool.function.name),
-    ["criar_clipe", "dar_timeout", "anotar_momento", "salvar_replay"],
+    ["criar_clipe", "dar_timeout", "anotar_momento"],
   );
   assert.deepEqual(await without.execute("modo_afk", { ligado: true }), {
     ok: false,
@@ -571,7 +571,7 @@ test("ferramenta modo_afk: só existe com setAfk, valida booleano e devolve ok; 
   });
   assert.deepEqual(
     withAfk.definitions.map((tool) => tool.function.name),
-    ["criar_clipe", "dar_timeout", "anotar_momento", "modo_afk", "salvar_replay"],
+    ["criar_clipe", "dar_timeout", "anotar_momento", "modo_afk"],
   );
   const definition = withAfk.definitions.find((tool) => tool.function.name === "modo_afk");
   assert.ok(definition);

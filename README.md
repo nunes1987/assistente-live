@@ -21,7 +21,7 @@ Um painel local permite silenciar o mascote e enviar mensagens de teste sem pass
 - **Entra na conversa**: lembra o papo recente, sabe o jogo e a hora, atende pelo nome e tem modo ácido ou carinhoso.
 - **Cuida do chat**: modo AFK, conversa espontânea, alertas da live e memória dos viewers.
 - **Pesquisa na internet** com Tavily quando não sabe a resposta.
-- **Saúde da live** via OBS WebSocket.
+- **Saúde e controle do OBS** via OBS WebSocket (avisos de rede, trocar cena, mutar fonte e salvar replay).
 - **Painel local** para configurar tudo, silenciar e enviar mensagens de teste.
 
 ## Como começar
@@ -66,7 +66,7 @@ Gostou e quer colaborar? Doação pelo [LivePix](https://livepix.gg/jogaizi):
 - [Painel](docs/painel.md) — cada seção do painel e a personalidade.
 - [Comportamento e segurança](docs/seguranca.md) — gatilhos, moderação, anti-spam, memória e limites.
 - [Licenças](docs/seguranca.md#licenças) — código MIT, fontes OFL, sprites e Edge TTS.
-- [Decisões](docs/decisions/) — `docs/decisions/0001` a `0016` (registro de cada decisão).
+- [Decisões](docs/decisions/) — `docs/decisions/0001` a `0018` (registro de cada decisão).
 - [Pacote de ações do Streamer.bot](docs/streamerbot/acoes-streamerbot.txt)
 
 **Segurança**: o servidor escuta somente em `127.0.0.1`, recusa `Host` diferente de `127.0.0.1:<porta>`/`localhost:<porta>`, não tem CORS e nunca devolve chaves ao navegador — veja [Comportamento e segurança](docs/seguranca.md).

@@ -949,20 +949,11 @@
                     <input id="voice-timeout-kick" type="text" />
                   </label>
                 </div>
-                <div class="field-row">
-                  <label class="field" for="voice-scene-action">
-                    <span>Ação para trocar cena</span>
-                    <input id="voice-scene-action" type="text" />
-                  </label>
-                  <label class="field" for="voice-source-action">
-                    <span>Ação para mutar fonte</span>
-                    <input id="voice-source-action" type="text" />
-                  </label>
-                  <label class="field" for="voice-replay-action">
-                    <span>Ação para salvar replay</span>
-                    <input id="voice-replay-action" type="text" />
-                  </label>
+                <div class="actions">
+                  <button id="obs-fetch-resources" class="secondary" type="button">Buscar cenas e fontes do OBS</button>
                 </div>
+                <p id="obs-fetch-status" class="hint" role="status" aria-live="polite"></p>
+                <div id="obs-picker" class="obs-picker" hidden></div>
                 <div class="field-row">
                   <label class="field" for="voice-scenes">
                     <span>Cenas do OBS (uma por linha)</span>
@@ -974,9 +965,10 @@
                   </label>
                 </div>
                 <p class="hint">
-                  Os nomes das ações precisam ser iguais aos criados no Streamer.bot. Em cenas e fontes do OBS, escreva
-                  uma por linha com o nome exato do OBS. O timeout nunca é zero (zero seria banimento permanente);
-                  durações inválidas usam o padrão acima.
+                  Os nomes das ações precisam ser iguais aos criados no Streamer.bot. Trocar cena, mutar fonte e salvar
+                  replay vão direto para o OBS (ligue o OBS logo abaixo). As listas escolhem quais cenas e fontes os
+                  comandos de voz podem controlar (máximo 30 por lista, uma por linha com o nome exato do OBS). O timeout
+                  nunca é zero (zero seria banimento permanente); durações inválidas usam o padrão acima.
                 </p>
               </div>
             </details>
@@ -1069,11 +1061,11 @@
             </details>
 
             <details class="card config-group">
-              <summary>OBS (saúde da live)</summary>
+              <summary>OBS</summary>
               <div class="details-body">
                 <label class="toggle" for="obs-enabled">
                   <input id="obs-enabled" type="checkbox" />
-                  <span>Acompanhar a saúde da live pelo OBS</span>
+                  <span>Conectar ao OBS (saúde da live, cenas, fontes e replay)</span>
                 </label>
                 <label class="field" for="obs-password">
                   <span>Senha</span>
