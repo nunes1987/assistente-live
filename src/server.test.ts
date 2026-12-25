@@ -767,6 +767,80 @@ test("/api/state includes obs status and defaults to disabled", async () => {
   }
 });
 
+test("GET /api/obs/resources returns scenes/sources, handles errors, and enforces 403/404", async () => {
+  // Without admin
+  const bare = await setup();
+  try {
+    const res = await httpRequest(bare.port, "/api/obs/resources");
+    assert.equal(res.status, 404);
+  } finally {
+    await bare.cleanup();
+  }
+
+  // With admin but without obsResources
+  const withoutFn = await setup(makeAdmin().admin);
+  try {
+    const res = await httpRequest(withoutFn.port, "/api/obs/resources");
+    assert.equal(res.status, 404);
+  } finally {
+    await withoutFn.cleanup();
+  }
+
+  // Connected
+  const connected = makeAdmin({
+    obsResources: async () => ({
+      connected: true,
+      status: "ok",
+      scenes: ["Conversa", "Jogo"],
+      sources: ["Microfone"],
+      message: "Encontrei 2 cenas e 1 fonte no OBS.",
+    }),
+  });
+  const s1 = await setup(connected.admin);
+  try {
+    const ok = await httpRequest(s1.port, "/api/obs/resources");
+    assert.equal(ok.status, 200);
+    assert.deepEqual(JSON.parse(ok.body), {
+      connected: true,
+      status: "ok",
+      scenes: ["Conversa", "Jogo"],
+      sources: ["Microfone"],
+      message: "Encontrei 2 cenas e 1 fonte no OBS.",
+    });
+
+    const badHost = await httpRequest(s1.port, "/api/obs/resources", { headers: { Host: "evil.example" } });
+    assert.equal(badHost.status, 403);
+    const badOrigin = await httpRequest(s1.port, "/api/obs/resources", {
+      headers: { Origin: "http://evil.example" },
+    });
+    assert.equal(badOrigin.status, 403);
+  } finally {
+    await s1.cleanup();
+  }
+
+  // Unexpected throw
+  const failing = makeAdmin({
+    obsResources: async () => {
+      throw new Error("segredo-obs-password");
+    },
+  });
+  const s2 = await setup(failing.admin);
+  try {
+    const res = await httpRequest(s2.port, "/api/obs/resources");
+    assert.equal(res.status, 200);
+    assert.equal(res.body.includes("segredo-obs-password"), false);
+    assert.deepEqual(JSON.parse(res.body), {
+      connected: false,
+      status: "offline",
+      scenes: [],
+      sources: [],
+      message: "Não consegui buscar cenas e fontes do OBS agora. Confira se o OBS está aberto e tente de novo.",
+    });
+  } finally {
+    await s2.cleanup();
+  }
+});
+
 test("GET /api/config blanks obs.password and reports hasObsPassword", async () => {
   const fake = makeAdmin({
     getConfig: () => {

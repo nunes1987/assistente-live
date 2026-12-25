@@ -72,6 +72,14 @@ export interface CheckActionsResult {
 
 export type TestReplyResult = { ok: true; action: string } | { ok: false; error: string; friendly: string };
 
+export interface ObsResourcesResult {
+  connected: boolean;
+  status: ObsStatus;
+  scenes: string[];
+  sources: string[];
+  message: string;
+}
+
 export interface ServerViewers {
   list(): ViewerEntry[];
   forget(key: string): boolean;
@@ -85,6 +93,7 @@ export interface ServerAdmin {
   checkActions?(): Promise<CheckActionsResult>;
   testReply?(platform: ReplyPlatform): Promise<TestReplyResult>;
   obsStatus?(): ObsStatus;
+  obsResources?(): Promise<ObsResourcesResult>;
   getConfig(): {
     config: Config;
     hasApiKey: boolean;
@@ -548,6 +557,25 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
         return;
       }
       sendJson(res, 200, live);
+      return;
+    }
+
+    if (admin && method === "GET" && pathname === "/api/obs/resources") {
+      if (!admin.obsResources) {
+        sendText(res, 404, "Não encontrado");
+        return;
+      }
+      try {
+        sendJson(res, 200, await admin.obsResources());
+      } catch {
+        sendJson(res, 200, {
+          connected: false,
+          status: "offline",
+          scenes: [],
+          sources: [],
+          message: "Não consegui buscar cenas e fontes do OBS agora. Confira se o OBS está aberto e tente de novo.",
+        } satisfies ObsResourcesResult);
+      }
       return;
     }
 

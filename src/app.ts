@@ -377,6 +377,52 @@ async function main(): Promise<void> {
       }
     },
     obsStatus: () => obs?.status() ?? "disabled",
+    obsResources: async () => {
+      if (!config.obs.enabled || !obs) {
+        return {
+          connected: false,
+          status: "disabled",
+          scenes: [],
+          sources: [],
+          message: "Ligue o OBS em Configurações, salve e tente de novo.",
+        };
+      }
+      const status = obs.status();
+      if (status === "auth_failed") {
+        return {
+          connected: false,
+          status: "auth_failed",
+          scenes: [],
+          sources: [],
+          message: "O OBS recusou a senha. Confira a senha na seção OBS, salve e tente de novo.",
+        };
+      }
+      if (status !== "ok") {
+        return {
+          connected: false,
+          status,
+          scenes: [],
+          sources: [],
+          message: "OBS não está conectado. Abra o OBS e confira se a conexão (servidor WebSocket) está ligada.",
+        };
+      }
+      try {
+        const [scenes, sources] = await Promise.all([obs.listScenes(), obs.listInputs()]);
+        const message =
+          scenes.length === 0 && sources.length === 0
+            ? "O OBS respondeu, mas não encontrei cenas nem fontes."
+            : `Encontrei ${scenes.length} ${scenes.length === 1 ? "cena" : "cenas"} e ${sources.length} ${sources.length === 1 ? "fonte" : "fontes"} no OBS.`;
+        return { connected: true, status: "ok", scenes, sources, message };
+      } catch {
+        return {
+          connected: false,
+          status: obs.status(),
+          scenes: [],
+          sources: [],
+          message: "Não consegui buscar cenas e fontes do OBS agora. Confira se o OBS está aberto e tente de novo.",
+        };
+      }
+    },
     getConfig: () => {
       const copy = structuredClone(config);
       copy.llm.apiKey = "";
