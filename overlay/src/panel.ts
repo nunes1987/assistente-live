@@ -395,6 +395,7 @@ const onbLlmPreset = byId<HTMLSelectElement>("onb-llm-preset");
 const onbLlmBaseUrl = byId<HTMLInputElement>("onb-llm-base-url");
 const onbLlmModel = byId<HTMLInputElement>("onb-llm-model");
 const onbLlmApiKey = byId<HTMLInputElement>("onb-llm-api-key");
+const onbLlmKeyNote = byId<HTMLParagraphElement>("onb-llm-key-note");
 const onbLlmTestar = byId<HTMLButtonElement>("onb-llm-test");
 const onbLlmResult = byId<HTMLParagraphElement>("onb-llm-result");
 const onbCheckSb = byId<HTMLButtonElement>("onb-check-sb");
@@ -1087,6 +1088,12 @@ copyButton.addEventListener("click", async () => {
   await onbCopiarTexto(url, copyButton, copyStatus);
 });
 
+function renderAvisosChaveDoGuia(): void {
+  const ativo = perfisIa?.profiles.find((perfil) => perfil.id === perfisIa?.active);
+  onbLlmKeyNote.textContent = onbAvisosChave(ativo, onbLlmBaseUrl.value).join(" ");
+  onbLlmKeyNote.hidden = onbLlmKeyNote.textContent === "";
+}
+
 function preencherIaDoGuia(baseUrl: string, model: string): void {
   llmCarregado = { baseUrl, model };
   onbLlmPreset.value = onbProvedorDoEndereco(baseUrl);
@@ -1096,6 +1103,7 @@ function preencherIaDoGuia(baseUrl: string, model: string): void {
   esquecerModelosDoGuia();
   guiaTesteGeracao.avancar();
   onbLlmTestar.disabled = false;
+  renderAvisosChaveDoGuia();
   modelName = model;
   renderAiStatus();
 }
@@ -1164,6 +1172,7 @@ function aplicarPerfis(estado: PerfisIa, manterEdicoes = false): void {
     onbAtualizarDinamicos();
     atualizarBarraSalvar();
   }
+  renderAvisosChaveDoGuia();
   renderPerfis();
   renderIaAtiva();
 }
@@ -1482,6 +1491,7 @@ function escolherProvedorDoGuia(): void {
   aplicarProvedor(onbLlmPreset.value, onbLlmBaseUrl, onbLlmModel);
   esquecerModelosDoGuia();
   esquecerTesteDoGuia();
+  renderAvisosChaveDoGuia();
 }
 
 onbLlmPreset.addEventListener("change", escolherProvedorDoGuia);
@@ -1502,6 +1512,7 @@ for (const campo of [onbLlmBaseUrl, onbLlmModel, onbLlmApiKey]) {
 onbLlmBaseUrl.addEventListener("input", () => {
   onbLlmPreset.value = onbProvedorDoEndereco(onbLlmBaseUrl.value);
   esquecerModelosDoGuia();
+  renderAvisosChaveDoGuia();
 });
 
 onbLlmApiKey.addEventListener("input", esquecerModelosDoGuia);

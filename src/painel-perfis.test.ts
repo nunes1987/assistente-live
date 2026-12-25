@@ -158,3 +158,71 @@ test("perfis: mostrarIaAtiva esconde #live-ai com menos de 2 perfis ou sem confi
   run();
   assert.equal(liveAiBox.hidden, false, "2 perfis configurado");
 });
+
+test("perfis: passo 2 avisa quando o endereço muda e esvaziaria a chave salva", () => {
+  const passo2 = /<section id="onb-step-2"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
+  assert.match(
+    passo2,
+    /<label class="field" for="onb-llm-api-key">[\s\S]*?<\/label>\s*<p id="onb-llm-key-note" class="onb-warning" role="status" hidden><\/p>/,
+    "#onb-llm-key-note deve ficar logo abaixo do campo da chave no passo 2",
+  );
+  assert.match(ts, /const onbLlmKeyNote = byId<HTMLParagraphElement>\("onb-llm-key-note"\);/);
+
+  const fnMatch = /function renderAvisosChaveDoGuia\(\): void \{[\s\S]*?\n\}/.exec(ts);
+  assert.ok(fnMatch, "renderAvisosChaveDoGuia ausente");
+  assert.doesNotMatch(fnMatch[0], /innerHTML/);
+
+  const onbLlmKeyNote = { textContent: "anterior", hidden: false };
+  const onbLlmBaseUrl = { value: "https://a.example/v1" };
+  const ctx = vm.createContext({
+    perfisIa: null as { active: string; profiles: Array<{ id: string; baseUrl: string; hasKey: boolean; keyFromEnv: boolean }> } | null,
+    onbLlmKeyNote,
+    onbLlmBaseUrl,
+    onbAvisosChave: onb.onbAvisosChave,
+  });
+  vm.runInContext(
+    `${stripTypeScriptTypes(fnMatch[0], { mode: "strip" })}\nglobalThis.run = renderAvisosChaveDoGuia;`,
+    ctx,
+  );
+  const run = (ctx as any).run as () => void;
+
+  // Antes de carregar perfis (ou servidor sem perfis): esconde sem erro.
+  run();
+  assert.equal(onbLlmKeyNote.textContent, "");
+  assert.equal(onbLlmKeyNote.hidden, true);
+
+  ctx.perfisIa = {
+    active: "p1",
+    profiles: [{ id: "p1", baseUrl: "https://a.example/v1", hasKey: true, keyFromEnv: false }],
+  };
+  run();
+  assert.equal(onbLlmKeyNote.textContent, "");
+  assert.equal(onbLlmKeyNote.hidden, true);
+
+  onbLlmBaseUrl.value = "https://b.example/v1";
+  run();
+  assert.equal(
+    onbLlmKeyNote.textContent,
+    "Mudou o endereço: digite a chave de novo; a chave salva só vale para o endereço antigo.",
+  );
+  assert.equal(onbLlmKeyNote.hidden, false);
+
+  ctx.perfisIa = {
+    active: "p2",
+    profiles: [{ id: "p2", baseUrl: "https://a.example/v1", hasKey: false, keyFromEnv: true }],
+  };
+  onbLlmBaseUrl.value = "https://a.example/v1";
+  run();
+  assert.equal(onbLlmKeyNote.textContent, "A chave deste perfil está configurada no sistema (LLM_API_KEY).");
+  assert.equal(onbLlmKeyNote.hidden, false);
+
+  // Garantir ligação em todos os pontos de mudança do passo 2.
+  const fn = (nome: string): string => new RegExp(`function ${nome}\\([\\s\\S]*?\\n\\}\\n`).exec(ts)?.[0] ?? "";
+  assert.match(fn("aplicarPerfis"), /renderAvisosChaveDoGuia\(\);/);
+  assert.match(fn("preencherIaDoGuia"), /renderAvisosChaveDoGuia\(\);/);
+  assert.match(fn("escolherProvedorDoGuia"), /renderAvisosChaveDoGuia\(\);/);
+  assert.match(
+    ts,
+    /onbLlmBaseUrl\.addEventListener\("input", \(\) => \{[\s\S]*?renderAvisosChaveDoGuia\(\);[\s\S]*?\}\);/,
+  );
+});
