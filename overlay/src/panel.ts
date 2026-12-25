@@ -481,6 +481,7 @@ let assinaturaCarregada: string | null = null;
 let revisaoCarregada: string | undefined;
 let revisaoAvisada: string | undefined;
 let painelSecaoAtual: PainelSecaoId = "ao-vivo";
+let viewersCarregados = false;
 let liveAtual: LiveSettings | undefined;
 let nomeDosGatilhos = "";
 // Campos da IA do guia no último teste.
@@ -2153,6 +2154,7 @@ themeToggle.addEventListener("click", () => {
 });
 
 function painelMostrarSecao(id: PainelSecaoId, moverFoco: boolean): void {
+  const anterior = painelSecaoAtual;
   painelSecaoAtual = id;
   for (const secao of PAINEL_SECOES) {
     const el = document.getElementById(secao);
@@ -2165,6 +2167,10 @@ function painelMostrarSecao(id: PainelSecaoId, moverFoco: boolean): void {
   if (moverFoco) {
     const titulo = document.getElementById(`titulo-${id}`);
     if (titulo) titulo.focus();
+  }
+  if (id === "memoria" && (anterior !== "memoria" || !viewersCarregados)) {
+    viewersCarregados = true;
+    void loadViewers();
   }
   atualizarBarraSalvar();
 }

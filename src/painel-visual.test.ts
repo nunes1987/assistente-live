@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { stripTypeScriptTypes } from "node:module";
+import vm from "node:vm";
 
 const panelHtmlUrl = new URL("../overlay/panel.html", import.meta.url);
 const panelCssUrl = new URL("../overlay/panel.css", import.meta.url);
@@ -474,5 +476,46 @@ test("painel: teste de alerta mostra erro quando /api/alert-test responde ok: fa
     /setStatus\(alertTestResult,\s*data\.message \?\? "Não foi possível enviar o alerta de teste\.",\s*"error"\)/,
   );
   assert.match(handler, /setStatus\(alertTestResult,\s*"Alerta de teste enviado\.",\s*"ok"\)/);
+});
+
+test("painel: aba Memória carrega viewers uma vez ao entrar e não carrega em Ao vivo", async () => {
+  const { ts } = await readPanel();
+  assert.match(ts, /let viewersCarregados = false;/);
+  const fnMatch = /function painelMostrarSecao\([\s\S]*?\n\}/.exec(ts);
+  assert.ok(fnMatch, "painelMostrarSecao ausente");
+  let loadCalls = 0;
+  const ctx = vm.createContext({
+    PAINEL_SECOES: ["ao-vivo", "personalidade", "memoria", "configuracoes", "ajuda"],
+    painelSecaoAtual: "ao-vivo",
+    viewersCarregados: false,
+    painelNavLinks: [],
+    document: { getElementById: () => null },
+    loadViewers: () => {
+      loadCalls++;
+    },
+    atualizarBarraSalvar: () => {},
+  });
+  const code = stripTypeScriptTypes(
+    `${fnMatch[0]}\nglobalThis.mostrar = painelMostrarSecao;`,
+    { mode: "strip" },
+  );
+  vm.runInContext(code, ctx);
+  const mostrar = (ctx as { mostrar: (id: string, moverFoco: boolean) => void }).mostrar;
+
+  mostrar("ao-vivo", false);
+  assert.equal(loadCalls, 0);
+
+  mostrar("memoria", false);
+  assert.equal(loadCalls, 1);
+
+  // Simula o segundo painelMostrarSecao disparado no window "load" com #memoria.
+  mostrar("memoria", true);
+  assert.equal(loadCalls, 1, "não deve buscar viewers duas vezes na carga inicial de #memoria");
+
+  mostrar("ao-vivo", false);
+  assert.equal(loadCalls, 1);
+
+  mostrar("memoria", false);
+  assert.equal(loadCalls, 2, "voltar para #memoria deve atualizar a lista");
 });
 
