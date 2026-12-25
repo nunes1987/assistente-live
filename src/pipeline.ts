@@ -405,22 +405,27 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
   }
 
   async function deliver(msg: ChatMessage, result: LlmReply): Promise<boolean> {
-    const spoke = await speakText(result.text, result.expression, msg.platform, (text) => addLog("error", msg, text));
-    if (!spoke) {
+    if (!moderation.checkOutput(result.text).ok) {
       addLog("drop", msg, "output_blocked");
       broadcastIdle();
       return false;
     }
     const text = moderation.truncate(result.text, msg.platform);
 
-    if (msg.platform !== "teste" && config.bot.replyInChat) {
+    const sendReply = async (): Promise<void> => {
+      if (msg.platform === "teste" || !config.bot.replyInChat) return;
       rememberEcho(text);
       try {
         await reply(msg.platform, text, msg.user);
       } catch (err) {
         addLog("error", msg, errorText(err));
       }
-    }
+    };
+
+    await Promise.all([
+      speakText(result.text, result.expression, msg.platform, (errText) => addLog("error", msg, errText)),
+      sendReply(),
+    ]);
 
     addLog("out", msg, text);
     return true;

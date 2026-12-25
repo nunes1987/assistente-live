@@ -836,3 +836,70 @@ test("POST /api/config grava e devolve a seção tts (round-trip por arquivo rea
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("pipeline: reply no chat não espera síntese de TTS terminar, bloqueio impede ambos e erro em reply não quebra overlay", async () => {
+  let resolveTts!: (audio: Buffer) => void;
+  let ttsStarted = false;
+  let replyCalledWhileTtsPending = false;
+  const tts = {
+    synthesize: () => {
+      ttsStarted = true;
+      return new Promise<Buffer>((resolve) => {
+        resolveTts = resolve;
+      });
+    },
+  };
+  const { pipeline, broadcasts, replies } = makePipeline({
+    tts,
+    audioStore: createAudioStore(),
+    reply: async (platform, text, user) => {
+      if (ttsStarted && sayMessages(broadcasts).length === 0) replyCalledWhileTtsPending = true;
+      replies.push({ platform, text, user });
+    },
+  });
+  pipeline.handle(makeMessage());
+  await waitFor(() => replies.length === 1);
+  assert.equal(ttsStarted, true);
+  assert.equal(replyCalledWhileTtsPending, true, "reply deve rodar antes do TTS resolver");
+  assert.equal(sayMessages(broadcasts).length, 0);
+  resolveTts(Buffer.from("audio-ok"));
+  await waitFor(() => sayMessages(broadcasts).length === 1);
+  assert.equal(pipeline.state().log.filter((e) => e.kind === "out").length, 1);
+
+  const blockedConfig = structuredClone(DEFAULT_CONFIG);
+  blockedConfig.moderation.userCooldownSec = 0;
+  blockedConfig.moderation.globalCooldownSec = 0;
+  blockedConfig.moderation.blocklist = ["proibido"];
+  let blockedTtsCalls = 0;
+  const blocked = makePipeline({
+    config: blockedConfig,
+    llm: { ask: async () => ({ text: "isso é proibido", expression: "neutro" }) },
+    tts: {
+      synthesize: async () => {
+        blockedTtsCalls++;
+        return Buffer.from("x");
+      },
+    },
+    audioStore: createAudioStore(),
+  });
+  blocked.pipeline.handle(makeMessage());
+  await waitFor(() => blocked.broadcasts.some((b) => b.type === "idle"));
+  assert.equal(blockedTtsCalls, 0);
+  assert.equal(blocked.replies.length, 0);
+  assert.ok(blocked.pipeline.state().log.some((e) => e.kind === "drop" && e.text === "output_blocked"));
+
+  const failingReply = makePipeline({
+    tts: { synthesize: async () => Buffer.from("audio-ok") },
+    audioStore: createAudioStore(),
+    reply: async () => {
+      throw new Error("chat offline");
+    },
+  });
+  failingReply.pipeline.handle(makeMessage({ userId: "a", user: "A" }));
+  failingReply.pipeline.handle(makeMessage({ userId: "b", user: "B" }));
+  await waitFor(() => sayMessages(failingReply.broadcasts).length === 2);
+  assert.equal(
+    failingReply.pipeline.state().log.filter((e) => e.kind === "error" && e.text.includes("chat offline")).length,
+    2,
+  );
+});
