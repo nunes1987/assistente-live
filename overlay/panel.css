@@ -1007,6 +1007,65 @@ details.config-group[open] > summary::before {
   border-top: 2px dashed var(--line);
 }
 
+details.sub-group {
+  min-width: 0;
+  background: var(--bg2);
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+details.sub-group > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 12px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--ink);
+  font: 700 14px/1.25 "Nunito", system-ui, sans-serif;
+}
+
+details.sub-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.sub-group > summary::before {
+  content: "+";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--line-strong);
+  border-radius: 50% 4px 50% 4px;
+  background: var(--panel);
+  color: var(--ink);
+  font: 800 14px/1 "Nunito", sans-serif;
+}
+
+details.sub-group[open] > summary::before {
+  content: "−";
+  background: var(--acc);
+  color: var(--acc-ink);
+}
+
+.sub-group-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+#quick-tests .details-body > .card {
+  box-shadow: none;
+  background: var(--bg2);
+}
+
 .save-bar {
   position: sticky;
   bottom: 0;

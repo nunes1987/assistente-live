@@ -538,40 +538,6 @@
             <p class="hint">O que o assistente fez: <span id="voice-outcome">—</span></p>
           </section>
 
-          <section class="card" aria-labelledby="titulo-mensagem-teste">
-            <h2 id="titulo-mensagem-teste">Mensagem de teste</h2>
-            <form id="test-form" class="form">
-              <label class="field" for="test-user">
-                <span>Usuário</span>
-                <input id="test-user" name="user" type="text" value="Painel" required maxlength="60" />
-              </label>
-              <label class="field" for="test-text">
-                <span>Mensagem</span>
-                <textarea
-                  id="test-text"
-                  name="text"
-                  rows="2"
-                  required
-                  maxlength="300"
-                  placeholder="Ex.: !mascote oi, tudo bem?"
-                ></textarea>
-              </label>
-              <p class="hint">
-                A mensagem passa pelo mesmo caminho do chat (gatilho, moderação, IA) e aparece só no overlay.
-              </p>
-              <p id="test-warning" class="status error" role="status" hidden></p>
-              <button type="submit">Enviar teste</button>
-              <p id="test-status" class="status" role="status"></p>
-            </form>
-          </section>
-
-          <section class="card" aria-labelledby="titulo-alerta-teste">
-            <h2 id="titulo-alerta-teste">Testar alerta</h2>
-            <p class="hint">Manda um alerta de exemplo para o overlay, como se alguém tivesse seguido ou mandado bits.</p>
-            <button type="button" id="test-alert" class="secondary">Testar alerta</button>
-            <p id="alert-test-result" class="status" role="status"></p>
-          </section>
-
           <section class="card" aria-labelledby="titulo-registro">
             <h2 id="titulo-registro">Registro</h2>
             <div class="chips" role="group" aria-label="Filtrar registro">
@@ -583,6 +549,45 @@
             </div>
             <ul id="log" class="log"></ul>
           </section>
+
+          <details id="quick-tests" class="card config-group">
+            <summary>Testes rápidos</summary>
+            <div class="details-body">
+              <section class="card" aria-labelledby="titulo-mensagem-teste">
+                <h2 id="titulo-mensagem-teste">Mensagem de teste</h2>
+                <form id="test-form" class="form">
+                  <label class="field" for="test-user">
+                    <span>Usuário</span>
+                    <input id="test-user" name="user" type="text" value="Painel" required maxlength="60" />
+                  </label>
+                  <label class="field" for="test-text">
+                    <span>Mensagem</span>
+                    <textarea
+                      id="test-text"
+                      name="text"
+                      rows="2"
+                      required
+                      maxlength="300"
+                      placeholder="Ex.: !mascote oi, tudo bem?"
+                    ></textarea>
+                  </label>
+                  <p class="hint">
+                    A mensagem passa pelo mesmo caminho do chat (gatilho, moderação, IA) e aparece só no overlay.
+                  </p>
+                  <p id="test-warning" class="status error" role="status" hidden></p>
+                  <button type="submit">Enviar teste</button>
+                  <p id="test-status" class="status" role="status"></p>
+                </form>
+              </section>
+
+              <section class="card" aria-labelledby="titulo-alerta-teste">
+                <h2 id="titulo-alerta-teste">Testar alerta</h2>
+                <p class="hint">Manda um alerta de exemplo para o overlay, como se alguém tivesse seguido ou mandado bits.</p>
+                <button type="button" id="test-alert" class="secondary">Testar alerta</button>
+                <p id="alert-test-result" class="status" role="status"></p>
+              </section>
+            </div>
+          </details>
         </section>
 
         <section id="personalidade" class="view" aria-labelledby="titulo-personalidade" hidden>
@@ -763,20 +768,28 @@
                   <input id="sb-enabled" type="checkbox" />
                   <span>Habilitar integração com o Streamer.bot</span>
                 </label>
-                <div class="field-row">
-                  <label class="field" for="sb-host">
-                    <span>Endereço</span>
-                    <input id="sb-host" type="text" />
-                  </label>
-                  <label class="field" for="sb-port">
-                    <span>Porta</span>
-                    <input id="sb-port" type="number" min="1" max="65535" step="1" />
-                  </label>
-                  <label class="field" for="sb-endpoint">
-                    <span>Caminho</span>
-                    <input id="sb-endpoint" type="text" />
-                  </label>
-                </div>
+                <details id="sb-advanced" class="sub-group">
+                  <summary>Ajustes avançados de conexão</summary>
+                  <div class="sub-group-body">
+                    <p class="hint">
+                      Na maioria dos casos o padrão já funciona; só altere se mudou a porta no Streamer.bot.
+                    </p>
+                    <div class="field-row">
+                      <label class="field" for="sb-host">
+                        <span>Endereço</span>
+                        <input id="sb-host" type="text" />
+                      </label>
+                      <label class="field" for="sb-port">
+                        <span>Porta</span>
+                        <input id="sb-port" type="number" min="1" max="65535" step="1" />
+                      </label>
+                      <label class="field" for="sb-endpoint">
+                        <span>Caminho</span>
+                        <input id="sb-endpoint" type="text" />
+                      </label>
+                    </div>
+                  </div>
+                </details>
                 <div class="field-row">
                   <label class="field" for="sb-action-twitch">
                     <span>Ação Twitch</span>
@@ -855,25 +868,30 @@
                     <p id="llm-profile-result" class="status" role="status"></p>
                   </div>
                 </div>
-                <p class="hint">
-                  Esses ajustes valem para todos os perfis de IA: tempo máximo de espera é quanto aguarda a resposta (ex.:
-                  15000 = 15 s); tamanho máximo limita o comprimento (ex.: 120 a 300); criatividade perto de 0 deixa mais
-                  direto e previsível, perto de 1 deixa mais criativo.
-                </p>
-                <div class="field-row">
-                  <label class="field" for="llm-timeout">
-                    <span>Tempo máximo de espera (ms)</span>
-                    <input id="llm-timeout" type="number" min="1" step="1" />
-                  </label>
-                  <label class="field" for="llm-max-tokens">
-                    <span>Tamanho máximo da resposta</span>
-                    <input id="llm-max-tokens" type="number" min="1" step="1" />
-                  </label>
-                  <label class="field" for="llm-temperature">
-                    <span>Criatividade da resposta</span>
-                    <input id="llm-temperature" type="number" min="0" step="any" />
-                  </label>
-                </div>
+                <details id="llm-advanced" class="sub-group">
+                  <summary>Ajustes avançados da IA</summary>
+                  <div class="sub-group-body">
+                    <p class="hint">
+                      Esses ajustes valem para todos os perfis de IA: tempo máximo de espera é quanto aguarda a resposta (ex.:
+                      15000 = 15 s); tamanho máximo limita o comprimento (ex.: 120 a 300); criatividade perto de 0 deixa mais
+                      direto e previsível, perto de 1 deixa mais criativo.
+                    </p>
+                    <div class="field-row">
+                      <label class="field" for="llm-timeout">
+                        <span>Tempo máximo de espera (ms)</span>
+                        <input id="llm-timeout" type="number" min="1" step="1" />
+                      </label>
+                      <label class="field" for="llm-max-tokens">
+                        <span>Tamanho máximo da resposta</span>
+                        <input id="llm-max-tokens" type="number" min="1" step="1" />
+                      </label>
+                      <label class="field" for="llm-temperature">
+                        <span>Criatividade da resposta</span>
+                        <input id="llm-temperature" type="number" min="0" step="any" />
+                      </label>
+                    </div>
+                  </div>
+                </details>
               </div>
             </details>
 
@@ -1057,20 +1075,10 @@
                   <input id="obs-enabled" type="checkbox" />
                   <span>Acompanhar a saúde da live pelo OBS</span>
                 </label>
-                <div class="field-row">
-                  <label class="field" for="obs-host">
-                    <span>Endereço</span>
-                    <input id="obs-host" type="text" />
-                  </label>
-                  <label class="field" for="obs-port">
-                    <span>Porta</span>
-                    <input id="obs-port" type="number" min="1" max="65535" step="1" />
-                  </label>
-                  <label class="field" for="obs-password">
-                    <span>Senha</span>
-                    <input id="obs-password" type="password" autocomplete="off" placeholder="deixe em branco para manter" />
-                  </label>
-                </div>
+                <label class="field" for="obs-password">
+                  <span>Senha</span>
+                  <input id="obs-password" type="password" autocomplete="off" placeholder="deixe em branco para manter" />
+                </label>
                 <label class="toggle" for="obs-clear-password">
                   <input id="obs-clear-password" type="checkbox" />
                   <span>Apagar senha salva</span>
@@ -1079,6 +1087,21 @@
                   No OBS, ligue a conexão local em Ferramentas → Configurações do servidor WebSocket
                   (porta padrão 4455). A senha fica salva só neste computador e nunca volta para o painel.
                 </p>
+                <details id="obs-advanced" class="sub-group">
+                  <summary>Ajustes avançados de conexão</summary>
+                  <div class="sub-group-body">
+                    <div class="field-row">
+                      <label class="field" for="obs-host">
+                        <span>Endereço</span>
+                        <input id="obs-host" type="text" />
+                      </label>
+                      <label class="field" for="obs-port">
+                        <span>Porta</span>
+                        <input id="obs-port" type="number" min="1" max="65535" step="1" />
+                      </label>
+                    </div>
+                  </div>
+                </details>
               </div>
             </details>
 
@@ -1122,8 +1145,8 @@
               modo AFK estejam ligados.
             </p>
             <p class="hint">
-              Para testar sem passar pelo chat real, use "Mensagem de teste" em <a class="link" href="#ao-vivo">Ao vivo</a>,
-              começando com uma das palavras que chamam o assistente.
+              Para testar sem passar pelo chat real, abra "Testes rápidos" em <a class="link" href="#ao-vivo">Ao vivo</a>
+              e use "Mensagem de teste", começando com uma das palavras que chamam o assistente.
             </p>
           </section>
 

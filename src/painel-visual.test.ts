@@ -581,3 +581,43 @@ test("painel: opções têm explicações curtas ao lado dos campos", async () =
   assert.match(visivel, /escolher um serviço acima preenche o endereço automaticamente/i);
 });
 
+test("painel: testes rápidos e ajustes avançados começam recolhidos sem tirar campos do formulário", async () => {
+  const { html, css } = await readPanel();
+  const aoVivo = html.slice(html.indexOf('id="ao-vivo"'), html.indexOf('id="personalidade"'));
+  const quickMatch = /<details id="quick-tests"[^>]*>([\s\S]*?)<\/details>/.exec(aoVivo);
+  assert.ok(quickMatch, "#quick-tests ausente em #ao-vivo");
+  const quickTag = /<details id="quick-tests"[^>]*>/.exec(aoVivo)?.[0] ?? "";
+  assert.doesNotMatch(quickTag, /\bopen\b/, "#quick-tests deve começar fechado");
+  assert.match(quickMatch[1], /<summary>Testes rápidos<\/summary>/);
+  assert.match(quickMatch[1], /id="test-form"/);
+  assert.match(quickMatch[1], /id="test-alert"/);
+  assert.doesNotMatch(quickMatch[1], /id="titulo-comando-voz"/, "Comando de voz continua visível fora de #quick-tests");
+  assert.ok(aoVivo.indexOf('id="titulo-registro"') < aoVivo.indexOf('id="quick-tests"'), "Registro antes de Testes rápidos");
+
+  const configForm = /<form id="config-form"[\s\S]*?<\/form>/.exec(html)?.[0] ?? "";
+  const subGroups: Array<[string, string[]]> = [
+    ["sb-advanced", ["sb-host", "sb-port", "sb-endpoint"]],
+    ["llm-advanced", ["llm-timeout", "llm-max-tokens", "llm-temperature"]],
+    ["obs-advanced", ["obs-host", "obs-port"]],
+  ];
+  for (const [id, innerIds] of subGroups) {
+    const tag = new RegExp(`<details id="${id}"[^>]*>`).exec(configForm)?.[0] ?? "";
+    assert.ok(tag, `#${id} ausente dentro de #config-form`);
+    assert.match(tag, /\bclass="sub-group"/, `#${id} deve usar class="sub-group"`);
+    assert.doesNotMatch(tag, /\bopen\b/, `#${id} deve começar fechado`);
+    const body = new RegExp(`<details id="${id}"[^>]*>([\\s\\S]*?)</details>`).exec(configForm)?.[1] ?? "";
+    for (const innerId of innerIds) {
+      assert.ok(body.includes(`id="${innerId}"`), `#${innerId} deve ficar dentro de #${id}`);
+    }
+  }
+  const obsAdv = /<details id="obs-advanced"[^>]*>[\s\S]*?<\/details>/.exec(configForm)?.[0] ?? "";
+  for (const fora of ["obs-enabled", "obs-password", "obs-clear-password"]) {
+    assert.doesNotMatch(obsAdv, new RegExp(`id="${fora}"`), `#${fora} fica visível fora de #obs-advanced`);
+  }
+  const llmAdv = /<details id="llm-advanced"[^>]*>[\s\S]*?<\/details>/.exec(configForm)?.[0] ?? "";
+  assert.doesNotMatch(llmAdv, /form="llm-profile-form"/, "editor de perfil fica fora de #llm-advanced");
+
+  assert.match(css, /details\.sub-group\s*>\s*summary\s*\{[^}]*min-height:\s*4[0-9]px/);
+  assert.match(html.slice(html.indexOf('id="titulo-ajuda-chat"')), /Testes rápidos/);
+});
+
