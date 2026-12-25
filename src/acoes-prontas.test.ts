@@ -118,8 +118,9 @@ function validarPacote(text: string): void {
     }
   }
   assert.equal(typeof pack.meta?.description, "string", "meta.description deve ser texto");
-  assert.match(pack.meta.description, /\b8\b/, "meta.description deve mencionar 8 ações");
-  assert.doesNotMatch(pack.meta.description, /\b11\b|\bOBS\b/i, "meta.description não deve citar 11 ou OBS");
+  const description = pack.meta.description as string;
+  assert.match(description, /\b8\b/, "meta.description deve mencionar 8 ações");
+  assert.doesNotMatch(description, /\b11\b|\bOBS\b/i, "meta.description não deve citar 11 ou OBS");
 }
 
 test("ações prontas: pacote do repositório decodifica e tem as 8 ações padrão", () => {
