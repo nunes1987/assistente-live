@@ -181,6 +181,11 @@ test("addNote cleans text and rejects invalid, duplicate, too long, URL, phone, 
       '""',
       "NADA",
       "nada",
+      "NADA.",
+      "Nada!",
+      "nada...",
+      "NADA:",
+      "  nada.  ",
       "meu zap 11 99999-9999",
       "me segue em www.x.com",
       "acessa https://exemplo",
@@ -195,8 +200,16 @@ test("addNote cleans text and rejects invalid, duplicate, too long, URL, phone, 
     }
     assert.equal(ctx.memory.addNote(key, "a".repeat(80)), true, "80 chars is allowed");
     assert.equal(ctx.memory.addNote(key, "tem 12345"), true, "5 digits is allowed");
+    assert.equal(ctx.memory.addNote(key, "Não gosta de nada muito difícil"), true);
+    assert.equal(ctx.memory.addNote(key, "Nada mal no xadrez"), true);
     assert.equal(ctx.memory.addNote("twitch:nao-existe", "gosta de gatos"), false);
-    assert.deepEqual(ctx.memory.list()[0].notes, ["curte Valorant", "a".repeat(80), "tem 12345"]);
+    assert.deepEqual(ctx.memory.list()[0].notes, [
+      "curte Valorant",
+      "a".repeat(80),
+      "tem 12345",
+      "Não gosta de nada muito difícil",
+      "Nada mal no xadrez",
+    ]);
   } finally {
     ctx.cleanup();
   }
@@ -397,6 +410,7 @@ test("load filters notes like addNote and rewrites the file without dropped note
         "curte Valorant",
         "meu zap 11 99999-9999",
         "NADA",
+        "NADA.",
         "www.x.com",
         "@fulano",
         "123456",

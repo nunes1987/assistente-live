@@ -89,7 +89,7 @@ function sanitizeNote(raw: string, moderation: Pick<Moderation, "checkOutput">):
   if (note === "") return null;
   if (note.length > VIEWER_NOTE_MAX_CHARS) return null;
   const normalized = normalizeForMatch(note);
-  if (normalized === "nada") return null;
+  if (normalized.replace(/[.!?:;…]+$/u, "") === "nada") return null;
   if (URL_LIKE.test(note)) return null;
   if (HANDLE_LIKE.test(note)) return null;
   if (/\d{6,}/.test(note.replace(/[\s.()\-\u2013\u2014]/g, ""))) return null;
