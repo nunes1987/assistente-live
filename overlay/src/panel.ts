@@ -2306,6 +2306,12 @@ onbLigarCaixa(voiceEnabled, onbVoiceEnabled);
 onbLigarCaixa(searchEnabled, onbSearchEnabled);
 onbLigarCaixa(alertsEnabled, onbAlertsEnabled);
 onbLigarCaixa(memoryEnabled, onbMemoryEnabled);
+onbMemoryEnabled.addEventListener("change", () => {
+  if (onbMemoryEnabled.checked) {
+    memoryNotes.checked = true;
+    atualizarBarraSalvar();
+  }
+});
 onbLigarCaixa(spontaneousEnabled, onbSpontaneousEnabled);
 onbLigarCaixa(obsEnabled, onbObsEnabled);
 for (const [canonico, espelho] of [

@@ -125,3 +125,40 @@ test("textos do AFK dizem que ele responde sem ser chamado", () => {
   assert.equal([...html.matchAll(/<strong>Modo AFK:<\/strong>[^<]*sem ser chamado/g)].length, 2);
   assert.match(html, /<strong>descartado:<\/strong>[^<]*fila cheia/);
 });
+
+test("guia: ligar memória no passo 5 também liga memory.notes, sem acoplar a aba Memória", () => {
+  const match = /onbMemoryEnabled\.addEventListener\("change",[\s\S]*?\n\}\);/.exec(ts);
+  assert.ok(match, "listener de onbMemoryEnabled ausente");
+  const handlers: Array<() => void> = [];
+  let atualizarCalls = 0;
+  const onbMemoryEnabled = {
+    checked: false,
+    addEventListener: (event: string, fn: () => void) => {
+      if (event === "change") handlers.push(fn);
+    },
+  };
+  const memoryNotes = { checked: false };
+  const ctx = vm.createContext({
+    onbMemoryEnabled,
+    memoryNotes,
+    atualizarBarraSalvar: () => {
+      atualizarCalls++;
+    },
+  });
+  vm.runInContext(stripTypeScriptTypes(match[0], { mode: "strip" }), ctx);
+  assert.equal(handlers.length, 1);
+
+  onbMemoryEnabled.checked = true;
+  handlers[0]();
+  assert.equal(memoryNotes.checked, true);
+  assert.equal(atualizarCalls, 1);
+
+  // Desmarcar no guia não força memoryNotes para false.
+  onbMemoryEnabled.checked = false;
+  handlers[0]();
+  assert.equal(memoryNotes.checked, true);
+
+  // O par da aba Memória não acopla memoryEnabled a memoryNotes.
+  const ligarCaixa = funcao("onbLigarCaixa");
+  assert.doesNotMatch(ligarCaixa, /memoryNotes/);
+});
