@@ -527,11 +527,6 @@ function formularioSujo(): boolean {
   return onbFormularioAlterado(assinaturaCarregada, assinaturaFormulario());
 }
 
-// A barra fixa cobre o rodapé da tela; a barra de salvar sobe para ficar acima dela.
-new ResizeObserver(() =>
-  document.body.style.setProperty("--unsaved-h", `${unsavedBar.offsetHeight}px`),
-).observe(unsavedBar);
-
 function atualizarBarraSalvar(): void {
   const visivel = !onbAberto && SECOES_COM_CONFIG.includes(painelSecaoAtual) && formularioSujo();
   unsavedBar.hidden = !visivel;

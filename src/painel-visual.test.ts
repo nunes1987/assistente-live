@@ -621,3 +621,17 @@ test("painel: testes rápidos e ajustes avançados começam recolhidos sem tirar
   assert.match(html.slice(html.indexOf('id="titulo-ajuda-chat"')), /Testes rápidos/);
 });
 
+test("painel: barra salvar do formulário é estática e só #unsaved-bar flutua", async () => {
+  const { css, ts } = await readPanel();
+  const saveBar = /^\.save-bar\s*\{([^}]*)\}/m.exec(css)?.[1] ?? "";
+  assert.ok(saveBar, "regra .save-bar ausente");
+  assert.doesNotMatch(saveBar, /position:\s*sticky|bottom:|z-index:/);
+  assert.doesNotMatch(css, /\.panel-body\.com-barra-salvar\s+\.save-bar/);
+  const mobile = /@media\s*\(max-width:\s*560px\)\s*\{[\s\S]*?\n\}/.exec(css)?.[0] ?? "";
+  const mobileSaveBar = /\.save-bar\s*\{([^}]*)\}/.exec(mobile)?.[1] ?? "";
+  assert.ok(mobileSaveBar, "regra mobile .save-bar ausente");
+  assert.doesNotMatch(mobileSaveBar, /bottom:/);
+  assert.doesNotMatch(css, /--unsaved-h/);
+  assert.doesNotMatch(ts, /--unsaved-h/);
+});
+

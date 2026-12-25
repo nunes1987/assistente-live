@@ -1067,9 +1067,6 @@ details.sub-group[open] > summary::before {
 }
 
 .save-bar {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1166,10 +1163,6 @@ details.sub-group[open] > summary::before {
 
 html {
   scroll-padding-bottom: 120px;
-}
-
-.panel-body.com-barra-salvar .save-bar {
-  bottom: var(--unsaved-h, 0px);
 }
 
 .panel-body.com-barra-salvar .main {
@@ -1391,7 +1384,6 @@ td button {
   }
 
   .save-bar {
-    bottom: calc(var(--tabbar-h) + 4px);
     padding: 10px 12px;
   }
 
