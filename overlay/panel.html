@@ -234,13 +234,15 @@
                 </div>
                 <p id="onb-sb-result" class="status" role="status" aria-live="polite"></p>
 
-                <h4>As 3 ações de resposta</h4>
+                <h4>Ações do Streamer.bot</h4>
                 <div id="onb-jeito-rapido" class="card onb-option">
                   <h4>Jeito rápido</h4>
                   <p class="hint">
                     Clique em "Copiar ações prontas". No Streamer.bot, clique em Import na barra de ferramentas, cole
-                    o texto e clique em Import. As 3 ações são criadas com os nomes abaixo, cada uma com Send Message
-                    to Channel e texto <code>%message%</code>, sem trigger.
+                    o texto e clique em Import. O pacote cria as 8 ações do grupo <code>Mascote</code>: as 3 de
+                    resposta no chat (com os nomes abaixo, Send Message to Channel e texto <code>%message%</code>,
+                    sem trigger) e as ações opcionais de voz (<code>Mascote: Ouvir</code> com tecla F9, clipe e
+                    timeouts).
                   </p>
                   <div class="actions">
                     <button type="button" id="onb-copy-pack" class="secondary">Copiar ações prontas</button>
@@ -410,8 +412,13 @@
                 </label>
                 <label class="toggle" for="onb-obs-enabled">
                   <input id="onb-obs-enabled" type="checkbox" />
-                  <span>Saúde da live via OBS: acompanha a transmissão e a conexão do OBS (OBS WebSocket)</span>
+                  <span>Conectar ao OBS: acompanha a saúde da live e libera troca de cenas, mute de fontes e replay por voz</span>
                 </label>
+                <p class="hint">
+                  No OBS, ligue a conexão local em Ferramentas → Configurações do servidor WebSocket. Depois você pode
+                  definir a senha em Configurações → OBS e escolher cenas e fontes em Configurações → Comandos de voz
+                  (botão "Buscar cenas e fontes do OBS").
+                </p>
                 <label class="toggle" for="onb-voice-enabled">
                   <input id="onb-voice-enabled" type="checkbox" />
                   <span>Comandos de voz: ouve comandos pelo microfone do navegador</span>

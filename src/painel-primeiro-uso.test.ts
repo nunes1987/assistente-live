@@ -162,3 +162,28 @@ test("guia: ligar memória no passo 5 também liga memory.notes, sem acoplar a a
   const ligarCaixa = funcao("onbLigarCaixa");
   assert.doesNotMatch(ligarCaixa, /memoryNotes/);
 });
+
+test("guia: passo 3 descreve o pacote de 8 ações e passo 5 explica o OBS direto", () => {
+  const passo3 = (/<section id="onb-step-3"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "").replace(/\s+/g, " ");
+  const rapido = (/<div id="onb-jeito-rapido"[\s\S]*?<\/div>\s*<p id="onb-pack-indisponivel"/.exec(passo3)?.[0] ?? "");
+  assert.match(rapido, /<h4>Jeito rápido<\/h4>/);
+  assert.match(rapido, /8 ações/);
+  assert.match(rapido, /3 ações de resposta|3 de resposta/);
+  assert.match(rapido, /Mascote: Ouvir/);
+  assert.match(rapido, /F9/);
+  assert.doesNotMatch(rapido, /As 3 ações são criadas/);
+  assert.doesNotMatch(passo3, /<h4>As 3 ações de resposta<\/h4>/);
+
+  const passo5 = (/<section id="onb-step-5"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "").replace(/\s+/g, " ");
+  assert.match(
+    passo5,
+    /<label class="toggle" for="onb-obs-enabled">[\s\S]*?Conectar ao OBS[\s\S]*?saúde da live[\s\S]*?cenas[\s\S]*?fontes[\s\S]*?replay[\s\S]*?<\/label>\s*<p class="hint">[\s\S]*?<\/p>/,
+  );
+  assert.doesNotMatch(passo5, /Saúde da live via OBS|OBS WebSocket/);
+  assert.match(passo5, /Ferramentas → Configurações do servidor WebSocket/);
+  assert.match(passo5, /Configurações → OBS/);
+  assert.match(passo5, /Configurações → Comandos de voz/);
+  assert.match(passo5, /Buscar cenas e fontes do OBS/);
+  // Nenhuma entrada de senha ou seletor foi adicionada ao passo 5.
+  assert.doesNotMatch(passo5, /onb-obs-password|obs-resources/i);
+});
