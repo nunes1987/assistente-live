@@ -97,7 +97,20 @@ test("onboarding-logic: traduz os motivos de descarte do pipeline", async () => 
     const label = onb.onbRotuloDescarte(reason);
     assert.notEqual(label, reason, `motivo sem tradução: ${reason}`);
     assert.ok(label.length > 6);
+    assert.doesNotMatch(label, /cooldown|anti-spam/i, `motivo ainda contém jargão: ${reason} -> ${label}`);
   }
+  assert.equal(
+    onb.onbRotuloDescarte("user_cooldown"),
+    "Intervalo por pessoa: aguarde o intervalo configurado antes de chamar de novo.",
+  );
+  assert.equal(
+    onb.onbRotuloDescarte("global_cooldown"),
+    "Intervalo no chat: o assistente espera alguns segundos entre respostas.",
+  );
+  assert.equal(onb.onbRotuloDescarte("link"), "Bloqueio de spam: link bloqueado.");
+  assert.equal(onb.onbRotuloDescarte("caps"), "Bloqueio de spam: texto com maiúsculas demais.");
+  assert.equal(onb.onbRotuloDescarte("repeated"), "Bloqueio de spam: mensagem repetida.");
+  assert.equal(onb.onbRotuloDescarte("flood"), "Bloqueio de spam: mensagens demais em pouco tempo.");
   assert.equal(onb.onbRotuloDescarte("outro_motivo"), "outro_motivo");
 });
 
@@ -421,6 +434,13 @@ test("onboarding-logic: onbRotuloProvedor traduz provedores e esconde credenciai
   assert.doesNotMatch(hostil, /user|secret|key|abc/);
   assert.equal(onb.onbRotuloProvedor("not-a-url"), "Serviço personalizado");
   assert.equal(onb.onbRotuloProvedor(""), "Serviço personalizado");
+  assert.equal(onb.onbRotuloProvedor("mailto:a@b"), "Serviço personalizado");
+  assert.equal(onb.onbRotuloProvedor("data:text/plain,abc"), "Serviço personalizado");
+  assert.equal(onb.onbRotuloProvedor("http://[::1]:8080/v1"), "[::1]:8080");
+  assert.equal(onb.onbRotuloProvedor("HTTPS://API.EXEMPLO.COM/v1#frag"), "api.exemplo.com");
+  const localQuery = onb.onbRotuloProvedor("http://localhost:11434/v1?token=secret");
+  assert.equal(localQuery, "localhost:11434");
+  assert.doesNotMatch(localQuery, /token|secret/);
 });
 
 async function readFiles() {
