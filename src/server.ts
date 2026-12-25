@@ -772,6 +772,22 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
         sendText(res, 404, "Não encontrado");
         return;
       }
+      if (pipeline.state().muted) {
+        sendJson(res, 200, {
+          ok: false,
+          reason: "muted",
+          message: "O assistente está silenciado. Desligue Silenciar para testar o alerta.",
+        });
+        return;
+      }
+      if (admin && !admin.getConfig().config.alerts.enabled) {
+        sendJson(res, 200, {
+          ok: false,
+          reason: "alerts_off",
+          message: "Os alertas estão desligados em Configurações. Ligue Alertas para testar.",
+        });
+        return;
+      }
       pipeline.alert({
         platform: "twitch",
         kind: "sub",

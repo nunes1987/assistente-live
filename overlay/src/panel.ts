@@ -1707,6 +1707,11 @@ testAlertButton.addEventListener("click", async () => {
       return;
     }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = (await response.json()) as { ok?: boolean; message?: string };
+    if (data.ok === false) {
+      setStatus(alertTestResult, data.message ?? "Não foi possível enviar o alerta de teste.", "error");
+      return;
+    }
     setStatus(alertTestResult, "Alerta de teste enviado.", "ok");
     void refresh();
   } catch {

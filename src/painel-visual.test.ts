@@ -463,3 +463,16 @@ test("painel: salvar sem reinício não navega, limpa os segredos, recarrega o f
   assert.match(html, /Só mudar a porta do painel reinicia o assistente/);
 });
 
+test("painel: teste de alerta mostra erro quando /api/alert-test responde ok: false", async () => {
+  const { ts } = await readPanel();
+  const handler = /testAlertButton\.addEventListener\("click",[\s\S]*?\n\}\);/.exec(ts)?.[0] ?? "";
+  assert.ok(handler.includes("/api/alert-test"), "handler de teste de alerta ausente");
+  assert.match(handler, /await response\.json\(\)/);
+  assert.match(handler, /if \(data\.ok === false\)/);
+  assert.match(
+    handler,
+    /setStatus\(alertTestResult,\s*data\.message \?\? "Não foi possível enviar o alerta de teste\.",\s*"error"\)/,
+  );
+  assert.match(handler, /setStatus\(alertTestResult,\s*"Alerta de teste enviado\.",\s*"ok"\)/);
+});
+

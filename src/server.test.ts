@@ -1781,3 +1781,65 @@ test("POST /api/config com revisão antiga responde 409 e não grava; sem revis�
     await cleanup();
   }
 });
+
+test("POST /api/alert-test returns 200 ok:false when muted or alerts are disabled without calling pipeline.alert", async () => {
+  const alerts: Array<Record<string, unknown>> = [];
+  let muted = true;
+  let alertsEnabled = true;
+  const overlayRoot = makeOverlayRoot();
+  const baseAdmin = makeAdmin();
+  const admin: ServerAdmin = {
+    ...baseAdmin.admin,
+    getConfig: () => {
+      const result = baseAdmin.admin.getConfig();
+      result.config.alerts.enabled = alertsEnabled;
+      return result;
+    },
+  };
+  const pipeline = {
+    handle: () => {},
+    alert: (alert: { platform: string; kind: string; user: string; amount?: number; message?: string }) => {
+      alerts.push({ ...alert });
+    },
+    setMuted: () => {},
+    setAfk: () => {},
+    state: () => ({ muted, afk: false, log: [] }),
+  };
+  const server = await startServer({ port: 0, pipeline, overlayRoot, admin });
+  const send = () =>
+    httpRequest(server.port, "/api/alert-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+  try {
+    const mutedRes = await send();
+    assert.equal(mutedRes.status, 200);
+    assert.deepEqual(JSON.parse(mutedRes.body), {
+      ok: false,
+      reason: "muted",
+      message: "O assistente está silenciado. Desligue Silenciar para testar o alerta.",
+    });
+    assert.equal(alerts.length, 0);
+
+    muted = false;
+    alertsEnabled = false;
+    const offRes = await send();
+    assert.equal(offRes.status, 200);
+    assert.deepEqual(JSON.parse(offRes.body), {
+      ok: false,
+      reason: "alerts_off",
+      message: "Os alertas estão desligados em Configurações. Ligue Alertas para testar.",
+    });
+    assert.equal(alerts.length, 0);
+
+    alertsEnabled = true;
+    const okRes = await send();
+    assert.equal(okRes.status, 202);
+    assert.deepEqual(JSON.parse(okRes.body), { ok: true });
+    assert.equal(alerts.length, 1);
+  } finally {
+    await server.close();
+    rmSync(dirname(overlayRoot), { recursive: true, force: true });
+  }
+});
