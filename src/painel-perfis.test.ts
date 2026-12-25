@@ -116,9 +116,45 @@ test("perfis: o cartão Jeito dele agora troca a IA ativa", () => {
   assert.match(cartao, /<div id="live-ai" hidden>/);
   assert.match(cartao, /<span>IA ativa<\/span>\s*<select id="live-ai-select">/);
   assert.match(cartao, /<p id="live-ai-status" class="status" role="status">/);
-  assert.match(ts, /liveAiBox\.hidden = !perfisIa \|\| !configuredFlag;/);
+  assert.match(ts, /liveAiBox\.hidden = !perfisIa \|\| !configuredFlag \|\| perfisIa\.profiles\.length < 2;/);
   assert.match(ts, /option\.textContent = perfil\.name;/);
   // Depois de ativar (ou falhar), a lista volta a mostrar o perfil que está valendo.
   assert.match(ts, /await ativarPerfil\(liveAiSelect\.value, liveAiStatus\);\s*renderIaAtiva\(\);/);
   assert.match(ts, /detalhe\.textContent = `\$\{perfil\.model\} · \$\{onbRotuloProvedor\(perfil\.baseUrl\)\}`;/);
+});
+
+test("perfis: mostrarIaAtiva esconde #live-ai com menos de 2 perfis ou sem configuração", () => {
+  const fnMatch = /function mostrarIaAtiva\(\): void \{[\s\S]*?\n\}/.exec(ts);
+  assert.ok(fnMatch, "mostrarIaAtiva ausente");
+  const liveAiBox = { hidden: false };
+  const ctx = vm.createContext({
+    liveAiBox,
+    perfisIa: null as { profiles: unknown[] } | null,
+    configuredFlag: true,
+  });
+  vm.runInContext(
+    `${stripTypeScriptTypes(fnMatch[0], { mode: "strip" })}\nglobalThis.run = mostrarIaAtiva;`,
+    ctx,
+  );
+  const run = (ctx as any).run as () => void;
+
+  run();
+  assert.equal(liveAiBox.hidden, true, "null");
+
+  ctx.perfisIa = { profiles: [] };
+  run();
+  assert.equal(liveAiBox.hidden, true, "0 perfis");
+
+  ctx.perfisIa = { profiles: [{ id: "a" }] };
+  run();
+  assert.equal(liveAiBox.hidden, true, "1 perfil");
+
+  ctx.perfisIa = { profiles: [{ id: "a" }, { id: "b" }] };
+  ctx.configuredFlag = false;
+  run();
+  assert.equal(liveAiBox.hidden, true, "2 perfis antes da configuração");
+
+  ctx.configuredFlag = true;
+  run();
+  assert.equal(liveAiBox.hidden, false, "2 perfis configurado");
 });

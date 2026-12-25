@@ -1181,9 +1181,9 @@ function aplicarPerfis(estado: PerfisIa, manterEdicoes = false): void {
   renderIaAtiva();
 }
 
-// Escondida antes da primeira configuração e com servidor sem perfis.
+// Escondida antes da primeira configuração, com servidor sem perfis ou com menos de 2 perfis.
 function mostrarIaAtiva(): void {
-  liveAiBox.hidden = !perfisIa || !configuredFlag;
+  liveAiBox.hidden = !perfisIa || !configuredFlag || perfisIa.profiles.length < 2;
 }
 
 function renderIaAtiva(): void {

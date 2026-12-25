@@ -43,3 +43,9 @@ test("o cartão nasce escondido e some quando /api/state não traz live", () => 
   assert.ok(ts.includes("liveCard.hidden = !live;"));
   assert.ok(ts.includes("renderLive(state.live);"));
 });
+
+test("o cartão traz explicações curtas ao lado das opções", () => {
+  assert.ok(cartao.includes("Troca qual IA responde agora, sem precisar abrir Configurações."));
+  assert.ok(cartao.includes("Desligado, a resposta aparece só no overlay e na voz."));
+  assert.ok(cartao.includes("Responde quando alguém citar o nome do assistente no chat, mesmo sem comando."));
+});

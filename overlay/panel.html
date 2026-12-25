@@ -175,6 +175,10 @@
                     </div>
                   </div>
                 </div>
+                <p class="hint">
+                  Escolher um serviço acima preenche o endereço automaticamente. Só é preciso escolher o modelo e colar a
+                  chave de acesso quando usar um serviço na nuvem.
+                </p>
                 <label class="field" for="onb-llm-preset">
                   <span>Serviço de IA</span>
                   <select id="onb-llm-preset">
@@ -471,6 +475,7 @@
                   <span>IA ativa</span>
                   <select id="live-ai-select"></select>
                 </label>
+                <p class="hint">Troca qual IA responde agora, sem precisar abrir Configurações.</p>
                 <p id="live-ai-status" class="status" role="status"></p>
               </div>
               <label class="field" for="live-behavior">
@@ -486,10 +491,12 @@
                 <input id="live-reply-chat" type="checkbox" />
                 <span>Responder também no chat</span>
               </label>
+              <p class="hint">Desligado, a resposta aparece só no overlay e na voz.</p>
               <label class="toggle" for="live-call-by-name">
                 <input id="live-call-by-name" type="checkbox" />
                 <span>Atender quando chamado pelo nome</span>
               </label>
+              <p class="hint">Responde quando alguém citar o nome do assistente no chat, mesmo sem comando.</p>
               <label class="field" for="live-topic">
                 <span>Jogo ou assunto da live</span>
                 <input id="live-topic" type="text" maxlength="100" autocomplete="off" />
@@ -613,6 +620,7 @@
               <span>Usuários ignorados (separados por vírgula)</span>
               <input id="bot-ignore" type="text" />
             </label>
+            <p class="hint">Contas que o assistente nunca responde (por exemplo, bots como Nightbot ou StreamElements).</p>
           </section>
 
           <section class="card" aria-labelledby="titulo-aparencia">
@@ -672,20 +680,24 @@
                 <input id="app-typing-speed" type="number" min="5" max="120" step="1" />
               </label>
               <label class="field" for="app-typing-speed-range">
-                <span>Ajuste rápido da velocidade</span>
+                <span>Velocidade da digitação (controle deslizante)</span>
                 <input id="app-typing-speed-range" type="range" min="5" max="120" step="1" />
               </label>
             </div>
             <div class="field-row">
               <label class="field" for="app-hold-seconds">
-                <span>Tempo do balão na tela (s)</span>
+                <span>Tempo do balão na tela (segundos)</span>
                 <input id="app-hold-seconds" type="number" min="1" max="30" step="any" />
               </label>
               <label class="field" for="app-mascot-scale">
-                <span>Escala do mascote (1–6)</span>
+                <span>Tamanho do mascote (1 a 6)</span>
                 <input id="app-mascot-scale" type="number" min="1" max="6" step="1" />
               </label>
             </div>
+            <p class="hint">
+              A velocidade controla quão rápido o texto aparece, o tempo do balão define quanto ele fica visível depois de
+              terminar, e o tamanho aumenta ou diminui o mascote na tela.
+            </p>
             <div>
               <p class="hint">Prévia ao vivo (ainda não salva):</p>
               <div id="app-preview" class="preview-stage" role="img" aria-label="Prévia do mascote e do balão">
@@ -710,6 +722,7 @@
               <input id="memory-notes" type="checkbox" />
               <span>Guardar notas da IA</span>
             </label>
+            <p class="hint">Anota fatos curtos sobre quem conversa no chat para lembrar nas próximas lives.</p>
             <p class="hint">
               Fica salvo só neste computador. O viewer pode pedir "esquece de mim"
               no chat. Você pode esquecer um viewer ou apagar tudo aqui. As opções acima valem assim que você salvar.
@@ -725,10 +738,10 @@
                   <tr>
                     <th>Nome</th>
                     <th>Plataforma</th>
-                    <th>Lives</th>
-                    <th>Mensagens</th>
-                    <th>Notas</th>
-                    <th>Último dia</th>
+                    <th title="Quantidade de lives em que a pessoa apareceu">Lives</th>
+                    <th title="Total de mensagens registradas dessa pessoa">Mensagens</th>
+                    <th title="Fatos curtos anotados para lembrar nas próximas lives">Notas</th>
+                    <th title="Último dia em que a pessoa falou no chat">Último dia</th>
                     <th></th>
                   </tr>
                 </thead>
@@ -842,7 +855,11 @@
                     <p id="llm-profile-result" class="status" role="status"></p>
                   </div>
                 </div>
-                <p class="hint">Esses ajustes valem para todos os perfis de IA.</p>
+                <p class="hint">
+                  Esses ajustes valem para todos os perfis de IA: tempo máximo de espera é quanto aguarda a resposta (ex.:
+                  15000 = 15 s); tamanho máximo limita o comprimento (ex.: 120 a 300); criatividade perto de 0 deixa mais
+                  direto e previsível, perto de 1 deixa mais criativo.
+                </p>
                 <div class="field-row">
                   <label class="field" for="llm-timeout">
                     <span>Tempo máximo de espera (ms)</span>
@@ -939,7 +956,9 @@
                   </label>
                 </div>
                 <p class="hint">
-                  O timeout nunca é zero (zero seria banimento permanente); durações inválidas usam o padrão acima.
+                  Os nomes das ações precisam ser iguais aos criados no Streamer.bot. Em cenas e fontes do OBS, escreva
+                  uma por linha com o nome exato do OBS. O timeout nunca é zero (zero seria banimento permanente);
+                  durações inválidas usam o padrão acima.
                 </p>
               </div>
             </details>
@@ -1024,6 +1043,10 @@
                   <input id="mod-anti-spam" type="checkbox" />
                   <span>Bloqueio de spam (links, letras maiúsculas, repetição e excesso de mensagens)</span>
                 </label>
+                <p class="hint">
+                  O tamanho máximo barra mensagens longas demais, os intervalos evitam respostas seguidas e o limite da
+                  fila descarta extras quando muitas mensagens chegam juntas.
+                </p>
               </div>
             </details>
 

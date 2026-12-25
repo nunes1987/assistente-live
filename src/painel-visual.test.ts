@@ -560,3 +560,24 @@ test("painel: linguagem simples sem jargão técnico ou caminhos internos no tex
   assert.doesNotMatch(ts, /pode ficar em cooldown/);
 });
 
+test("painel: opções têm explicações curtas ao lado dos campos", async () => {
+  const { html } = await readPanel();
+  const visivel = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert.match(visivel, /Nightbot ou StreamElements/);
+  assert.match(visivel, /Velocidade da digitação \(controle deslizante\)/);
+  assert.match(visivel, /Tempo do balão na tela \(segundos\)/);
+  assert.match(visivel, /Tamanho do mascote \(1 a 6\)/);
+  assert.match(visivel, /Anota fatos curtos sobre quem conversa no chat para lembrar nas próximas lives\./);
+  assert.match(html, /<th title="[^"]+">Lives<\/th>/);
+  assert.match(html, /<th title="[^"]+">Mensagens<\/th>/);
+  assert.match(html, /<th title="[^"]+">Notas<\/th>/);
+  assert.match(html, /<th title="[^"]+">Último dia<\/th>/);
+  assert.match(visivel, /15000 = 15 s/);
+  assert.match(visivel, /120 a 300/);
+  assert.match(visivel, /mais direto e previsível/);
+  assert.match(visivel, /nomes das ações precisam ser iguais aos criados no Streamer\.bot/i);
+  assert.match(visivel, /uma por linha.*nome exato do OBS/i);
+  assert.match(visivel, /fila cheia|muitas mensagens chegam juntas/i);
+  assert.match(visivel, /escolher um serviço acima preenche o endereço automaticamente/i);
+});
+
