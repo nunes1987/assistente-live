@@ -756,8 +756,30 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
         [SEARCH_TOOL],
       );
     } catch (err) {
-      addLog("error", msg, errorText(err));
-      broadcastIdle();
+      const message = errorText(err);
+      if (!/LLM HTTP 400\b/.test(message)) {
+        addLog("error", msg, message);
+        broadcastIdle();
+        return;
+      }
+      addLog("error", msg, "Este modelo de IA não suporta pesquisa na internet; respondi sem pesquisar.");
+      let fallback;
+      try {
+        fallback = await llm.ask(
+          buildSystemPrompt(config.bot, getPersona()),
+          chatUserContent(msg, prompt, historyId),
+        );
+      } catch (fallbackErr) {
+        addLog("error", msg, errorText(fallbackErr));
+        broadcastIdle();
+        return;
+      }
+      if (fallback === null) {
+        addLog("error", msg, "LLM não retornou resposta");
+        broadcastIdle();
+        return;
+      }
+      if (await deliver(msg, fallback)) maybeExtractNote(msg, prompt);
       return;
     }
 
