@@ -650,7 +650,7 @@ test("painel: OBS direto remove ações antigas e adiciona seletor seguro de cen
   assert.match(html, /id="obs-picker"[^>]*hidden/);
   assert.match(css, /\.obs-picker\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
 
-  const pickerStart = ts.indexOf("function limparObsPicker()");
+  const pickerStart = ts.indexOf("const MAX_OBS_PICKER_ITEMS = 30;");
   const pickerEnd = ts.indexOf("function formatDay(");
   assert.ok(pickerStart >= 0 && pickerEnd > pickerStart);
   const pickerCode = ts.slice(pickerStart, pickerEnd);
@@ -658,5 +658,11 @@ test("painel: OBS direto remove ações antigas e adiciona seletor seguro de cen
   assert.match(pickerCode, /textContent\s*=\s*name/);
   assert.match(pickerCode, /atualizarBarraSalvar\(\)/);
   assert.match(pickerCode, /\[obsEnabled, obsHost, obsPort, obsPassword, obsClearPassword\]/);
+  assert.match(pickerCode, /obsFetchGeneration\+\+/);
+  assert.match(pickerCode, /const gen = \+\+obsFetchGeneration;/);
+  assert.match(pickerCode, /if \(gen !== obsFetchGeneration\) return;/);
+  assert.match(pickerCode, /if \(gen === obsFetchGeneration\) obsFetchResources\.disabled = false;/);
+  assert.match(pickerCode, /OBS_PICKER_MAX_NAME_CHARS\s*=\s*100/);
+  assert.match(pickerCode, /ignoredLong/);
 });
 

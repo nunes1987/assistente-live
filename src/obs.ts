@@ -280,9 +280,15 @@ export function createObsHealth(opts: ObsHealthOptions): ObsHealth {
           } else {
             const comment = requestStatus?.comment;
             const code = requestStatus?.code;
-            const message =
+            const safeComment =
               typeof comment === "string" && comment.trim() !== ""
-                ? comment
+                ? config.password !== ""
+                  ? comment.split(config.password).join("[redigido]")
+                  : comment
+                : "";
+            const message =
+              safeComment !== ""
+                ? safeComment
                 : `OBS recusou o comando (código ${String(code ?? "desconhecido")})`;
             entry.reject(new Error(message));
           }

@@ -633,6 +633,26 @@ test("OBS command rejects on requestStatus.result false using comment or code", 
   });
   await assert.rejects(p2, /OBS recusou o comando \(código 501\)/);
 
+  const p3 = h.health.setScene("ComSegredo");
+  const id3 = socket.sent[socket.sent.length - 1].d.requestId;
+  socket.message({
+    op: 7,
+    d: {
+      requestType: "SetCurrentProgramScene",
+      requestId: id3,
+      requestStatus: {
+        result: false,
+        code: 500,
+        comment: "falha: secret-password-value (repetido: secret-password-value)",
+      },
+    },
+  });
+  await assert.rejects(p3, (err: Error) => {
+    assert.equal(err.message.includes("secret-password-value"), false);
+    assert.equal(err.message, "falha: [redigido] (repetido: [redigido])");
+    return true;
+  });
+
   h.health.stop();
 });
 

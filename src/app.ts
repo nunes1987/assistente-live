@@ -406,8 +406,9 @@ async function main(): Promise<void> {
           message: "OBS não está conectado. Abra o OBS e confira se a conexão (servidor WebSocket) está ligada.",
         };
       }
+      const activeObs = obs;
       try {
-        const [scenes, sources] = await Promise.all([obs.listScenes(), obs.listInputs()]);
+        const [scenes, sources] = await Promise.all([activeObs.listScenes(), activeObs.listInputs()]);
         const message =
           scenes.length === 0 && sources.length === 0
             ? "O OBS respondeu, mas não encontrei cenas nem fontes."
@@ -416,7 +417,7 @@ async function main(): Promise<void> {
       } catch {
         return {
           connected: false,
-          status: obs.status(),
+          status: obs ? obs.status() : "disabled",
           scenes: [],
           sources: [],
           message: "Não consegui buscar cenas e fontes do OBS agora. Confira se o OBS está aberto e tente de novo.",

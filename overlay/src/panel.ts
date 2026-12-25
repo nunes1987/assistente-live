@@ -1822,9 +1822,14 @@ document.addEventListener("input", atualizarBarraSalvar);
 document.addEventListener("change", atualizarBarraSalvar);
 
 const MAX_OBS_PICKER_ITEMS = 30;
+const OBS_PICKER_MAX_NAME_CHARS = 100;
 let obsPickerFetched: { scenes: string[]; sources: string[] } | null = null;
+let obsFetchGeneration = 0;
 
 function limparObsPicker(): void {
+  obsFetchGeneration++;
+  obsFetchResources.disabled = false;
+  obsFetchResources.textContent = "Buscar cenas e fontes do OBS";
   obsPickerFetched = null;
   obsPicker.hidden = true;
   obsPicker.textContent = "";
@@ -1945,10 +1950,12 @@ function montarGrupoObsPicker(
 
 obsFetchResources.addEventListener("click", () => {
   void (async () => {
+    const gen = ++obsFetchGeneration;
     obsFetchResources.disabled = true;
     obsFetchStatus.textContent = "Buscando cenas e fontes do OBS…";
     try {
       const response = await fetch("/api/obs/resources");
+      if (gen !== obsFetchGeneration) return;
       if (!response.ok) {
         limparObsPicker();
         obsFetchStatus.textContent = "Não consegui buscar cenas e fontes do OBS agora. Tente de novo.";
@@ -1961,6 +1968,7 @@ obsFetchResources.addEventListener("click", () => {
         sources: string[];
         message: string;
       };
+      if (gen !== obsFetchGeneration) return;
       if (!data.connected) {
         obsPickerFetched = null;
         obsPicker.hidden = true;
@@ -1968,8 +1976,11 @@ obsFetchResources.addEventListener("click", () => {
         obsFetchStatus.textContent = data.message || "OBS não está conectado.";
         return;
       }
-      const scenes = Array.isArray(data.scenes) ? data.scenes : [];
-      const sources = Array.isArray(data.sources) ? data.sources : [];
+      const rawScenes = Array.isArray(data.scenes) ? data.scenes : [];
+      const rawSources = Array.isArray(data.sources) ? data.sources : [];
+      const scenes = rawScenes.filter((name) => name.length <= OBS_PICKER_MAX_NAME_CHARS);
+      const sources = rawSources.filter((name) => name.length <= OBS_PICKER_MAX_NAME_CHARS);
+      const ignoredLong = rawScenes.length - scenes.length + (rawSources.length - sources.length);
       obsPickerFetched = { scenes, sources };
 
       let dirty = false;
@@ -1993,6 +2004,9 @@ obsFetchResources.addEventListener("click", () => {
       syncObsPickerCheckboxes();
 
       const parts = [data.message];
+      if (ignoredLong > 0) {
+        parts.push(`${ignoredLong} nome(s) com mais de ${OBS_PICKER_MAX_NAME_CHARS} caracteres foram ignorados.`);
+      }
       if (scenes.length > MAX_OBS_PICKER_ITEMS || sources.length > MAX_OBS_PICKER_ITEMS) {
         parts.push(`Cada lista aceita até ${MAX_OBS_PICKER_ITEMS} itens.`);
       }
@@ -2000,12 +2014,13 @@ obsFetchResources.addEventListener("click", () => {
       obsFetchStatus.textContent = parts.join(" ");
       if (dirty) atualizarBarraSalvar();
     } catch {
+      if (gen !== obsFetchGeneration) return;
       obsPickerFetched = null;
       obsPicker.hidden = true;
       obsPicker.textContent = "";
       obsFetchStatus.textContent = "Não consegui buscar cenas e fontes do OBS agora. Confira se o assistente está aberto.";
     } finally {
-      obsFetchResources.disabled = false;
+      if (gen === obsFetchGeneration) obsFetchResources.disabled = false;
     }
   })();
 });

@@ -35,9 +35,9 @@ Como o streamer já roda o OBS Studio, falar direto com o `obs-websocket v5` eli
 
 ## Segurança
 
-- A senha do OBS (`obs.password`) nunca é incluída em erros, logs, respostas de `GET /api/obs/resources` nem no DOM.
+- A senha do OBS (`obs.password`) nunca é incluída em erros, logs, respostas de `GET /api/obs/resources` nem no DOM; se `requestStatus.comment` trouxer a senha, cada ocorrência é trocada por `[redigido]`.
 - `GET /api/obs/resources` passa pela mesma verificação local de `Host`/`Origin` das demais rotas `/api/*`.
-- Nomes de cenas e fontes vindos do OBS são dados externos não confiáveis: `#obs-picker` é montado apenas com `createElement` e `textContent` (zero `innerHTML`).
+- Nomes de cenas e fontes vindos do OBS são dados externos não confiáveis: `#obs-picker` é montado apenas com `createElement` e `textContent` (zero `innerHTML`) e ignora nomes com mais de 100 caracteres (avisando na linha de status) para não quebrar a validação de `src/config.ts`.
 - As listas fechadas (`voice.scenes` e `voice.sources`, máx. 30 itens de até 100 caracteres) continuam impedindo que comandos de voz toquem em itens não autorizados.
 - Chat e alertas continuam sem acesso às ferramentas do OBS.
 
