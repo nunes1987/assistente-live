@@ -12,6 +12,7 @@ async function loadLogic(): Promise<Record<string, any>> {
   const context = vm.createContext({ URL });
   const names = [
     "onbRotuloDescarte",
+    "onbRotuloProvedor",
     "onbTemGatilho",
     "onbSugestaoTeste",
     "onbTextoComGatilho",
@@ -398,9 +399,28 @@ test("onboarding-logic: Streamer.bot distingue desligado, sem conexão e conecta
   assert.match(desligado, /desligado/);
   assert.match(conectado, /Conectado.*Streamer\.bot.*0\.2\.5.*127\.0\.0\.1:8080/);
   assert.match(semConexao, /Sem conexão com 127\.0\.0\.1:8080/);
-  assert.match(semConexao, /erro de conexão WebSocket/);
+  assert.match(semConexao, /erro ao conectar com o Streamer\.bot/);
+  assert.match(semConexao, /servidor local \(WebSocket Server\)/);
+  assert.equal(onb.onbTraduzirErroSb("closed abnormally"), "conexão encerrada pelo Streamer.bot");
+  assert.equal(onb.onbTraduzirErroSb("ECONNREFUSED"), "conexão recusada (o Streamer.bot está aberto?)");
+  assert.equal(onb.onbTraduzirErroSb("request timed out"), "tempo esgotado");
   assert.equal(onb.onbChipSb({ status: "disconnected", host: "127.0.0.1", port: 8080 }).texto, "Streamer.bot: desconectado");
   assert.match(onb.onbChipSb({ status: "disconnected", host: "127.0.0.1", port: 8080 }).titulo, /127\.0\.0\.1:8080/);
+});
+
+test("onboarding-logic: onbRotuloProvedor traduz provedores e esconde credenciais/query de URLs customizadas", async () => {
+  const onb = await loadLogic();
+  assert.equal(onb.onbRotuloProvedor("http://127.0.0.1:11434/v1"), "Ollama (neste PC)");
+  assert.equal(onb.onbRotuloProvedor("http://127.0.0.1:1234/v1"), "LM Studio (neste PC)");
+  assert.equal(onb.onbRotuloProvedor("https://openrouter.ai/api/v1"), "OpenRouter");
+  assert.equal(onb.onbRotuloProvedor("https://api.groq.com/openai/v1"), "Groq");
+  assert.equal(onb.onbRotuloProvedor("https://api.openai.com/v1"), "OpenAI");
+  assert.equal(onb.onbRotuloProvedor("https://api.exemplo.com/v1"), "api.exemplo.com");
+  const hostil = onb.onbRotuloProvedor("https://user:secret@api.exemplo.com/v1?key=abc");
+  assert.equal(hostil, "api.exemplo.com");
+  assert.doesNotMatch(hostil, /user|secret|key|abc/);
+  assert.equal(onb.onbRotuloProvedor("not-a-url"), "Serviço personalizado");
+  assert.equal(onb.onbRotuloProvedor(""), "Serviço personalizado");
 });
 
 async function readFiles() {

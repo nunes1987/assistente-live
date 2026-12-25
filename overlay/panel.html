@@ -164,7 +164,7 @@
                   <div class="card onb-option">
                     <h4>Na nuvem</h4>
                     <p class="hint">
-                      Não pesa no seu PC, mas precisa de uma chave de API. Crie a sua em
+                      Não pesa no seu PC, mas precisa de uma chave de acesso. Crie a sua em
                       <a class="link" href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">openrouter.ai/keys</a>
                       ou
                       <a class="link" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">console.groq.com/keys</a>.
@@ -176,7 +176,7 @@
                   </div>
                 </div>
                 <label class="field" for="onb-llm-preset">
-                  <span>Provedor</span>
+                  <span>Serviço de IA</span>
                   <select id="onb-llm-preset">
                     <option value="ollama">Ollama local</option>
                     <option value="lmstudio">LM Studio local</option>
@@ -187,7 +187,7 @@
                   </select>
                 </label>
                 <label class="field" for="onb-llm-base-url">
-                  <span>URL base</span>
+                  <span>Endereço do serviço</span>
                   <input id="onb-llm-base-url" type="url" autocomplete="off" />
                 </label>
                 <label class="field" for="onb-llm-model">
@@ -196,7 +196,7 @@
                 </label>
                 <datalist id="onb-llm-model-list"></datalist>
                 <label class="field" for="onb-llm-api-key">
-                  <span>Chave de API (não precisa no computador)</span>
+                  <span>Chave de acesso (não precisa no computador)</span>
                   <input id="onb-llm-api-key" type="password" autocomplete="off" placeholder="deixe em branco para manter" />
                 </label>
                 <div class="actions">
@@ -405,7 +405,7 @@
                 </label>
                 <label class="toggle" for="onb-obs-enabled">
                   <input id="onb-obs-enabled" type="checkbox" />
-                  <span>Saúde da live via OBS: acompanha o OBS WebSocket</span>
+                  <span>Saúde da live via OBS: acompanha a transmissão e a conexão do OBS (OBS WebSocket)</span>
                 </label>
                 <label class="toggle" for="onb-voice-enabled">
                   <input id="onb-voice-enabled" type="checkbox" />
@@ -585,12 +585,11 @@
           <section class="card" aria-labelledby="titulo-persona">
             <h2 id="titulo-persona">Texto da personalidade</h2>
             <p class="hint">
-              A voz do assistente vem do arquivo <code>personalidade.md</code>. As regras de segurança ficam fixas no
-              código e não estão neste arquivo.
+              Aqui você escreve o jeito do assistente pensar e falar. As regras de segurança ficam protegidas no sistema.
             </p>
             <form id="persona-form" class="form" novalidate>
               <label class="field" for="persona-text">
-                <span>Texto da personalidade (personalidade.md)</span>
+                <span>Texto da personalidade</span>
                 <textarea id="persona-text" class="persona-text" rows="18" spellcheck="false"></textarea>
               </label>
               <p id="persona-count" class="hint" aria-live="off">0 / 8000</p>
@@ -712,7 +711,7 @@
               <span>Guardar notas da IA</span>
             </label>
             <p class="hint">
-              Fica salvo só neste computador, em <code>memoria/viewers.json</code>. O viewer pode pedir "esquece de mim"
+              Fica salvo só neste computador. O viewer pode pedir "esquece de mim"
               no chat. Você pode esquecer um viewer ou apagar tudo aqui. As opções acima valem assim que você salvar.
             </p>
             <div class="actions">
@@ -753,7 +752,7 @@
                 </label>
                 <div class="field-row">
                   <label class="field" for="sb-host">
-                    <span>Host</span>
+                    <span>Endereço</span>
                     <input id="sb-host" type="text" />
                   </label>
                   <label class="field" for="sb-port">
@@ -761,7 +760,7 @@
                     <input id="sb-port" type="number" min="1" max="65535" step="1" />
                   </label>
                   <label class="field" for="sb-endpoint">
-                    <span>Endpoint</span>
+                    <span>Caminho</span>
                     <input id="sb-endpoint" type="text" />
                   </label>
                 </div>
@@ -802,7 +801,7 @@
                       <input id="llm-profile-name" form="llm-profile-form" type="text" maxlength="40" autocomplete="off" />
                     </label>
                     <label class="field" for="llm-preset">
-                      <span>Provedor</span>
+                      <span>Serviço de IA</span>
                       <select id="llm-preset" form="llm-profile-form">
                         <option value="ollama">Ollama local</option>
                         <option value="lmstudio">LM Studio local</option>
@@ -813,7 +812,7 @@
                       </select>
                     </label>
                     <label class="field" for="llm-base-url">
-                      <span>URL base (compatível com OpenAI)</span>
+                      <span>Endereço do serviço</span>
                       <input id="llm-base-url" form="llm-profile-form" type="url" autocomplete="off" />
                     </label>
                     <label class="field" for="llm-model">
@@ -826,7 +825,7 @@
                       Testar.
                     </p>
                     <label class="field" for="llm-api-key">
-                      <span>Chave de API</span>
+                      <span>Chave de acesso</span>
                       <input id="llm-api-key" form="llm-profile-form" type="password" autocomplete="off" placeholder="deixe em branco para manter" />
                     </label>
                     <label class="toggle" for="llm-clear-key">
@@ -843,18 +842,18 @@
                     <p id="llm-profile-result" class="status" role="status"></p>
                   </div>
                 </div>
-                <p class="hint">Tempo limite, máximo de tokens e temperatura valem para todos os perfis.</p>
+                <p class="hint">Esses ajustes valem para todos os perfis de IA.</p>
                 <div class="field-row">
                   <label class="field" for="llm-timeout">
-                    <span>Tempo limite (ms)</span>
+                    <span>Tempo máximo de espera (ms)</span>
                     <input id="llm-timeout" type="number" min="1" step="1" />
                   </label>
                   <label class="field" for="llm-max-tokens">
-                    <span>Máximo de tokens</span>
+                    <span>Tamanho máximo da resposta</span>
                     <input id="llm-max-tokens" type="number" min="1" step="1" />
                   </label>
                   <label class="field" for="llm-temperature">
-                    <span>Temperatura</span>
+                    <span>Criatividade da resposta</span>
                     <input id="llm-temperature" type="number" min="0" step="any" />
                   </label>
                 </div>
@@ -1005,15 +1004,15 @@
                     <input id="mod-max-chars" type="number" min="1" step="1" />
                   </label>
                   <label class="field" for="mod-user-cooldown">
-                    <span>Cooldown por usuário (s)</span>
+                    <span>Intervalo entre respostas por pessoa (segundos)</span>
                     <input id="mod-user-cooldown" type="number" min="0" step="any" />
                   </label>
                   <label class="field" for="mod-global-cooldown">
-                    <span>Cooldown global (s)</span>
+                    <span>Intervalo mínimo no chat inteiro (segundos)</span>
                     <input id="mod-global-cooldown" type="number" min="0" step="any" />
                   </label>
                   <label class="field" for="mod-max-queue">
-                    <span>Fila máxima</span>
+                    <span>Máximo de mensagens na fila</span>
                     <input id="mod-max-queue" type="number" min="1" step="1" />
                   </label>
                 </div>
@@ -1023,7 +1022,7 @@
                 </label>
                 <label class="toggle" for="mod-anti-spam">
                   <input id="mod-anti-spam" type="checkbox" />
-                  <span>Anti-spam (links, CAPS, repetição, flood)</span>
+                  <span>Bloqueio de spam (links, letras maiúsculas, repetição e excesso de mensagens)</span>
                 </label>
               </div>
             </details>
@@ -1037,7 +1036,7 @@
                 </label>
                 <div class="field-row">
                   <label class="field" for="obs-host">
-                    <span>Host</span>
+                    <span>Endereço</span>
                     <input id="obs-host" type="text" />
                   </label>
                   <label class="field" for="obs-port">
@@ -1054,8 +1053,8 @@
                   <span>Apagar senha salva</span>
                 </label>
                 <p class="hint">
-                  Para usar, habilite o servidor WebSocket no OBS em Ferramentas → Configurações do servidor WebSocket
-                  (porta padrão 4455). A senha fica só no config.json e nunca volta para o painel.
+                  No OBS, ligue a conexão local em Ferramentas → Configurações do servidor WebSocket
+                  (porta padrão 4455). A senha fica salva só neste computador e nunca volta para o painel.
                 </p>
               </div>
             </details>
@@ -1130,7 +1129,7 @@
             <ul class="links">
               <li><strong>recebido:</strong> uma mensagem chegou do chat ou do teste.</li>
               <li><strong>resposta:</strong> o assistente respondeu.</li>
-              <li><strong>descartado:</strong> uma mensagem, um alerta ou uma resposta ficou de fora (moderação, cooldown, silenciado, fila cheia, eco ou alerta desligado).</li>
+              <li><strong>descartado:</strong> uma mensagem, um alerta ou uma resposta ficou de fora (moderação, intervalo entre respostas, silenciado, fila cheia, eco ou alerta desligado).</li>
               <li><strong>erro:</strong> algo falhou ao responder; veja o texto e o registro.</li>
               <li><strong>voz:</strong> um comando de voz foi ouvido e o que ele fez.</li>
             </ul>

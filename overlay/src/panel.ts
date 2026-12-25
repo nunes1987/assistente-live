@@ -506,10 +506,10 @@ function setStatus(el: HTMLElement, text: string, kind: "ok" | "error" | "" = ""
 function renderSearchKeyStatus(): void {
   const detectada = searchKeyFromEnv || searchKeyStored;
   const texto = searchKeyFromEnv
-    ? "Chave detectada (vem da variável de ambiente TAVILY_API_KEY)"
+    ? "Chave detectada (configurada no sistema)"
     : searchKeyStored
-      ? "Chave detectada (salva no config.json)"
-      : "Chave não encontrada";
+      ? "Chave detectada (salva neste computador)"
+      : "Chave não configurada";
   for (const el of [searchKeyStatus, onbSearchKeyStatus]) {
     el.textContent = texto;
     el.className = detectada ? "status ok" : "status warn";
@@ -1228,7 +1228,7 @@ function renderPerfis(): void {
     nome.textContent = `${perfil.name}${ativo ? " · em uso" : ""}${semChave ? " · sem chave" : ""}`;
     const detalhe = document.createElement("span");
     detalhe.className = "hint";
-    detalhe.textContent = `${perfil.model} · ${perfil.baseUrl}`;
+    detalhe.textContent = `${perfil.model} · ${onbRotuloProvedor(perfil.baseUrl)}`;
     info.append(nome, detalhe);
 
     const acoes = document.createElement("div");
@@ -1580,7 +1580,7 @@ function onbNotaCooldown(): string {
   const usuario = num(modUserCooldown);
   const g = Number.isFinite(global) ? global : 5;
   const u = Number.isFinite(usuario) ? usuario : 30;
-  return `Dica: depois de um teste no painel, o chat pode ficar em cooldown por ${g} s (global) e ${u} s por usuário.`;
+  return `Dica: depois de um teste no painel, o chat pode aguardar ${g} s (no chat inteiro) e ${u} s por pessoa antes de responder de novo.`;
 }
 
 async function painelEnviarTeste(user: string, text: string): Promise<boolean> {
@@ -1665,7 +1665,7 @@ async function painelTestarTts(resultEl: HTMLElement, button: HTMLButtonElement)
     }
     if (response.status === 400) {
       const data = (await response.json()) as { error?: string };
-      setStatus(resultEl, data.error ?? "Preset de voz inválido.", "error");
+      setStatus(resultEl, data.error ?? "Voz escolhida não foi encontrada.", "error");
       return;
     }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -1751,7 +1751,7 @@ async function painelSalvarConfig(statusEl: HTMLElement, button: HTMLButtonEleme
     });
     if (!response.ok) {
       const data = (await response.json().catch(() => ({}))) as { error?: string };
-      setStatus(statusEl, data.error ?? `Não foi possível salvar a configuração (HTTP ${response.status}).`, "error");
+      setStatus(statusEl, data.error ?? "Não foi possível salvar a configuração. Tente novamente.", "error");
       button.disabled = false;
       atualizarBarraSalvar();
       return false;

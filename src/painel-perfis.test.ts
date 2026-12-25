@@ -57,10 +57,9 @@ test("perfis: avisos da chave quando o endereço muda", () => {
   ]);
   const env = { ...perfil, hasKey: false, keyFromEnv: true };
   const igual = plain(onb.onbAvisosChave(env, perfil.baseUrl)) as string[];
-  assert.equal(igual.length, 1);
-  assert.match(igual[0], /LLM_API_KEY/);
+  assert.deepEqual(igual, ["A chave deste perfil está configurada no sistema (LLM_API_KEY)."]);
   const mudou = plain(onb.onbAvisosChave(env, "https://b.example/v1")) as string[];
-  assert.ok(mudou.includes("Atenção: ao salvar, a chave da variável LLM_API_KEY passa a ir para o endereço novo."));
+  assert.ok(mudou.includes("Atenção: ao salvar, essa chave do sistema passará a ser usada no novo endereço."));
   assert.deepEqual(plain(onb.onbAvisosChave(undefined, "https://b.example/v1")), []);
 });
 
@@ -121,4 +120,5 @@ test("perfis: o cartão Jeito dele agora troca a IA ativa", () => {
   assert.match(ts, /option\.textContent = perfil\.name;/);
   // Depois de ativar (ou falhar), a lista volta a mostrar o perfil que está valendo.
   assert.match(ts, /await ativarPerfil\(liveAiSelect\.value, liveAiStatus\);\s*renderIaAtiva\(\);/);
+  assert.match(ts, /detalhe\.textContent = `\$\{perfil\.model\} · \$\{onbRotuloProvedor\(perfil\.baseUrl\)\}`;/);
 });

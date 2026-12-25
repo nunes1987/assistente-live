@@ -310,9 +310,9 @@ function onbTextoStatus(estado: OnbStatusPasso): string {
 }
 
 function onbTraduzirErroSb(raw: string): string {
-  if (/WebSocket Error/i.test(raw)) return "erro de conexão WebSocket";
-  if (/closed abnormally/i.test(raw)) return "conexão fechada pelo servidor";
-  if (/ECONNREFUSED/i.test(raw)) return "conexão recusada (porta fechada?)";
+  if (/WebSocket Error/i.test(raw)) return "erro ao conectar com o Streamer.bot";
+  if (/closed abnormally/i.test(raw)) return "conexão encerrada pelo Streamer.bot";
+  if (/ECONNREFUSED/i.test(raw)) return "conexão recusada (o Streamer.bot está aberto?)";
   if (/timeout|timed out/i.test(raw)) return "tempo esgotado";
   return raw;
 }
@@ -328,7 +328,7 @@ function onbInfoSb(info: OnbStreamerbotInfo | null): string {
   }
   if (info.status === "connecting") return `Conectando em ${endereco}…`;
   const motivo = info.lastError ? ` (${onbTraduzirErroSb(info.lastError)})` : "";
-  return `Sem conexão com ${endereco}${motivo}. O Streamer.bot está aberto e o WebSocket Server ligado?`;
+  return `Sem conexão com ${endereco}${motivo}. Confira se o Streamer.bot está aberto e o servidor local (WebSocket Server) está ligado.`;
 }
 
 function onbChipSb(info: OnbStreamerbotInfo | null): { texto: string; titulo: string } {
@@ -397,6 +397,24 @@ function onbProvedorDoEndereco(url: string): string {
   return Object.keys(ONB_PRESETS).find((nome) => ONB_PRESETS[nome].baseUrl === limpo) ?? "custom";
 }
 
+function onbRotuloProvedor(baseUrl: string): string {
+  const provedor = onbProvedorDoEndereco(baseUrl);
+  const rotulos: Record<string, string> = {
+    ollama: "Ollama (neste PC)",
+    lmstudio: "LM Studio (neste PC)",
+    openrouter: "OpenRouter",
+    groq: "Groq",
+    openai: "OpenAI",
+  };
+  if (rotulos[provedor]) return rotulos[provedor];
+  try {
+    const host = new URL(baseUrl.trim()).host;
+    return host || "Serviço personalizado";
+  } catch {
+    return "Serviço personalizado";
+  }
+}
+
 function onbEnderecoLocal(url: string): boolean {
   return /^https?:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?(\/|$)/i.test(url.trim());
 }
@@ -429,8 +447,8 @@ function onbAvisosChave(
     avisos.push("Mudou o endereço: digite a chave de novo; a chave salva só vale para o endereço antigo.");
   }
   if (perfil.keyFromEnv) {
-    avisos.push("A chave deste perfil vem da variável de ambiente LLM_API_KEY.");
-    if (mudou) avisos.push("Atenção: ao salvar, a chave da variável LLM_API_KEY passa a ir para o endereço novo.");
+    avisos.push("A chave deste perfil está configurada no sistema (LLM_API_KEY).");
+    if (mudou) avisos.push("Atenção: ao salvar, essa chave do sistema passará a ser usada no novo endereço.");
   }
   return avisos;
 }

@@ -399,9 +399,9 @@ test("painel: chave da Tavily é colada no painel com status verde ou âmbar e n
   assert.match(html, /href="https:\/\/app\.tavily\.com"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/);
   assert.match(ts, /searchKeyFromEnv = data\.searchKeyFromEnv === true;/);
   assert.match(ts, /searchKeyStored = data\.searchKeyStored === true;/);
-  assert.match(ts, /"Chave detectada \(vem da variável de ambiente TAVILY_API_KEY\)"/);
-  assert.match(ts, /"Chave detectada \(salva no config\.json\)"/);
-  assert.match(ts, /"Chave não encontrada"/);
+  assert.match(ts, /"Chave detectada \(configurada no sistema\)"/);
+  assert.match(ts, /"Chave detectada \(salva neste computador\)"/);
+  assert.match(ts, /"Chave não configurada"/);
   assert.match(ts, /el\.className = detectada \? "status ok" : "status warn";/);
   assert.match(css, /\.status\.ok\s*\{[^}]*color:\s*var\(--soft\)/);
   assert.match(css, /\.status\.warn\s*\{[^}]*color:\s*var\(--warn\)/);
@@ -517,5 +517,46 @@ test("painel: aba Memória carrega viewers uma vez ao entrar e não carrega em A
 
   mostrar("memoria", false);
   assert.equal(loadCalls, 2, "voltar para #memoria deve atualizar a lista");
+});
+
+test("painel: linguagem simples sem jargão técnico ou caminhos internos no texto visível", async () => {
+  const { html, ts } = await readPanel();
+  const visivel = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  for (const jargao of [
+    /\bCooldown\b/i,
+    /\bURL base\b/i,
+    /\bChave de API\b/i,
+    /\bMáximo de tokens\b/i,
+    /personalidade\.md/i,
+    /memoria\/viewers\.json/i,
+    /config\.json/i,
+    /\bHost\b/,
+    /\bEndpoint\b/,
+    /\bProvedor\b/,
+    /\bTemperatura\b/,
+    /\bTempo limite \(ms\)/,
+    /\bFila máxima\b/,
+    /\bAnti-spam\b/,
+  ]) {
+    assert.doesNotMatch(visivel, jargao, `texto visível de panel.html ainda contém jargão: ${jargao}`);
+  }
+  assert.match(visivel, /Serviço de IA/);
+  assert.match(visivel, /Endereço do serviço/);
+  assert.match(visivel, /Chave de acesso/);
+  assert.match(visivel, /Tempo máximo de espera \(ms\)/);
+  assert.match(visivel, /Tamanho máximo da resposta/);
+  assert.match(visivel, /Criatividade da resposta/);
+  assert.match(visivel, /Intervalo entre respostas por pessoa \(segundos\)/);
+  assert.match(visivel, /Intervalo mínimo no chat inteiro \(segundos\)/);
+  assert.match(visivel, /Máximo de mensagens na fila/);
+  assert.match(visivel, /Bloqueio de spam/);
+  assert.match(visivel, /Ferramentas → Configurações do servidor WebSocket/);
+  assert.match(visivel, /Servers\/Clients/);
+  assert.doesNotMatch(ts, /Preset de voz inválido/);
+  assert.doesNotMatch(ts, /salva no config\.json|TAVILY_API_KEY/);
+  assert.match(ts, /Voz escolhida não foi encontrada\./);
+  assert.match(ts, /Não foi possível salvar a configuração\. Tente novamente\./);
+  assert.doesNotMatch(ts, /Não foi possível salvar a configuração \(HTTP/);
+  assert.doesNotMatch(ts, /pode ficar em cooldown/);
 });
 
