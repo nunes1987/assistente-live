@@ -148,6 +148,9 @@ async function main(): Promise<void> {
 
   const tools = createTools({
     voice: config.voice,
+    get obs() {
+      return obs ?? undefined;
+    },
     doAction: (name, args, options) => requireStreamerbot().doAction(name, args, options),
     postTwitchChat: async (text) => {
       const actionName = config.streamerbot.replyActions.twitch;

@@ -68,11 +68,8 @@
       "kick": "Mascote: Timeout Kick"
     },
     "timeoutSeconds": 600,
-    "sceneAction": "Mascote: Trocar Cena",
     "scenes": [],
-    "sourceAction": "Mascote: Mutar Fonte",
-    "sources": [],
-    "replayAction": "Mascote: Salvar Replay"
+    "sources": []
   },
   "search": {
     "enabled": false,

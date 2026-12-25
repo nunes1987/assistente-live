@@ -356,22 +356,30 @@ test("voice section defaults when the file lacks it", () => {
         kick: "Mascote: Timeout Kick",
       },
       timeoutSeconds: 600,
-      sceneAction: "Mascote: Trocar Cena",
       scenes: [],
-      sourceAction: "Mascote: Mutar Fonte",
       sources: [],
-      replayAction: "Mascote: Salvar Replay",
     });
   });
 });
 
-test("old config without the new voice fields and alerts loads and saves with defaults", () => {
+test("old config without voice lists and alerts loads and drops legacy OBS action keys on save", () => {
   withTempDir((_dir, path) => {
-    writeFileSync(path, JSON.stringify({ server: { port: 4009 } }), "utf8");
+    writeFileSync(
+      path,
+      JSON.stringify({
+        server: { port: 4009 },
+        voice: {
+          sceneAction: "Mascote: Trocar Cena",
+          sourceAction: "Mascote: Mutar Fonte",
+          replayAction: "Mascote: Salvar Replay",
+        },
+      }),
+      "utf8",
+    );
     const cfg = loadConfig(path);
-    assert.equal(cfg.voice.sceneAction, "Mascote: Trocar Cena");
-    assert.equal(cfg.voice.sourceAction, "Mascote: Mutar Fonte");
-    assert.equal(cfg.voice.replayAction, "Mascote: Salvar Replay");
+    assert.equal("sceneAction" in cfg.voice, false);
+    assert.equal("sourceAction" in cfg.voice, false);
+    assert.equal("replayAction" in cfg.voice, false);
     assert.deepEqual(cfg.voice.scenes, []);
     assert.deepEqual(cfg.voice.sources, []);
     assert.deepEqual(cfg.alerts, { enabled: true, follows: true, minBits: 100 });
@@ -379,7 +387,9 @@ test("old config without the new voice fields and alerts loads and saves with de
     assert.deepEqual(saved.alerts, { enabled: true, follows: true, minBits: 100 });
     assert.deepEqual(saved.voice.scenes, []);
     const onDisk = JSON.parse(readFileSync(path, "utf8"));
-    assert.equal(onDisk.voice.replayAction, "Mascote: Salvar Replay");
+    assert.equal("sceneAction" in onDisk.voice, false);
+    assert.equal("sourceAction" in onDisk.voice, false);
+    assert.equal("replayAction" in onDisk.voice, false);
     assert.deepEqual(onDisk.alerts, { enabled: true, follows: true, minBits: 100 });
   });
 });
@@ -412,14 +422,12 @@ test("voice scene/source lists trim items, drop empties and reject long items or
   }
 });
 
-test("voice scene/source/replay action names must be non-empty and rejected naming voice.<field>", () => {
+test("legacy voice scene/source/replay action names are ignored and dropped", () => {
   for (const field of ["sceneAction", "sourceAction", "replayAction"]) {
-    for (const bad of ["", "   ", 5, null]) {
-      withTempConfig(JSON.stringify({ voice: { [field]: bad } }), (path) => {
-        assert.throws(
-          () => loadConfig(path),
-          (err: unknown) => err instanceof Error && err.message.includes(`voice.${field}`),
-        );
+    for (const old of ["Mascote: Antigo", "", null]) {
+      withTempConfig(JSON.stringify({ voice: { [field]: old } }), (path) => {
+        const cfg = loadConfig(path);
+        assert.equal(field in cfg.voice, false);
       });
     }
   }

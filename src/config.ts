@@ -38,11 +38,8 @@ export interface Voice {
   clipAction: string;
   timeoutActions: ReplyActions;
   timeoutSeconds: number;
-  sceneAction: string;
   scenes: string[];
-  sourceAction: string;
   sources: string[];
-  replayAction: string;
 }
 
 export interface Search {
@@ -208,11 +205,8 @@ export const DEFAULT_CONFIG: Config = {
       kick: "Mascote: Timeout Kick",
     },
     timeoutSeconds: 600,
-    sceneAction: "Mascote: Trocar Cena",
     scenes: [],
-    sourceAction: "Mascote: Mutar Fonte",
     sources: [],
-    replayAction: "Mascote: Salvar Replay",
   },
   search: {
     enabled: true,
@@ -481,11 +475,8 @@ function validate(raw: Config): void {
   requireString(raw.voice.timeoutActions.youtube, "voice.timeoutActions.youtube");
   requireString(raw.voice.timeoutActions.kick, "voice.timeoutActions.kick");
   requireInt(raw.voice.timeoutSeconds, "voice.timeoutSeconds", 1, 1209600);
-  requireString(raw.voice.sceneAction, "voice.sceneAction");
   requireNameList(raw.voice.scenes, "voice.scenes");
-  requireString(raw.voice.sourceAction, "voice.sourceAction");
   requireNameList(raw.voice.sources, "voice.sources");
-  requireString(raw.voice.replayAction, "voice.replayAction");
 
   if (typeof raw.search.enabled !== "boolean") {
     fail("search.enabled deve ser true ou false");
@@ -614,15 +605,24 @@ function mergeRaw(raw: Record<string, unknown>): Config {
     port: merged.obs.port,
     password: merged.obs.password,
   };
-  merged.voice.scenes = trimNameList(merged.voice.scenes) as string[];
-  merged.voice.sources = trimNameList(merged.voice.sources) as string[];
-  if (isObject(raw.voice) && raw.voice.timeoutActions !== undefined) {
-    merged.voice.timeoutActions = mergeSection(
-      DEFAULT_CONFIG.voice.timeoutActions,
-      raw.voice.timeoutActions,
-      "voice.timeoutActions",
-    );
-  }
+  // Only the known voice fields are kept; legacy sceneAction/sourceAction/replayAction are dropped on save.
+  const timeoutActions =
+    isObject(raw.voice) && raw.voice.timeoutActions !== undefined
+      ? mergeSection(
+          DEFAULT_CONFIG.voice.timeoutActions,
+          raw.voice.timeoutActions,
+          "voice.timeoutActions",
+        )
+      : { ...DEFAULT_CONFIG.voice.timeoutActions };
+  merged.voice = {
+    enabled: merged.voice.enabled,
+    listenAction: merged.voice.listenAction,
+    clipAction: merged.voice.clipAction,
+    timeoutActions,
+    timeoutSeconds: merged.voice.timeoutSeconds,
+    scenes: trimNameList(merged.voice.scenes) as string[],
+    sources: trimNameList(merged.voice.sources) as string[],
+  };
   if (isObject(raw.streamerbot)) {
     merged.streamerbot.replyActions = mergeSection(
       DEFAULT_CONFIG.streamerbot.replyActions,

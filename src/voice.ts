@@ -81,6 +81,7 @@ export function fallbackResultLine(toolName: string, result: Record<string, unkn
   }
   if (toolName === "trocar_cena") {
     if (ok) return `[feliz] Cena trocada para ${asString(result.cena)}!`;
+    if (asString(result.motivo) === "obs_desconectado") return "[pensando] O OBS não está conectado agora.";
     if (asString(result.motivo) === "cena_desconhecida") return "[pensando] Não conheço essa cena.";
     return "[neutro] Não consegui trocar a cena agora.";
   }
@@ -90,6 +91,7 @@ export function fallbackResultLine(toolName: string, result: Record<string, unkn
         ? `[feliz] ${asString(result.fonte)} mutado!`
         : `[feliz] ${asString(result.fonte)} desmutado!`;
     }
+    if (asString(result.motivo) === "obs_desconectado") return "[pensando] O OBS não está conectado agora.";
     if (asString(result.motivo) === "fonte_desconhecida") return "[pensando] Não conheço essa fonte.";
     return "[neutro] Não consegui mudar essa fonte agora.";
   }
@@ -99,7 +101,9 @@ export function fallbackResultLine(toolName: string, result: Record<string, unkn
     return `[feliz] Pronto, agora tô no modo ${modo}!`;
   }
   if (toolName === "salvar_replay") {
-    return ok ? "[feliz] Replay salvo!" : "[neutro] Não consegui salvar o replay agora.";
+    if (ok) return "[feliz] Replay salvo!";
+    if (asString(result.motivo) === "obs_desconectado") return "[pensando] O OBS não está conectado agora.";
+    return "[neutro] Não consegui salvar o replay agora.";
   }
   return FALLBACK_RESULT_GENERIC;
 }

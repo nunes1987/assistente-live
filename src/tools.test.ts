@@ -7,6 +7,8 @@ import { DEFAULT_CONFIG } from "./config.ts";
 import { createChatters } from "./chatters.ts";
 import { createLiveStart, formatUptime } from "./live-start.ts";
 import { createNoteAppender, createTools, FALLBACK_REACTIONS, TOOL_DEFINITIONS } from "./tools.ts";
+import type { ObsControl } from "./tools.ts";
+import type { ObsStatus } from "./obs.ts";
 import { SEARCH_TOOL } from "./search.ts";
 import type { SearchAccess } from "./search.ts";
 import type { ChatMessage } from "./pipeline.ts";
@@ -321,7 +323,7 @@ test("modo_afk is listed with setAfk and only accepts boolean ligado", async () 
   const ctx = makeTools({ setAfk: (on) => calls.push(on) });
   assert.deepEqual(
     ctx.tools.definitions.map((tool) => tool.function.name),
-    ["criar_clipe", "dar_timeout", "anotar_momento", "modo_afk", "salvar_replay"],
+    ["criar_clipe", "dar_timeout", "anotar_momento", "modo_afk"],
   );
   const def = ctx.tools.definitions[3];
   assert.equal(def.type, "function");
@@ -345,15 +347,15 @@ test("with search and setAfk the tool list appends pesquisar_web then modo_afk",
   const ctx = makeTools({ search, setAfk: () => {} });
   assert.deepEqual(
     ctx.tools.definitions.map((tool) => tool.function.name),
-    ["criar_clipe", "dar_timeout", "anotar_momento", "pesquisar_web", "modo_afk", "salvar_replay"],
+    ["criar_clipe", "dar_timeout", "anotar_momento", "pesquisar_web", "modo_afk"],
   );
 });
 
-test("without search the voice tool list is today's three tools plus salvar_replay", async () => {
+test("without search or obs the voice tool list is today's three tools", async () => {
   const ctx = makeTools();
   assert.deepEqual(
     ctx.tools.definitions.map((tool) => tool.function.name),
-    ["criar_clipe", "dar_timeout", "anotar_momento", "salvar_replay"],
+    ["criar_clipe", "dar_timeout", "anotar_momento"],
   );
   assert.deepEqual(await ctx.tools.execute("pesquisar_web", { consulta: "hoje" }), {
     ok: false,
@@ -385,7 +387,7 @@ test("with search the voice tool list adds pesquisar_web, marks the gate and ign
   const ctx = makeTools({ search });
   assert.deepEqual(
     ctx.tools.definitions.map((tool) => tool.function.name),
-    ["criar_clipe", "dar_timeout", "anotar_momento", "pesquisar_web", "salvar_replay"],
+    ["criar_clipe", "dar_timeout", "anotar_momento", "pesquisar_web"],
   );
   assert.equal(ctx.tools.definitions[3], SEARCH_TOOL);
   assert.deepEqual(await ctx.tools.execute("pesquisar_web", { consulta: "quem ganhou?" }), result);
@@ -398,11 +400,42 @@ test("with search the voice tool list adds pesquisar_web, marks the gate and ign
   assert.equal(marked, 1, "empty consulta must not mark the gate");
 });
 
-test("trocar_cena: listed only with scenes, enum and normalized match", async () => {
+function makeObsDouble() {
+  let currentStatus: ObsStatus = "ok";
+  let nextError: Error | null = null;
+  const calls: Array<{ method: string; args: unknown[] }> = [];
+  const obs: ObsControl = {
+    status: () => currentStatus,
+    setScene: async (sceneName) => {
+      calls.push({ method: "setScene", args: [sceneName] });
+      if (nextError) throw nextError;
+    },
+    setInputMute: async (inputName, muted) => {
+      calls.push({ method: "setInputMute", args: [inputName, muted] });
+      if (nextError) throw nextError;
+    },
+    saveReplay: async () => {
+      calls.push({ method: "saveReplay", args: [] });
+      if (nextError) throw nextError;
+    },
+  };
+  return {
+    obs,
+    calls,
+    setStatus(status: ObsStatus) {
+      currentStatus = status;
+    },
+    setError(err: Error | null) {
+      nextError = err;
+    },
+  };
+}
+
+test("trocar_cena: listed only with obs and scenes, enum, normalized match and direct obs call", async () => {
   const config = structuredClone(DEFAULT_CONFIG);
-  config.voice.sceneAction = "Mascote: Cena";
   config.voice.scenes = ["Just Chatting", "Gameplay"];
-  const ctx = makeTools({ voice: config.voice });
+  const obsDouble = makeObsDouble();
+  const ctx = makeTools({ voice: config.voice, obs: obsDouble.obs });
   assert.deepEqual(
     ctx.tools.definitions.map((tool) => tool.function.name),
     ["criar_clipe", "dar_timeout", "anotar_momento", "trocar_cena", "salvar_replay"],
@@ -416,23 +449,58 @@ test("trocar_cena: listed only with scenes, enum and normalized match", async ()
 
   const ok = await ctx.tools.execute("trocar_cena", { cena: "  just chatting " });
   assert.deepEqual(ok, { ok: true, cena: "Just Chatting" });
-  assert.deepEqual(ctx.actions, [
-    { name: "Mascote: Cena", args: { scene: "Just Chatting" }, options: undefined },
-  ]);
+  assert.deepEqual(obsDouble.calls, [{ method: "setScene", args: ["Just Chatting"] }]);
+  assert.equal(ctx.actions.length, 0);
 
   const unknown = await ctx.tools.execute("trocar_cena", { cena: "Retro" });
   assert.deepEqual(unknown, { ok: false, motivo: "cena_desconhecida", opcoes: ["Just Chatting", "Gameplay"] });
-  assert.equal(ctx.actions.length, 1);
+  assert.equal(obsDouble.calls.length, 1);
 
-  ctx.setActionError(new Error("offline"));
+  obsDouble.setStatus("offline");
+  assert.deepEqual(await ctx.tools.execute("trocar_cena", { cena: "Gameplay" }), {
+    ok: false,
+    motivo: "obs_desconectado",
+  });
+  assert.deepEqual(await ctx.tools.execute("trocar_cena", { cena: "Retro" }), {
+    ok: false,
+    motivo: "cena_desconhecida",
+    opcoes: ["Just Chatting", "Gameplay"],
+  });
+  assert.equal(obsDouble.calls.length, 1);
+
+  obsDouble.setStatus("ok");
+  obsDouble.setError(new Error("offline"));
   assert.deepEqual(await ctx.tools.execute("trocar_cena", { cena: "Gameplay" }), { ok: false, motivo: "falha" });
+  assert.equal(ctx.actions.length, 0);
 });
 
-test("trocar_cena and mutar_fonte are absent and unknown with empty lists", async () => {
-  const ctx = makeTools();
+test("OBS tools are absent and unknown when obs is omitted or lists are empty", async () => {
+  const noObs = makeTools({
+    voice: { ...structuredClone(DEFAULT_CONFIG.voice), scenes: ["Jogo"], sources: ["Mic"] },
+  });
+  const noObsNames = noObs.tools.definitions.map((tool) => tool.function.name);
+  assert.equal(noObsNames.includes("trocar_cena"), false);
+  assert.equal(noObsNames.includes("mutar_fonte"), false);
+  assert.equal(noObsNames.includes("salvar_replay"), false);
+  assert.deepEqual(await noObs.tools.execute("trocar_cena", { cena: "Jogo" }), {
+    ok: false,
+    motivo: "ferramenta_desconhecida",
+  });
+  assert.deepEqual(await noObs.tools.execute("mutar_fonte", { fonte: "Mic", mutar: true }), {
+    ok: false,
+    motivo: "ferramenta_desconhecida",
+  });
+  assert.deepEqual(await noObs.tools.execute("salvar_replay", {}), {
+    ok: false,
+    motivo: "ferramenta_desconhecida",
+  });
+
+  const obsDouble = makeObsDouble();
+  const ctx = makeTools({ obs: obsDouble.obs });
   const names = ctx.tools.definitions.map((tool) => tool.function.name);
   assert.equal(names.includes("trocar_cena"), false);
   assert.equal(names.includes("mutar_fonte"), false);
+  assert.equal(names.includes("salvar_replay"), true);
   assert.deepEqual(await ctx.tools.execute("trocar_cena", { cena: "x" }), {
     ok: false,
     motivo: "ferramenta_desconhecida",
@@ -441,14 +509,15 @@ test("trocar_cena and mutar_fonte are absent and unknown with empty lists", asyn
     ok: false,
     motivo: "ferramenta_desconhecida",
   });
+  assert.equal(obsDouble.calls.length, 0);
   assert.equal(ctx.actions.length, 0);
 });
 
-test("mutar_fonte: listed only with sources, enum, boolean mutar and normalized match", async () => {
+test("mutar_fonte: listed only with obs and sources, enum, boolean mutar and normalized match", async () => {
   const config = structuredClone(DEFAULT_CONFIG);
-  config.voice.sourceAction = "Mascote: Fonte";
   config.voice.sources = ["Microfone", "Música"];
-  const ctx = makeTools({ voice: config.voice });
+  const obsDouble = makeObsDouble();
+  const ctx = makeTools({ voice: config.voice, obs: obsDouble.obs });
   assert.deepEqual(
     ctx.tools.definitions.map((tool) => tool.function.name),
     ["criar_clipe", "dar_timeout", "anotar_momento", "mutar_fonte", "salvar_replay"],
@@ -468,7 +537,7 @@ test("mutar_fonte: listed only with sources, enum, boolean mutar and normalized 
     ok: false,
     motivo: "argumento_invalido",
   });
-  assert.equal(ctx.actions.length, 0);
+  assert.equal(obsDouble.calls.length, 0);
 
   assert.deepEqual(await ctx.tools.execute("mutar_fonte", { fonte: "  MICROFONE ", mutar: true }), {
     ok: true,
@@ -480,36 +549,57 @@ test("mutar_fonte: listed only with sources, enum, boolean mutar and normalized 
     fonte: "Música",
     mutar: false,
   });
-  assert.deepEqual(ctx.actions, [
-    { name: "Mascote: Fonte", args: { source: "Microfone", mute: true }, options: undefined },
-    { name: "Mascote: Fonte", args: { source: "Música", mute: false }, options: undefined },
+  assert.deepEqual(obsDouble.calls, [
+    { method: "setInputMute", args: ["Microfone", true] },
+    { method: "setInputMute", args: ["Música", false] },
   ]);
+  assert.equal(ctx.actions.length, 0);
 
   assert.deepEqual(await ctx.tools.execute("mutar_fonte", { fonte: "Nada", mutar: true }), {
     ok: false,
     motivo: "fonte_desconhecida",
     opcoes: ["Microfone", "Música"],
   });
-  assert.equal(ctx.actions.length, 2);
+  assert.equal(obsDouble.calls.length, 2);
 
-  ctx.setActionError(new Error("offline"));
+  obsDouble.setStatus("connecting");
+  assert.deepEqual(await ctx.tools.execute("mutar_fonte", { fonte: "Microfone", mutar: "sim" }), {
+    ok: false,
+    motivo: "argumento_invalido",
+  });
+  assert.deepEqual(await ctx.tools.execute("mutar_fonte", { fonte: "Microfone", mutar: false }), {
+    ok: false,
+    motivo: "obs_desconectado",
+  });
+  assert.equal(obsDouble.calls.length, 2);
+
+  obsDouble.setStatus("ok");
+  obsDouble.setError(new Error("offline"));
   assert.deepEqual(await ctx.tools.execute("mutar_fonte", { fonte: "Microfone", mutar: false }), {
     ok: false,
     motivo: "falha",
   });
+  assert.equal(ctx.actions.length, 0);
 });
 
-test("salvar_replay is always listed, calls doAction with empty args and reports failure", async () => {
-  const config = structuredClone(DEFAULT_CONFIG);
-  config.voice.replayAction = "Mascote: Replay";
-  const ctx = makeTools({ voice: config.voice });
+test("salvar_replay: listed with obs, calls obs.saveReplay directly and handles disconnected/failure", async () => {
+  const obsDouble = makeObsDouble();
+  const ctx = makeTools({ obs: obsDouble.obs });
   const def = ctx.tools.definitions.find((tool) => tool.function.name === "salvar_replay");
   assert.ok(def);
   assert.match(def.function.description, /pedir claramente/);
   assert.deepEqual(await ctx.tools.execute("salvar_replay", {}), { ok: true });
-  assert.deepEqual(ctx.actions, [{ name: "Mascote: Replay", args: {}, options: undefined }]);
-  ctx.setActionError(new Error("offline"));
+  assert.deepEqual(obsDouble.calls, [{ method: "saveReplay", args: [] }]);
+  assert.equal(ctx.actions.length, 0);
+
+  obsDouble.setStatus("auth_failed");
+  assert.deepEqual(await ctx.tools.execute("salvar_replay", {}), { ok: false, motivo: "obs_desconectado" });
+  assert.equal(obsDouble.calls.length, 1);
+
+  obsDouble.setStatus("ok");
+  obsDouble.setError(new Error("offline"));
   assert.deepEqual(await ctx.tools.execute("salvar_replay", {}), { ok: false, motivo: "falha" });
+  assert.equal(ctx.actions.length, 0);
 });
 
 test("fallback reactions exist for the production tools", () => {

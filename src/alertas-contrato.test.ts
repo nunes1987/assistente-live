@@ -185,10 +185,36 @@ function makeToolsRig(options: ToolDepsRigOptions = {}) {
     args: Record<string, unknown>;
     options?: { customEventResponse?: boolean };
   }> = [];
+  const obsCalls: Array<{ method: string; args: unknown[] }> = [];
   const logs: string[] = [];
   let failures = 0;
+  const obs = {
+    status: () => "ok" as const,
+    setScene: async (sceneName: string) => {
+      obsCalls.push({ method: "setScene", args: [sceneName] });
+      if (failures > 0) {
+        failures--;
+        throw new Error("ação falhou");
+      }
+    },
+    setInputMute: async (inputName: string, muted: boolean) => {
+      obsCalls.push({ method: "setInputMute", args: [inputName, muted] });
+      if (failures > 0) {
+        failures--;
+        throw new Error("ação falhou");
+      }
+    },
+    saveReplay: async () => {
+      obsCalls.push({ method: "saveReplay", args: [] });
+      if (failures > 0) {
+        failures--;
+        throw new Error("ação falhou");
+      }
+    },
+  };
   const tools = createTools({
     voice,
+    obs,
     doAction: async (name, args, opts) => {
       doActionCalls.push({ name, args, options: opts });
       if (failures > 0) {
@@ -207,6 +233,7 @@ function makeToolsRig(options: ToolDepsRigOptions = {}) {
     tools,
     voice,
     doActionCalls,
+    obsCalls,
     logs,
     failNext(count = 1) {
       failures = count;
@@ -246,21 +273,21 @@ test("config: arquivo antigo sem campos novos carrega com padrões; alerts desco
     const old = structuredClone(DEFAULT_CONFIG) as unknown as Record<string, unknown>;
     delete old.alerts;
     const oldVoice = old.voice as Record<string, unknown>;
-    delete oldVoice.sceneAction;
     delete oldVoice.scenes;
-    delete oldVoice.sourceAction;
     delete oldVoice.sources;
-    delete oldVoice.replayAction;
+    oldVoice.sceneAction = "Mascote: Trocar Cena";
+    oldVoice.sourceAction = "Mascote: Mutar Fonte";
+    oldVoice.replayAction = "Mascote: Salvar Replay";
     const oldPath = join(dir, "config.json");
     writeFileSync(oldPath, JSON.stringify(old), "utf8");
 
     const cfg = loadConfig(oldPath);
     assert.deepEqual(cfg.alerts, { enabled: true, follows: true, minBits: 100 });
-    assert.equal(cfg.voice.sceneAction, "Mascote: Trocar Cena");
+    assert.equal("sceneAction" in cfg.voice, false);
     assert.deepEqual(cfg.voice.scenes, []);
-    assert.equal(cfg.voice.sourceAction, "Mascote: Mutar Fonte");
+    assert.equal("sourceAction" in cfg.voice, false);
     assert.deepEqual(cfg.voice.sources, []);
-    assert.equal(cfg.voice.replayAction, "Mascote: Salvar Replay");
+    assert.equal("replayAction" in cfg.voice, false);
 
     const savePath = join(dir, "save.json");
     const input = structuredClone(DEFAULT_CONFIG);
@@ -923,9 +950,6 @@ test("ferramentas: padrão só acrescenta salvar_replay; cenas/fontes vazias esc
     change: (voice) => {
       voice.scenes = ["Just Chatting", "Jogo Ação"];
       voice.sources = ["Microfone Principal", "Música"];
-      voice.sceneAction = "Ação: Cena";
-      voice.sourceAction = "Ação: Fonte";
-      voice.replayAction = "Ação: Replay";
     },
   });
   assert.deepEqual(
@@ -964,7 +988,6 @@ test("trocar_cena: match sem caixa/acento manda o nome exato configurado; descon
   const rig = makeToolsRig({
     change: (voice) => {
       voice.scenes = ["Just Chatting", "Jogo Ação"];
-      voice.sceneAction = "Ação: Cena";
     },
   });
   assert.deepEqual(await rig.tools.execute("trocar_cena", { cena: "just chatting" }), {
@@ -975,21 +998,19 @@ test("trocar_cena: match sem caixa/acento manda o nome exato configurado; descon
     ok: true,
     cena: "Jogo Ação",
   });
-  assert.deepEqual(
-    rig.doActionCalls.map((c) => ({ name: c.name, args: c.args })),
-    [
-      { name: "Ação: Cena", args: { scene: "Just Chatting" } },
-      { name: "Ação: Cena", args: { scene: "Jogo Ação" } },
-    ],
-  );
+  assert.deepEqual(rig.obsCalls, [
+    { method: "setScene", args: ["Just Chatting"] },
+    { method: "setScene", args: ["Jogo Ação"] },
+  ]);
+  assert.equal(rig.doActionCalls.length, 0);
 
-  const before = rig.doActionCalls.length;
+  const before = rig.obsCalls.length;
   assert.deepEqual(await rig.tools.execute("trocar_cena", { cena: "Campeonato" }), {
     ok: false,
     motivo: "cena_desconhecida",
     opcoes: ["Just Chatting", "Jogo Ação"],
   });
-  assert.equal(rig.doActionCalls.length, before, "cena desconhecida não pode chamar doAction");
+  assert.equal(rig.obsCalls.length, before, "cena desconhecida não pode chamar obs");
 
   rig.failNext();
   assert.deepEqual(await rig.tools.execute("trocar_cena", { cena: "Just Chatting" }), {
@@ -1003,7 +1024,6 @@ test("mutar_fonte: valida booleano, match sem caixa/acento, manda source/mute ex
   const rig = makeToolsRig({
     change: (voice) => {
       voice.sources = ["Microfone Principal", "Música"];
-      voice.sourceAction = "Ação: Fonte";
     },
   });
   assert.deepEqual(await rig.tools.execute("mutar_fonte", { fonte: "microfone principal", mutar: true }), {
@@ -1016,15 +1036,13 @@ test("mutar_fonte: valida booleano, match sem caixa/acento, manda source/mute ex
     fonte: "Música",
     mutar: false,
   });
-  assert.deepEqual(
-    rig.doActionCalls.map((c) => ({ name: c.name, args: c.args })),
-    [
-      { name: "Ação: Fonte", args: { source: "Microfone Principal", mute: true } },
-      { name: "Ação: Fonte", args: { source: "Música", mute: false } },
-    ],
-  );
+  assert.deepEqual(rig.obsCalls, [
+    { method: "setInputMute", args: ["Microfone Principal", true] },
+    { method: "setInputMute", args: ["Música", false] },
+  ]);
+  assert.equal(rig.doActionCalls.length, 0);
 
-  const before = rig.doActionCalls.length;
+  const before = rig.obsCalls.length;
   assert.deepEqual(await rig.tools.execute("mutar_fonte", { fonte: "Microfone Principal", mutar: "sim" }), {
     ok: false,
     motivo: "argumento_invalido",
@@ -1038,7 +1056,7 @@ test("mutar_fonte: valida booleano, match sem caixa/acento, manda source/mute ex
     motivo: "fonte_desconhecida",
     opcoes: ["Microfone Principal", "Música"],
   });
-  assert.equal(rig.doActionCalls.length, before, "argumento inválido ou fonte desconhecida não chama doAction");
+  assert.equal(rig.obsCalls.length, before, "argumento inválido ou fonte desconhecida não chama obs");
 
   rig.failNext();
   assert.deepEqual(await rig.tools.execute("mutar_fonte", { fonte: "Música", mutar: true }), {
@@ -1053,14 +1071,12 @@ test("mutar_fonte: valida booleano, match sem caixa/acento, manda source/mute ex
   });
 });
 
-test("salvar_replay: sempre listada, chama ação sem args; falha e linhas fixas exatas", async () => {
-  const rig = makeToolsRig({ change: (voice) => { voice.replayAction = "Ação: Replay"; } });
+test("salvar_replay: listada com obs, chama saveReplay sem doAction; falha e linhas fixas exatas", async () => {
+  const rig = makeToolsRig();
   assert.ok(rig.tools.definitions.some((d) => d.function.name === "salvar_replay"));
   assert.deepEqual(await rig.tools.execute("salvar_replay", {}), { ok: true });
-  assert.deepEqual(
-    rig.doActionCalls.map((c) => ({ name: c.name, args: c.args })),
-    [{ name: "Ação: Replay", args: {} }],
-  );
+  assert.deepEqual(rig.obsCalls, [{ method: "saveReplay", args: [] }]);
+  assert.equal(rig.doActionCalls.length, 0);
   rig.failNext();
   assert.deepEqual(await rig.tools.execute("salvar_replay", {}), { ok: false, motivo: "falha" });
 

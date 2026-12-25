@@ -454,4 +454,16 @@ test("fallback result lines for the production tools", () => {
     fallbackResultLine("salvar_replay", { ok: false, motivo: "falha" }),
     "[neutro] Não consegui salvar o replay agora.",
   );
+  assert.equal(
+    fallbackResultLine("trocar_cena", { ok: false, motivo: "obs_desconectado" }),
+    "[pensando] O OBS não está conectado agora.",
+  );
+  assert.equal(
+    fallbackResultLine("mutar_fonte", { ok: false, motivo: "obs_desconectado" }),
+    "[pensando] O OBS não está conectado agora.",
+  );
+  assert.equal(
+    fallbackResultLine("salvar_replay", { ok: false, motivo: "obs_desconectado" }),
+    "[pensando] O OBS não está conectado agora.",
+  );
 });

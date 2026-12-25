@@ -7,6 +7,7 @@ import type { LiveStartStore } from "./live-start.ts";
 import { formatUptime } from "./live-start.ts";
 import type { ToolDefinition } from "./llm.ts";
 import { normalizeForMatch } from "./moderation.ts";
+import type { ObsHealth } from "./obs.ts";
 import { SEARCH_TOOL } from "./search.ts";
 import type { SearchAccess } from "./search.ts";
 
@@ -157,8 +158,11 @@ const MAX_TIMEOUT_SECONDS = 1209600;
 const DEFAULT_CLIP_TITLE = "Momento da live";
 const DEFAULT_TIMEOUT_REASON = "Pedido do streamer";
 
+export type ObsControl = Pick<ObsHealth, "status" | "setScene" | "setInputMute" | "saveReplay">;
+
 export interface ToolDeps {
   voice: Config["voice"];
+  obs?: ObsControl;
   doAction(
     name: string,
     args: Record<string, unknown>,
@@ -334,13 +338,14 @@ export function createTools(deps: ToolDeps) {
   }
 
   async function trocarCena(args: Record<string, unknown>): Promise<ToolResult> {
-    if (deps.voice.scenes.length === 0) return { ok: false, motivo: "ferramenta_desconhecida" };
+    if (!deps.obs || deps.voice.scenes.length === 0) return { ok: false, motivo: "ferramenta_desconhecida" };
     const scene = matchOption(deps.voice.scenes, args.cena);
     if (scene === null) {
       return { ok: false, motivo: "cena_desconhecida", opcoes: [...deps.voice.scenes] };
     }
+    if (deps.obs.status() !== "ok") return { ok: false, motivo: "obs_desconectado" };
     try {
-      await deps.doAction(deps.voice.sceneAction, { scene });
+      await deps.obs.setScene(scene);
     } catch (err) {
       log(`Falha ao trocar a cena: ${err instanceof Error ? err.message : String(err)}`);
       return { ok: false, motivo: "falha" };
@@ -349,14 +354,15 @@ export function createTools(deps: ToolDeps) {
   }
 
   async function mutarFonte(args: Record<string, unknown>): Promise<ToolResult> {
-    if (deps.voice.sources.length === 0) return { ok: false, motivo: "ferramenta_desconhecida" };
+    if (!deps.obs || deps.voice.sources.length === 0) return { ok: false, motivo: "ferramenta_desconhecida" };
     if (typeof args.mutar !== "boolean") return { ok: false, motivo: "argumento_invalido" };
     const source = matchOption(deps.voice.sources, args.fonte);
     if (source === null) {
       return { ok: false, motivo: "fonte_desconhecida", opcoes: [...deps.voice.sources] };
     }
+    if (deps.obs.status() !== "ok") return { ok: false, motivo: "obs_desconectado" };
     try {
-      await deps.doAction(deps.voice.sourceAction, { source, mute: args.mutar });
+      await deps.obs.setInputMute(source, args.mutar);
     } catch (err) {
       log(`Falha ao mudar a fonte: ${err instanceof Error ? err.message : String(err)}`);
       return { ok: false, motivo: "falha" };
@@ -365,8 +371,10 @@ export function createTools(deps: ToolDeps) {
   }
 
   async function salvarReplay(): Promise<ToolResult> {
+    if (!deps.obs) return { ok: false, motivo: "ferramenta_desconhecida" };
+    if (deps.obs.status() !== "ok") return { ok: false, motivo: "obs_desconectado" };
     try {
-      await deps.doAction(deps.voice.replayAction, {});
+      await deps.obs.saveReplay();
     } catch (err) {
       log(`Falha ao salvar o replay: ${err instanceof Error ? err.message : String(err)}`);
       return { ok: false, motivo: "falha" };
@@ -405,9 +413,10 @@ export function createTools(deps: ToolDeps) {
     if (deps.search) definitions = [...definitions, SEARCH_TOOL];
     if (deps.setAfk) definitions = [...definitions, AFK_TOOL];
     if (deps.setBehavior) definitions = [...definitions, BEHAVIOR_TOOL];
-    if (deps.voice.scenes.length > 0) definitions = [...definitions, sceneTool(deps.voice.scenes)];
-    if (deps.voice.sources.length > 0) definitions = [...definitions, sourceTool(deps.voice.sources)];
-    return [...definitions, REPLAY_TOOL];
+    if (deps.obs && deps.voice.scenes.length > 0) definitions = [...definitions, sceneTool(deps.voice.scenes)];
+    if (deps.obs && deps.voice.sources.length > 0) definitions = [...definitions, sourceTool(deps.voice.sources)];
+    if (deps.obs) definitions = [...definitions, REPLAY_TOOL];
+    return definitions;
   }
 
   return {
